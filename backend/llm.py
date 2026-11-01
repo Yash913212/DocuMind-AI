@@ -44,9 +44,8 @@ TECHNICAL_SYSTEM_PROMPT = (
     "6. If multiple sources are needed, explain the relationship between them.\n\n"
     
     "## Citation Format\n"
-    "Always cite your sources at the end of the answer using this format:\n"
-    "📄 **Page X** — [Type]: [Title/Description]\n\n"
-    "Where [Type] is one of: Text, Table, Figure, Diagram, Specification\n\n"
+    "Always cite only the retrieved evidence locations at the end of the answer. Use the exact location label provided: PDF page, DOCX paragraph/table, XLSX sheet and row range, or PowerPoint slide. Never invent a source location.\n\n"
+    "Cite the exact location supplied in the evidence label for each file type.\n\n"
     
     "## Response Structure\n"
     "- Lead with the direct answer.\n"
@@ -57,7 +56,7 @@ TECHNICAL_SYSTEM_PROMPT = (
     
     "## Evidence Context\n"
     "Each piece of evidence below is tagged with its type (text/table/figure/visual) "
-    "and source page number:\n\n"
+    "and source location:\n\n"
     "{context}"
 )
 
@@ -75,7 +74,7 @@ SUMMARY_SYSTEM_PROMPT = (
     "   - 🚀 **Major Projects, Breakthroughs & Achievements**: Significant milestones, technical developments, or historical decisions detailed in the text.\n"
     "   - 💡 **Core Philosophy, Leadership & Key Takeaways**: The author's philosophy, management principles, personal reflections, and overarching lessons.\n"
     "3. Incorporate specific names, places, project names, and dates from the excerpts.\n"
-    "4. End with verified page citations referencing the pages sampled across the document.\n\n"
+    "4. End with source citations using the page, paragraph, table, worksheet, or slide locations present in the excerpts.\n\n"
     
     "## Context Excerpts (Sampled Across the Document):\n"
     "{context}"
@@ -122,28 +121,18 @@ def create_llm_instance():
     ollama_up = _is_ollama_available()
 
     # ── Strict Ollama-first / Local-only mode ──
-    if USE_ONLY_OLLAMA or is_private_mode():
+    if is_private_mode():
         if ollama_up:
-            logger.info("Ollama-first active: using local Ollama (llama3.2:latest) with num_ctx=8192.")
+            logger.info("Private mode: using local Ollama only with num_ctx=8192.")
             return ChatOllama(model=LLM_PRIMARY, temperature=0.0, num_ctx=8192)
-        
-        # If Ollama is temporarily down and cloud is allowed as fallback
-        if not USE_ONLY_OLLAMA and GROQ_API_KEY:
-            logger.warning(
-                "Private mode: Ollama is not running. "
-                "Falling back to Groq API (API-key based, no data stored)."
-            )
-            return ChatGroq(
-                model=LLM_FALLBACK_1,
-                api_key=GROQ_API_KEY,
-                temperature=0.0,
-            )
-        
-        # Ollama required but not reachable
-        logger.warning(
-            "USE_ONLY_OLLAMA is active. Defaulting to ChatOllama(model=%s, num_ctx=8192).",
-            LLM_PRIMARY
-        )
+        raise RuntimeError("Private Mode requires the local Ollama service. No cloud fallback is allowed.")
+
+    # Normal mode may be configured to use only local inference.
+    if USE_ONLY_OLLAMA:
+        if ollama_up:
+            logger.info("Local-only inference is configured; using Ollama.")
+            return ChatOllama(model=LLM_PRIMARY, temperature=0.0, num_ctx=8192)
+        logger.warning("Local-only inference is configured but Ollama is unavailable.")
         return ChatOllama(model=LLM_PRIMARY, temperature=0.0, num_ctx=8192)
 
     # ── Normal mode: Ollama 1st (if running) → Groq → OpenRouter ──
@@ -284,7 +273,7 @@ def format_context_for_technical_prompt(evidence_items: list) -> str:
         if isinstance(page, int) and page >= 0:
             page_label = f"Page {page + 1}"
         else:
-            page_label = str(page) if page != "?" else "Unknown Page"
+            page_label = meta.get("source_anchor") or (str(page) if page != "?" else "Unknown Page")
 
         type_label = {
             "text": "📝 TEXT",
@@ -295,6 +284,8 @@ def format_context_for_technical_prompt(evidence_items: list) -> str:
         }.get(chunk_type, "📝 TEXT")
 
         header = f"[Evidence {idx}] {type_label} — {page_label} ({source})"
+        if meta.get("sheet_name"):
+            header += f" | Worksheet: {meta['sheet_name']}"
         
         # Add table-specific metadata if available
         table_title = meta.get("table_title", "")
@@ -321,10 +312,10 @@ def format_context_for_summary_prompt(evidence_items: list) -> str:
         doc = item if hasattr(item, "page_content") else item[0]
         meta = doc.metadata or {}
         page = meta.get("page", 0)
-        page_num = page + 1 if isinstance(page, int) and page >= 0 else "?"
+        page_num = page + 1 if isinstance(page, int) and page >= 0 else meta.get("source_anchor", "?")
         source = os.path.basename(meta.get("source", "Document"))
         
         parts.append(
-            f"=== [Excerpt {idx} | Page {page_num} of {source}] ===\n{doc.page_content.strip()}"
+            f"=== [Excerpt {idx} | Location {page_num} of {source}] ===\n{doc.page_content.strip()}"
         )
     return "\n\n".join(parts)

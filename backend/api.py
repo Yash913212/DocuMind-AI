@@ -125,7 +125,7 @@ def resolve_target_document(
     try:
         available = [
             f for f in os.listdir(DATA_DIR)
-            if f.lower().endswith(('.pdf', '.md', '.txt', '.csv'))
+            if f.lower().endswith(('.pdf', '.docx', '.xlsx', '.pptx', '.md', '.txt', '.csv', '.jpg', '.jpeg', '.png', '.webp'))
             and is_document_allowed_in_current_mode(f, active_mode)
         ]
         # Sort by mtime descending (most recently modified/uploaded first)
@@ -135,7 +135,7 @@ def resolve_target_document(
 
     # 1. Direct match in query
     for doc in available:
-        clean_name = doc.lower().replace(".pdf", "").replace("_", " ").replace("-", " ")
+        clean_name = re.sub(r'\.[^.]+$', '', doc.lower()).replace("_", " ").replace("-", " ")
         # Specific match for Kalam / Wings of Fire
         if ("wings of fire" in clean_name or "kalam" in clean_name) and (
             "wings of fire" in q_lower or "kalam" in q_lower or "abdul kalam" in q_lower or "fire" in q_lower or "book" in q_lower
@@ -413,7 +413,7 @@ async def chat(request: ChatRequest):
         if page >= 0 if isinstance(page, int) else False:
             page_str = f"Page {page + 1} ({filename_src})"
         else:
-            page_str = source_name
+            page_str = source_metadata.get("source_anchor") or source_name
 
         raw_score = score_map.get(doc.page_content, 0.0)
         confidence = max(0.0, min(1.0, float(raw_score)))
@@ -426,6 +426,13 @@ async def chat(request: ChatRequest):
             "chunk_type": chunk_type,
             "page_number": page + 1 if isinstance(page, int) and page >= 0 else None,
             "document": filename_src,
+            "source_anchor": source_metadata.get("source_anchor"),
+            "file_type": source_metadata.get("file_type"),
+            "sheet_name": source_metadata.get("sheet_name"),
+            "slide_number": source_metadata.get("slide_number"),
+            "row_start": source_metadata.get("row_start"),
+            "row_end": source_metadata.get("row_end"),
+            "paragraph_number": source_metadata.get("paragraph_number"),
         }
 
         # Add type-specific metadata
@@ -504,6 +511,29 @@ async def chat(request: ChatRequest):
             ]})
             return
 
+        # Warn when the model cites a page/slide/paragraph that is not among the
+        # evidence locations retrieved for this answer.
+        cited_locations = re.findall(
+            r"\b(?:page\s+\d+|slide\s+\d+|paragraph\s+\d+|table\s+\d+|sheet\s+[^\n,]+,\s*rows\s+\d+\s*[-–]\s*\d+)\b",
+            full_answer,
+            re.IGNORECASE,
+        )
+        available_locations = " ".join(
+            f"{source.get('page', '')} {source.get('source_anchor', '')} {source.get('table_title', '')}"
+            for source in sources
+        ).lower()
+        unsupported_locations = [
+            loc for loc in cited_locations
+            if loc.lower() not in available_locations
+        ]
+        if unsupported_locations or (request.technical_mode and sources and not cited_locations):
+            warning = (
+                "\n\n> Citation check: the answer omitted a source location or included a page/section reference "
+                "that could not be matched to retrieved evidence. Review the source cards before relying on it."
+            )
+            full_answer += warning
+            yield sse({"type": "content", "token": warning})
+
         # Generate follow-up suggestions
         try:
             suggestion_prompt = (
@@ -557,8 +587,8 @@ async def upload_file(file: UploadFile = File(...)):
     filename = secure_filename(file.filename or "")
     ext = os.path.splitext(filename)[1].lower()
 
-    if ext not in [".pdf", ".md", ".txt", ".csv", ".jpg", ".jpeg", ".png", ".webp"]:
-        raise HTTPException(status_code=400, detail="Unsupported file format.")
+    if ext not in [".pdf", ".md", ".txt", ".csv", ".jpg", ".jpeg", ".png", ".webp", ".docx", ".xlsx", ".pptx"]:
+        raise HTTPException(status_code=400, detail="Unsupported file format. Supported: PDF, DOCX, XLSX, PPTX, MD, TXT, CSV, JPG, PNG, WEBP.")
 
     file_path = os.path.join(DATA_DIR, filename)
 
@@ -617,6 +647,14 @@ def invalidate_documents_cache():
 @app.post("/documents/{name}/privacy")
 async def update_document_privacy(name: str, req: DocumentPrivacyUpdate):
     safe_name = secure_filename(name)
+    if req.privacy_mode not in ("normal", "private"):
+        raise HTTPException(status_code=400, detail="privacy_mode must be 'normal' or 'private'.")
+    await ensure_rag_ready()
+    old_mode = get_file_privacy(safe_name)
+    if old_mode != get_privacy_mode():
+        raise HTTPException(status_code=404, detail="Document not found in the active mode.")
+    if old_mode != req.privacy_mode:
+        await asyncio.to_thread(db_manager.prepare_document_privacy_change, safe_name, req.privacy_mode)
     mode = set_file_privacy(safe_name, req.privacy_mode)
     invalidate_documents_cache()
     return {"name": safe_name, "privacy_mode": mode}
@@ -749,6 +787,8 @@ async def save_document_conversation_endpoint(name: str, session: ConversationSe
 async def delete_document(name: str):
     await ensure_rag_ready()
     safe_name = secure_filename(name)
+    if not is_document_allowed_in_current_mode(safe_name):
+        raise HTTPException(status_code=404, detail="Document not found in the active mode.")
     file_path = os.path.join(DATA_DIR, safe_name)
 
     # Delete from database
@@ -776,7 +816,10 @@ async def delete_document(name: str):
 
 @app.get("/files/{name}")
 async def get_file(name: str):
-    file_path = os.path.join(DATA_DIR, secure_filename(name))
+    safe_name = secure_filename(name)
+    if not is_document_allowed_in_current_mode(safe_name):
+        raise HTTPException(status_code=404, detail="File not found in the active mode.")
+    file_path = os.path.join(DATA_DIR, safe_name)
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(file_path)
@@ -945,7 +988,10 @@ async def get_knowledge_map():
 @app.get("/documents/{name}/pages/{page_number}")
 async def get_page_image(name: str, page_number: int):
     """Serve a rendered page image for the PDF viewer."""
-    safe_name = re.sub(r'[^\w\-.]', '_', secure_filename(name))
+    source_name = secure_filename(name)
+    if not is_document_allowed_in_current_mode(source_name):
+        raise HTTPException(status_code=404, detail="Page image not found in the active mode.")
+    safe_name = re.sub(r'[^\w\-.]', '_', source_name)
     # page_number can be 1-based (from frontend) or 0-based
     idx = page_number - 1 if page_number > 0 else 0
     img_filename = f"{safe_name}_page_{idx}.png"
@@ -1024,29 +1070,43 @@ async def get_mode():
 async def set_mode(request: ModeRequest):
     """Set the privacy mode at runtime ('normal' or 'private')."""
     try:
+        if request.mode == "private":
+            from backend.llm import _is_ollama_available
+            if not _is_ollama_available():
+                raise HTTPException(
+                    status_code=503,
+                    detail="Private Mode requires local Ollama. Start Ollama and try again; no cloud fallback will be used.",
+                )
+        global qa_chain, qa_chain_technical, qa_chain_summary, llm_instance
+        previous_mode = get_privacy_mode()
         set_privacy_mode(request.mode)
-        global qa_chain, qa_chain_technical, llm_instance
-        llm_instance = create_llm_instance()
-        qa_chain, _ = create_qa_chain(technical_mode=False)
-        qa_chain_technical, _ = create_qa_chain(technical_mode=True)
+        try:
+            next_llm = create_llm_instance()
+            next_qa_chain, _ = create_qa_chain(technical_mode=False)
+            next_technical_chain, _ = create_qa_chain(technical_mode=True)
+            next_summary_chain, _ = create_qa_chain(summary_mode=True)
+        except Exception:
+            set_privacy_mode(previous_mode)
+            raise
+        llm_instance = next_llm
+        qa_chain = next_qa_chain
+        qa_chain_technical = next_technical_chain
+        qa_chain_summary = next_summary_chain
+        clear_knowledge_graph_cache()
         logger.info(f"Switched privacy mode to: {request.mode}")
 
         from backend.llm import _is_ollama_available
         ollama_up = _is_ollama_available()
         
-        if request.mode == "private" and not ollama_up:
-            msg = (
-                "Switched to private mode. Ollama is not running — "
-                "using Groq API as fallback (API-key based, no data stored)."
-            )
-        else:
-            msg = f"Successfully switched to {request.mode} mode"
+        msg = f"Successfully switched to {request.mode} mode"
 
         return {
             "mode": request.mode,
             "message": msg,
             "ollama_available": ollama_up,
         }
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -1105,7 +1165,7 @@ async def get_system_architecture():
     from backend.retrieval.reranker import reranker
     from backend.config import VECTOR_STORE_BACKEND, PGVECTOR_HOST, PGVECTOR_PORT, PGVECTOR_DB
     return {
-        "vector_backend": db_manager.active_backend,
+        "vector_backend": "chroma" if is_private_mode() else db_manager.active_backend,
         "configured_backend": VECTOR_STORE_BACKEND,
         "pgvector_target": f"{PGVECTOR_HOST}:{PGVECTOR_PORT}/{PGVECTOR_DB}",
         "pgvector_connected": bool(db_manager.pgvector and db_manager.pgvector.is_connected),
@@ -1114,6 +1174,8 @@ async def get_system_architecture():
         "cross_encoder_enabled": reranker.enabled,
         "cross_encoder_top_n": reranker.top_n,
         "privacy_mode": get_privacy_mode(),
+        "retrieval": "Dense + BM25 with reciprocal-rank fusion and cross-encoder reranking",
+        "private_storage": "local ChromaDB only",
     }
 
 

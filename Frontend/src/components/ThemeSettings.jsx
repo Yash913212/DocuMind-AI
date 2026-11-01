@@ -80,7 +80,7 @@ export function ThemeSettings({ isOpen, onClose }) {
                 </span>
                 <span className="font-data-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 font-semibold flex items-center gap-1.5 shadow-sm">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  {vectorBackend === "supabase" ? "Supabase pgvector" : "ChromaDB Local"}
+                  {privacyMode === "private" ? "ChromaDB Local · Private" : vectorBackend === "supabase" ? "Supabase pgvector" : "ChromaDB Local"}
                 </span>
               </div>
             </div>

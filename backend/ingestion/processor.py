@@ -29,6 +29,7 @@ from backend.ingestion.pdf_processor import (
     table_to_text,
     figure_to_text,
 )
+from backend.ingestion.office_processor import process_office_document
 from backend.vision import (
     describe_image,
     analyze_technical_page,
@@ -73,6 +74,10 @@ async def process_document(
             ):
                 yield event
 
+        elif ext in [".docx", ".xlsx", ".pptx"]:
+            async for event in _process_office_file(file_path, filename, upload_lock):
+                yield event
+
         else:
             async for event in _process_text_file(
                 file_path, filename, ext, upload_lock
@@ -82,6 +87,23 @@ async def process_document(
     except Exception as exc:
         logger.error(f"Document processing error: {exc}", exc_info=True)
         yield sse({"type": "error", "message": f"Failed to process document: {str(exc)}"})
+
+
+async def _process_office_file(file_path: str, filename: str, upload_lock: asyncio.Lock):
+    docs = await asyncio.to_thread(process_office_document, file_path, filename)
+    if not docs:
+        yield sse({"type": "error", "message": "No extractable text or tables found in the Office document."})
+        return
+    splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
+    chunks = await asyncio.to_thread(splitter.split_documents, docs)
+    total = len(chunks)
+    for start in range(0, total, 5):
+        batch = chunks[start:start + 5]
+        ids = [str(uuid.uuid4()) for _ in batch]
+        async with upload_lock:
+            await asyncio.to_thread(db_manager.add_documents, batch, ids)
+        yield sse({"type": "progress", "phase": "indexing", "percent": min(99, int(100 * (start + len(batch)) / total))})
+    yield sse({"type": "done", "filename": filename, "chunks_added": total})
 
 
 async def _process_pdf_multimodal(

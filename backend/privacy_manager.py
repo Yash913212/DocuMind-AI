@@ -35,7 +35,7 @@ def _load_manifest() -> Dict[str, str]:
             for fname in os.listdir(DATA_DIR):
                 if fname.startswith("."):
                     continue
-                if fname.lower().endswith((".pdf", ".md", ".txt", ".csv", ".jpg", ".png", ".webp")):
+                if fname.lower().endswith((".pdf", ".docx", ".xlsx", ".pptx", ".md", ".txt", ".csv", ".jpg", ".jpeg", ".png", ".webp")):
                     manifest[fname] = "normal"
             _save_manifest(manifest)
     except Exception as e:

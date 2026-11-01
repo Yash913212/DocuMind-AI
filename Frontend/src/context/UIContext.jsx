@@ -88,9 +88,6 @@ export function UIProvider({ children }) {
       transitionTimerRef.current = null;
     }, 2400);
 
-    // Eagerly refresh documents for target mode
-    fetchDocuments(mode);
-
     try {
       const res = await fetch(`${API_BASE}/mode`, {
         method: "POST",
@@ -100,14 +97,17 @@ export function UIProvider({ children }) {
       if (res.ok) {
         const data = await res.json();
         setPrivacyModeState(data.mode);
+        fetchDocuments(data.mode);
         return data;
       } else {
-        setPrivacyModeState(mode);
+        const data = await res.json().catch(() => ({}));
+        setPrivacyModeState(prevMode);
+        return { error: data.detail || "Could not switch privacy mode." };
       }
     } catch (err) {
       console.error("Failed to update privacy mode:", err);
-      // Still set mode client-side for immediate responsive experience
-      setPrivacyModeState(mode);
+      setPrivacyModeState(prevMode);
+      return { error: "Could not connect to the backend. Privacy mode was not changed." };
     } finally {
       setIsModeLoading(false);
     }

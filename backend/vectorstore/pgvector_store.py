@@ -329,6 +329,24 @@ class PGVectorStore:
         finally:
             session.close()
 
+    def purge_document_for_privacy(self, document_name: str) -> int:
+        """Delete and confirm removal before marking a document Private."""
+        if not self.is_connected or not self.SessionLocal:
+            raise RuntimeError("pgvector is unavailable; cannot confirm privacy purge.")
+        session = self.SessionLocal()
+        try:
+            deleted = session.query(DocumentModel).filter(
+                (DocumentModel.document_name == document_name) |
+                (DocumentModel.source.like(f"%{document_name}"))
+            ).delete(synchronize_session=False)
+            session.commit()
+            return deleted
+        except Exception as e:
+            session.rollback()
+            raise RuntimeError(f"Could not confirm pgvector privacy purge: {e}") from e
+        finally:
+            session.close()
+
     def clear_all(self):
         """Truncate all records from pgvector table."""
         if not self.is_connected or not self.SessionLocal:

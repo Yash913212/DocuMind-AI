@@ -26,6 +26,7 @@ from backend.config import (
 )
 from backend.vectorstore.pgvector_store import PGVectorStore
 from backend.vectorstore.supabase_store import SupabaseVectorStore
+from backend.config import is_private_mode
 
 logger = logging.getLogger(__name__)
 
@@ -91,12 +92,57 @@ class DatabaseManager:
         self._initialized = True
         logger.info(f"Vector Database Manager ready (Backend: {self.active_backend.upper()}).")
 
+    def _ensure_initialized(self):
+        if not self._initialized:
+            self.initialize()
+
     def _get_active_store(self):
+        self._ensure_initialized()
+        # Private documents are always stored and queried in local ChromaDB.
+        # The privacy manifest controls visibility; this check controls egress.
+        if is_private_mode():
+            return None
         if self.active_backend == "supabase" and self.supabase and self.supabase.is_connected:
             return self.supabase
         if self.active_backend == "pgvector" and self.pgvector and self.pgvector.is_connected:
             return self.pgvector
         return None
+
+    def prepare_document_privacy_change(self, document_name: str, target_mode: str) -> None:
+        """Remove newly private data from the active remote store or sync public data."""
+        if target_mode == "private" and VECTOR_STORE_BACKEND == "supabase" and SUPABASE_URL and SUPABASE_KEY:
+            if not self.supabase or not self.supabase.is_connected:
+                raise RuntimeError("Supabase is configured but unavailable; switch the document to Private Mode after the remote store reconnects.")
+        remote_store = self.supabase if self.active_backend == "supabase" else self.pgvector if self.active_backend == "pgvector" else None
+        if not remote_store or not remote_store.is_connected:
+            return
+        if target_mode == "private":
+            if self.active_backend == "supabase":
+                self.supabase.purge_document_for_privacy(document_name)
+            else:
+                self.pgvector.purge_document_for_privacy(document_name)
+            return
+
+        # Re-publish only the selected document when it is explicitly made public.
+        result = self.vectorstore.get(include=["metadatas", "documents"])
+        ids = []
+        metadatas = []
+        contents = []
+        for i, meta in enumerate(result.get("metadatas", [])):
+            if meta and (meta.get("document_name") == document_name or meta.get("source", "").endswith(document_name)):
+                ids.append(result["ids"][i])
+                contents.append(result["documents"][i])
+                metadatas.append(meta)
+        if not ids:
+            return
+        documents = [Document(page_content=contents[i], metadata=metadatas[i] or {}) for i in range(len(ids))]
+        remote_store.add_documents(documents, ids=ids)
+
+    @staticmethod
+    def _visible_metadata(metadata: Optional[Dict]) -> bool:
+        from backend.privacy_manager import is_document_allowed_in_current_mode
+        metadata = metadata or {}
+        return is_document_allowed_in_current_mode(os.path.basename(metadata.get("source", "")))
 
     def add_documents(self, documents: List[Document], ids: Optional[List[str]] = None) -> List[str]:
         """Add documents to the vectorstore with embeddings."""
@@ -110,7 +156,7 @@ class DatabaseManager:
             except Exception as e:
                 logger.warning(f"Writing to {self.active_backend} failed: {e}. Writing to ChromaDB fallback.")
 
-        # Always write to local ChromaDB for local redundancy
+        # ChromaDB is the mandatory local store and the only store in Private Mode.
         self.vectorstore.add_documents(documents, ids=ids)
         return ids
 
@@ -126,20 +172,22 @@ class DatabaseManager:
             try:
                 results = active_store.similarity_search(query, k=k, filter_dict=filter_dict)
                 if results:
-                    return results
+                    return [(doc, score) for doc, score in results if self._visible_metadata(doc.metadata)]
             except Exception as e:
                 logger.warning(f"{self.active_backend} search error: {e}. Falling back to ChromaDB.")
 
         kwargs = {"k": k}
         if filter_dict:
             kwargs["filter"] = filter_dict
-        return self.vectorstore.similarity_search_with_relevance_scores(query, **kwargs)
+        results = self.vectorstore.similarity_search_with_relevance_scores(query, **kwargs)
+        return [(doc, score) for doc, score in results if self._visible_metadata(doc.metadata)]
 
     def get_all_documents_metadata(self) -> List[Dict]:
         """Get metadata for all stored documents."""
+        self._ensure_initialized()
         try:
             results = self.vectorstore.get(include=["metadatas"])
-            return results.get("metadatas", [])
+            return [m for m in results.get("metadatas", []) if self._visible_metadata(m)]
         except Exception as e:
             logger.error(f"Error getting document metadata: {e}")
             return []
@@ -151,7 +199,7 @@ class DatabaseManager:
             try:
                 chunks = active_store.get_document_chunks(document_name)
                 if chunks:
-                    return chunks
+                    return [c for c in chunks if self._visible_metadata(c.get("metadata"))]
             except Exception as e:
                 logger.warning(f"{self.active_backend} get_document_chunks failed: {e}. Using ChromaDB.")
 
@@ -169,7 +217,7 @@ class DatabaseManager:
                         "content": documents[i] if documents else "",
                         "metadata": meta,
                     })
-            return chunks
+            return [c for c in chunks if self._visible_metadata(c.get("metadata"))]
         except Exception as e:
             logger.error(f"Error getting document chunks: {e}")
             return []
@@ -181,7 +229,7 @@ class DatabaseManager:
             try:
                 chunks = active_store.get_all_chunks()
                 if chunks:
-                    return chunks
+                    return [c for c in chunks if self._visible_metadata(c.get("metadata"))]
             except Exception as e:
                 logger.warning(f"{self.active_backend} get_all_chunks failed: {e}. Using ChromaDB.")
 
@@ -197,6 +245,7 @@ class DatabaseManager:
                     "metadata": metadatas[i] if metadatas else {},
                 }
                 for i in range(len(ids))
+                if self._visible_metadata(metadatas[i] if metadatas else {})
             ]
         except Exception as e:
             logger.error(f"Error getting chunks: {e}")
@@ -209,17 +258,29 @@ class DatabaseManager:
             try:
                 data = active_store.get_all_with_embeddings()
                 if data and data.get("embeddings"):
-                    return data
+                    metadatas = data.get("metadatas", [])
+                    visible = [i for i, metadata in enumerate(metadatas) if self._visible_metadata(metadata)]
+                    return {
+                        "embeddings": [data["embeddings"][i] for i in visible],
+                        "metadatas": [metadatas[i] for i in visible],
+                        "documents": [data["documents"][i] for i in visible],
+                        "ids": [data["ids"][i] for i in visible],
+                    }
             except Exception as e:
                 logger.warning(f"{self.active_backend} get_all_with_embeddings failed: {e}. Using ChromaDB.")
 
         try:
             results = self.vectorstore.get(include=["embeddings", "metadatas", "documents"])
+            embeddings = results.get("embeddings", [])
+            metadatas = results.get("metadatas", [])
+            documents = results.get("documents", [])
+            ids = results.get("ids", [])
+            visible = [i for i, metadata in enumerate(metadatas) if self._visible_metadata(metadata)]
             return {
-                "embeddings": results.get("embeddings", []),
-                "metadatas": results.get("metadatas", []),
-                "documents": results.get("documents", []),
-                "ids": results.get("ids", []),
+                "embeddings": [embeddings[i] for i in visible] if embeddings is not None else [],
+                "metadatas": [metadatas[i] for i in visible],
+                "documents": [documents[i] for i in visible],
+                "ids": [ids[i] for i in visible],
             }
         except Exception as e:
             logger.error(f"Error getting embeddings: {e}")

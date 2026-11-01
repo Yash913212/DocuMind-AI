@@ -148,6 +148,19 @@ def _process_page(
 
     # ── 1. Extract text with structure ──
     result["text"] = page.get_text("text") or ""
+    if len(result["text"].strip()) < 20:
+        # Scanned pages often have no text layer. OCR is an optional fallback;
+        # normal PDF extraction remains independent of the system Tesseract install.
+        try:
+            import pytesseract
+            pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+            image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            ocr_text = pytesseract.image_to_string(image).strip()
+            if ocr_text:
+                result["text"] = ocr_text
+                result["ocr_used"] = True
+        except Exception as exc:
+            logger.debug("OCR fallback unavailable on page %s: %s", page_num + 1, exc)
 
     # Extract text blocks with positioning for structure detection
     blocks = page.get_text("dict", flags=fitz.TEXT_PRESERVE_WHITESPACE)

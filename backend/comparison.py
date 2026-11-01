@@ -184,8 +184,8 @@ async def compare_documents(doc_a_name: str, doc_b_name: str) -> CompareResult:
 
         page_a = meta_a.get("page")
         page_b = meta_b.get("page")
-        page_a_num = (page_a + 1) if isinstance(page_a, int) else None
-        page_b_num = (page_b + 1) if isinstance(page_b, int) else None
+        page_a_num = (page_a + 1) if (isinstance(page_a, int) and page_a >= 0) else None
+        page_b_num = (page_b + 1) if (isinstance(page_b, int) and page_b >= 0) else None
 
         # If chunks are identical, no changes
         if text_a.strip() == text_b.strip():

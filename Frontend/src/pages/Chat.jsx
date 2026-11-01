@@ -661,7 +661,13 @@ export function Chat() {
     if (!source) return;
     
     let content = `## Source: ${source.document || 'Unknown'}\n\n`;
-    content += `**Page:** ${source.page || 'Unknown'}\n\n`;
+    if (source.page_number) {
+      content += `**Page:** Page ${source.page_number}\n\n`;
+    } else if (source.source_anchor) {
+      content += `**Location:** ${source.source_anchor}\n\n`;
+    } else if (source.page) {
+      content += `**Location:** ${source.page}\n\n`;
+    }
     content += `**Type:** ${source.chunk_type || 'text'}\n\n`;
     
     if (source.section) content += `**Section:** ${source.section}\n\n`;
@@ -1298,7 +1304,7 @@ export function Chat() {
             type="file"
             ref={fileInputRef}
             onChange={handleFileUpload}
-            accept=".pdf,.md,.txt,.csv,.jpg,.jpeg,.png,.webp"
+            accept=".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv,.jpg,.jpeg,.png,.webp"
             className="hidden"
           />
         </form>

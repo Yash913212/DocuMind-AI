@@ -89,7 +89,7 @@ Technical documentation in engineering, defense, and manufacturing domains prese
  └───────────────────────────────┘               └───────────────────────────────┘
 ```
 
-DocuMind AI overcomes these limitations by maintaining layout geometry, verifying numerical tolerances, linking physical components to schematics, and providing audited air-gapped privacy.
+DocuMind AI addresses these problems with page-aware extraction, source-linked answers, document comparison, and a Private Mode that routes model, vector-search, and model-download work locally when required local assets are installed.
 
 ---
 
@@ -98,16 +98,17 @@ DocuMind AI overcomes these limitations by maintaining layout geometry, verifyin
 | Module | Implementation Status | Functional Description |
 |:---|:---:|:---|
 | **Page-Aware PDF Ingestion** | **Implemented** | Extracts text, tables, figures, and page images using PyMuPDF and Pillow while preserving exact coordinates and TOC hierarchy. |
+| **Office Document Ingestion** | **Implemented** | Indexes DOCX paragraphs/tables, XLSX worksheet rows/cell coordinates, and PPTX slide text/tables with paragraph, table, sheet-row, and slide source anchors. |
 | **Structured Table Extraction** | **Implemented** | Extracts tables as structured Markdown matrices, retaining column headers, rows, units, and footnotes. |
 | **Diagram & Schematic Analysis** | **Implemented** | Evaluates technical drawings via local Ollama vision (`moondream:latest`) and Hugging Face API (`Llama-3.2-11B-Vision`). |
-| **Hybrid Intent-Aware Retrieval** | **Implemented** | Classifies queries (*factual*, *table*, *diagram*, *procedural*) and performs weighted fusion across text, table, and visual embeddings. |
+| **Hybrid Intent-Aware Retrieval** | **Implemented** | Combines dense search, BM25 lexical search, type-aware results, reciprocal-rank fusion, and optional cross-encoder reranking. |
 | **Verifiable Citations & Inspector** | **Implemented** | UI citation badges (`[1]`, `[2]`) categorized by element type (📊 Table, 🖼️ Figure, 👁️ Visual, 📝 Text) with page preview in an inspector drawer. |
 | **Persistent Multi-Session Chat** | **Implemented** | Client-side persistent session storage (`chatSessionStore.js`) with isolated session histories, real-time search, dynamic renaming, and state preservation. |
 | **Executive Cross-Session Summarizer** | **Implemented** | Comprehensive 3-tab multi-session intelligence synthesizer (`ConversationSummaryModal.jsx`) generating executive briefings, action checklists, and engineering parameters across all past chats. |
 | **Document Version Comparison** | **Implemented** | Side-by-side revision diffing detecting altered numerical limits, safety warnings, component IDs, and table ratings with dual citations. |
 | **Interactive 3D Knowledge Graph** | **Implemented** | 3D force-directed network connecting components, specifications, figures, warnings, and procedures with relationship traversal. |
 | **3D Semantic Embedding Atlas** | **Implemented** | Interactive Three.js point cloud projecting 384D MiniLM embeddings into 3D Cartesian coordinates via PCA and K-Means. |
-| **Dual Operating Modes (Normal / Private)** | **Implemented** | In-memory runtime switch between cloud-augmented hybrid inference and strictly air-gapped local execution. |
+| **Dual Operating Modes (Normal / Private)** | **Implemented** | Private Mode uses local ChromaDB and local Ollama, disables cloud inference fallbacks, and refuses activation when Ollama is unavailable. Network isolation at the operating-system level is not provided. |
 | **Air-Gapped Vault Transition (HUD)** | **Implemented** | Immersive cybersecurity transition overlay (`PrivacyTransitionHUD.jsx`) with live encryption cipher stream, frequency waveform visualizer, and Web Audio sound telemetry. |
 | **Apple SF Pro Design System** | **Implemented** | Apple San Francisco typography, dark charcoal (`#2A2A2A`), moonlit silver (`#C0C0C0`), signal red (`#E10600`) palette, and fluid micro-animations (`index.css`). |
 | **AI Study & Testing Suite** | **Implemented** | Generates context-grounded multiple-choice quizzes and flashcards for operator training. |
@@ -404,9 +405,9 @@ DocuMind AI implements an in-memory dual-mode architecture toggled instantaneous
 | **Vision Analysis** | Local Ollama + Cloud Hugging Face API (`Llama-3.2-11B-Vision`) | **Local-Only**: Ollama (`moondream:latest` or `llama3.2-vision`) |
 | **External Web Search** | Active: DuckDuckGo search augmentation (`duckduckgo-search`) | **Disabled**: Web search function returns empty list |
 | **Embeddings** | Local PyTorch CPU (`sentence-transformers/all-MiniLM-L6-v2`) | Local PyTorch CPU (`sentence-transformers/all-MiniLM-L6-v2`) |
-| **Vector Storage** | Persistent local disk storage (`./data/chroma_db`) | Persistent local disk storage (`./data/chroma_db`) |
+| **Vector Storage** | Configured backend (Supabase/pgvector when enabled) plus local ChromaDB | Local ChromaDB only |
 | **Failure Policy** | Cloud fallback degradation on local error | **Fail-Closed**: Terminates with HTTP 500 error on local failure |
-| **Air-Gap Compliance** | Requires outbound internet access | **100% Air-Gapped Compliant** |
+| **Network Isolation** | May use configured cloud services | Application paths use local services; enforce a true air gap with host/network firewall policy |
 
 ### Air-Gapped Vault Transition Animation (Privacy HUD)
 
@@ -846,7 +847,7 @@ Table: High Temperature Tensile Data
 ---
 
 ### 8. Empirical NLP Quantitative Evaluation & Benchmarks
-DocuMind AI was quantitatively benchmarked against a corpus of engineering specifications (including ASTM standards, turbine manuals, and hydraulic schematics) across standard NLP retrieval and generation metrics:
+The following figures appeared in an earlier project draft. They are **not verified results**: the repository does not include the benchmark corpus or a reproducible run that produces them. Use the evaluation runner described in the implementation notes below to report new, reproducible measurements:
 
 | Metric Category | Evaluation Benchmark Metric | Baseline Vanilla RAG | DocuMind AI Multimodal NLP | Delta Improvement |
 |:---|:---|:---:|:---:|:---:|
@@ -1116,3 +1117,44 @@ DocuMind-AI/
 5. McKie, J., et al. (2024). **PyMuPDF: High-performance Python library for data extraction and manipulation of PDF documents**. Artifex Software.
 6. Chroma Core Team. (2023). **Chroma: The AI-native open-source embedding database**.
 7. Touvron, H., et al. (2024). **The Llama 3 Herd of Models**. Meta AI.
+
+---
+
+## Implementation Update: Office Files, Private Mode, Retrieval, and Evaluation
+
+### Supported Upload Formats
+
+The upload API accepts **PDF, DOCX, XLSX, PPTX, Markdown, TXT, CSV, JPG/JPEG, PNG, and WebP**. Legacy `.doc`, `.xls`, and `.ppt` files are not supported; convert them to the newer Office formats first.
+
+Office extraction preserves useful source locations:
+
+| Format | Indexed content | Citation location |
+|:---|:---|:---|
+| DOCX | Paragraph text and tables | Paragraph number, heading, or table number |
+| XLSX | Worksheet cell values and formulas, grouped into row ranges | Sheet name and row range |
+| PPTX | Slide text and tables | Slide number |
+| PDF | Extracted text, tables, figures, page images; optional OCR fallback for scanned pages | Page number |
+
+Office embedded images, charts, comments, speaker notes, headers/footers, and advanced spreadsheet formatting are not currently extracted. XLSX formulas are indexed as formulas; cached calculated results are not guaranteed. Scanned-PDF OCR requires the Tesseract executable installed on the host in addition to the Python package. Extraction quality should be checked against the source file, especially for formulas, merged cells, and complex layouts.
+
+Install the Python requirements with `pip install -r requirements.txt`. For OCR, also install Tesseract for your operating system and ensure `tesseract` is available on `PATH`.
+
+### Private Mode Behavior
+
+Private Mode now routes vector storage and search through local ChromaDB, disables cloud LLM fallbacks, prevents Hugging Face model downloads, and refuses to activate when Ollama is unavailable. Moving an already-public document into Private Mode attempts to remove its live Supabase rows before changing its privacy label. Moving it back to Normal Mode syncs its local chunks to the configured Supabase store when one is available.
+
+Model weights and other required assets must already be installed or cached before using Private Mode. The application cannot enforce host-level network isolation, control a cloud provider's backups, or guarantee deletion from provider-side backups. For regulated or air-gapped use, apply firewall/network controls and verify them independently; the UI's Private Mode label is not a certification.
+
+### Retrieval and Citation Handling
+
+Technical retrieval combines dense vector search and BM25 lexical ranking using reciprocal-rank fusion, followed by the optional cross-encoder. Returned source records include format-specific anchors. The answer prompt is told to cite only retrieved locations; the API warns when generated page/slide/paragraph/table references cannot be matched to retrieved source locations. This warning is a review aid, not proof that every answer claim is correct.
+
+### Reproducible Evaluation
+
+Create a reviewed JSONL file using `scripts/evaluation_template.jsonl` as a starting point. Each line should include `query`, `reference_answer`, `expected_document`, and optionally `expected_anchor`. With the backend running, execute:
+
+```bash
+python scripts/evaluate_rag.py path/to/evaluation.jsonl --output evaluation-results.json
+```
+
+The runner reports token F1, normalized exact match, expected-source citation hit rate, and exact numeric/unit match. These are evaluation aids rather than a substitute for expert review. Keep the dataset and output with the project when reporting results; do not reuse draft benchmark percentages without reproducible evidence.

@@ -74,26 +74,31 @@ class HybridRetriever:
             sorted_pages = sorted(chunks_by_page.keys())
             total_pages = len(sorted_pages)
 
-            if total_pages <= target_chunk_count:
-                sample_indices = set(range(total_pages))
+            if total_pages == 1 and sorted_pages[0] == -1:
+                ordered_chunks = chunks
+                if len(ordered_chunks) <= target_chunk_count:
+                    selected_chunks = ordered_chunks
+                else:
+                    indices = [round(i * (len(ordered_chunks) - 1) / max(1, target_chunk_count - 1)) for i in range(target_chunk_count)]
+                    selected_chunks = [ordered_chunks[i] for i in indices]
             else:
-                step = max(1, total_pages // target_chunk_count)
-                sample_indices = set(range(0, total_pages, step))
-                sample_indices.add(0)  # Always include first page (title / intro)
-                sample_indices.add(total_pages - 1)  # Always include last page (conclusion / epilogue)
-
-            selected_chunks = []
-            seen_ids = set()
-
-            for idx in sorted(sample_indices):
-                page = sorted_pages[idx]
-                page_chunks = chunks_by_page[page]
-                # Pick the chunk with the most substantial text content
-                best_chunk = max(page_chunks, key=lambda x: len(x.get("content", "")))
-                chunk_id = best_chunk.get("id", str(idx))
-                if chunk_id not in seen_ids:
-                    seen_ids.add(chunk_id)
-                    selected_chunks.append(best_chunk)
+                selected_chunks = []
+                if total_pages <= target_chunk_count:
+                    sample_indices = set(range(total_pages))
+                else:
+                    step = max(1, total_pages // target_chunk_count)
+                    sample_indices = set(range(0, total_pages, step))
+                    sample_indices.add(0)
+                    sample_indices.add(total_pages - 1)
+                seen_ids = set()
+                for idx in sorted(sample_indices):
+                    page = sorted_pages[idx]
+                    page_chunks = chunks_by_page[page]
+                    best_chunk = max(page_chunks, key=lambda x: len(x.get("content", "")))
+                    chunk_id = best_chunk.get("id", str(idx))
+                    if chunk_id not in seen_ids:
+                        seen_ids.add(chunk_id)
+                        selected_chunks.append(best_chunk)
 
             # Convert to (Document, score) format
             results = []
@@ -180,6 +185,7 @@ class HybridRetriever:
 
         # Always do text retrieval
         tasks.append(self._text_retrieval(query, strategy["text_k"], filter_dict))
+        tasks.append(self._lexical_retrieval(query, strategy["text_k"], filter_dict))
 
         # Table retrieval for table-related queries
         if ENABLE_TABLE_RETRIEVAL and strategy["include_tables"]:
@@ -193,16 +199,23 @@ class HybridRetriever:
 
         # Collect all candidates
         all_candidates = []
+        ranked_lists = []
         for result in results_lists:
             if isinstance(result, Exception):
                 logger.warning(f"Retrieval sub-task failed: {result}")
                 continue
-            all_candidates.extend(result)
+            allowed = [
+                (doc, score) for doc, score in result
+                if is_document_allowed_in_current_mode(os.path.basename(doc.metadata.get("source", "")))
+            ]
+            ranked_lists.append(allowed)
+            all_candidates.extend(allowed)
 
         if not all_candidates and not is_private_mode():
             # Fallback: simple text retrieval without filters (only allowed in public mode)
             logger.warning("No results from hybrid retrieval, falling back to simple search.")
             all_candidates = await self._text_retrieval(query, self.text_k, {})
+            ranked_lists = [all_candidates] if all_candidates else []
 
         # Ensure strict mode isolation: purge any candidates from excluded modes
         all_candidates = [
@@ -214,7 +227,7 @@ class HybridRetriever:
             return []
 
         # Fuse and heuristic re-rank across types and diversity
-        fused_candidates = self._fuse_and_rerank(all_candidates, query_type)
+        fused_candidates = self._fuse_and_rerank(all_candidates, query_type, ranked_lists)
 
         # Cross-Encoder Reranking: Joint token-to-token cross-attention (bge-reranker-base)
         # on the top-20 retrieved candidates before prompt stuffing
@@ -322,6 +335,43 @@ class HybridRetriever:
             logger.error(f"Text retrieval failed: {e}")
             return []
 
+    async def _lexical_retrieval(
+        self, query: str, k: int, filter_dict: Dict
+    ) -> List[Tuple[Document, float]]:
+        """BM25 search over the active local/cloud index with mode-safe filtering."""
+        try:
+            return await asyncio.to_thread(self._lexical_retrieval_sync, query, k, filter_dict)
+        except Exception as e:
+            logger.warning("BM25 retrieval failed: %s", e)
+            return []
+
+    @staticmethod
+    def _lexical_retrieval_sync(query: str, k: int, filter_dict: Dict) -> List[Tuple[Document, float]]:
+        from backend.nlp import _rank_lexically
+        from backend.privacy_manager import is_document_allowed_in_current_mode
+
+        chunks = db_manager.get_all_chunks()
+        filtered = []
+        expected_source = (filter_dict or {}).get("source")
+        for chunk in chunks:
+            meta = chunk.get("metadata") or {}
+            if expected_source and meta.get("source") != expected_source:
+                continue
+            if not is_document_allowed_in_current_mode(os.path.basename(meta.get("source", ""))):
+                continue
+            filtered.append(chunk)
+
+        results = _rank_lexically(query, filtered)
+        ranked = []
+        for item in results:
+            if item["score"] <= 0:
+                continue
+            chunk = item["chunk"]
+            ranked.append((Document(page_content=chunk.get("content", ""), metadata=chunk.get("metadata") or {}), item["score"]))
+            if len(ranked) >= k:
+                break
+        return ranked
+
     async def _table_retrieval(
         self, query: str, k: int, filter_dict: Dict
     ) -> List[Tuple[Document, float]]:
@@ -384,6 +434,7 @@ class HybridRetriever:
         self,
         candidates: List[Tuple[Document, float]],
         query_type: str,
+        ranked_lists: Optional[List[List[Tuple[Document, float]]]] = None,
     ) -> List[Tuple[Document, float]]:
         """
         Fuse candidates from multiple retrievers, deduplicate,
@@ -392,14 +443,19 @@ class HybridRetriever:
         if not candidates:
             return []
 
-        # Deduplicate by content hash
-        seen_content = set()
-        unique_candidates = []
-        for doc, score in candidates:
-            content_key = doc.page_content[:200]  # Use first 200 chars as dedup key
-            if content_key not in seen_content:
-                seen_content.add(content_key)
-                unique_candidates.append((doc, score))
+        # Reciprocal Rank Fusion avoids comparing incomparable dense and BM25 scores.
+        clean_ranked = [r for r in (ranked_lists or []) if r]
+        if not clean_ranked:
+            clean_ranked = [sorted(candidates, key=lambda item: item[1], reverse=True)]
+        fused = {}
+        for ranking in clean_ranked:
+            for rank, (doc, _) in enumerate(ranking, start=1):
+                meta = doc.metadata or {}
+                key = (meta.get("source", ""), meta.get("page", -1), doc.page_content)
+                if key not in fused:
+                    fused[key] = [doc, 0.0]
+                fused[key][1] += 1.0 / (60 + rank)
+        unique_candidates = [(doc, score) for doc, score in fused.values()]
 
         # Apply type-based score boost based on query type
         type_boosts = self._get_type_boosts(query_type)
@@ -434,15 +490,29 @@ class HybridRetriever:
         candidates: List[Tuple[Document, float]],
         max_per_page: int = 3,
     ) -> List[Tuple[Document, float]]:
-        """Ensure we don't return too many chunks from the same page."""
+        """Ensure we don't return too many chunks from the same page or section."""
         page_counts = {}
         diversified = []
 
         for doc, score in candidates:
-            page_key = (
-                doc.metadata.get("source", ""),
-                doc.metadata.get("page", -1),
-            )
+            meta = doc.metadata or {}
+            source = meta.get("source", "")
+            page = meta.get("page", -1)
+
+            # Route to appropriate diversity key based on document format
+            if page is not None and isinstance(page, int) and page >= 0:
+                page_key = (source, f"p_{page}")
+            elif meta.get("slide_number") is not None:
+                page_key = (source, f"slide_{meta.get('slide_number')}")
+            elif meta.get("sheet_name"):
+                page_key = (source, f"sheet_{meta.get('sheet_name')}")
+            elif meta.get("paragraph_number") is not None:
+                page_key = (source, f"sec_{meta.get('section', '')}")
+            else:
+                # For unpaginated raw text files (MD, TXT, CSV), do not artificially cap the whole document
+                diversified.append((doc, score))
+                continue
+
             count = page_counts.get(page_key, 0)
             if count < max_per_page:
                 diversified.append((doc, score))

@@ -532,7 +532,7 @@ export function Library() {
                 processFile(e.target.files[0]);
               }
             }}
-            accept=".pdf,.md,.txt,.csv,.jpg,.jpeg,.png,.webp"
+            accept=".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv,.jpg,.jpeg,.png,.webp"
             className="hidden"
           />
         </header>

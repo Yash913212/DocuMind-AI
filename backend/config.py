@@ -101,6 +101,32 @@ MAX_IMAGE_DIMENSION = int(os.environ.get("MAX_IMAGE_DIMENSION", "1024"))
 # ── Privacy Mode (runtime toggle) ──
 # "normal" = full cloud + local, "private" = local-only
 _current_mode = os.environ.get("DEFAULT_MODE", "normal")
+_original_hf_hub_offline = os.environ.get("HF_HUB_OFFLINE")
+_original_transformers_offline = os.environ.get("TRANSFORMERS_OFFLINE")
+
+
+def _apply_model_network_policy(mode: str):
+    """Prevent Hugging Face model downloads while Private Mode is active."""
+    if mode == "private":
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    else:
+        if _original_hf_hub_offline is None:
+            os.environ.pop("HF_HUB_OFFLINE", None)
+        else:
+            os.environ["HF_HUB_OFFLINE"] = _original_hf_hub_offline
+        if _original_transformers_offline is None:
+            os.environ.pop("TRANSFORMERS_OFFLINE", None)
+        else:
+            os.environ["TRANSFORMERS_OFFLINE"] = _original_transformers_offline
+    try:
+        import huggingface_hub.constants as hf_constants
+        hf_constants.HF_HUB_OFFLINE = mode == "private" or _original_hf_hub_offline == "1"
+    except Exception:
+        pass
+
+
+_apply_model_network_policy(_current_mode)
 
 
 def get_privacy_mode() -> str:
@@ -114,6 +140,7 @@ def set_privacy_mode(mode: str):
     if mode not in ("normal", "private"):
         raise ValueError(f"Invalid mode: {mode}. Must be 'normal' or 'private'.")
     _current_mode = mode
+    _apply_model_network_policy(mode)
 
 
 def is_private_mode() -> bool:

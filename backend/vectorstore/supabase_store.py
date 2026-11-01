@@ -326,6 +326,15 @@ class SupabaseVectorStore:
             logger.error(f"Error deleting document from Supabase: {e}")
             return 0
 
+    def purge_document_for_privacy(self, document_name: str) -> int:
+        """Delete a document's live rows and fail visibly if the purge cannot be confirmed."""
+        if not self.is_connected or not self.client:
+            raise RuntimeError("Supabase is configured but unavailable; cannot confirm privacy purge.")
+        response = self.client.table("documents").delete().or_(
+            f"document_name.eq.{document_name},source.ilike.%{document_name}%"
+        ).execute()
+        return len(response.data or [])
+
     def clear_all(self):
         """Truncate all documents from Supabase."""
         if not self.is_connected or not self.client:
