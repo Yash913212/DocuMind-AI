@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
   Compass,
   Book,
@@ -15,7 +15,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ThemeSettings } from "./ThemeSettings";
 import { useUI } from "../context/UIContext";
 import { DocuMindLogo } from "./DocuMindLogo";
-import { API_BASE } from "../config";
 
 export function Rail({ activeView, onNavigate, onOpenCommandPalette }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -23,12 +22,12 @@ export function Rail({ activeView, onNavigate, onOpenCommandPalette }) {
   const docCount = documents.length;
 
   const links = [
-    { id: "home", icon: Compass, label: "Home / Overview" },
-    { id: "chat", icon: MessageSquare, label: "Chat & Reasoning" },
-    { id: "library", icon: Book, label: "Document Library" },
-    { id: "compare", icon: GitCompare, label: "Revision Diff" },
-    { id: "map", icon: Map, label: "Knowledge Map" },
-    { id: "study", icon: Layers, label: "Study Mode" },
+    { id: "home", icon: Compass, label: "Home / Overview", shortLabel: "Home" },
+    { id: "chat", icon: MessageSquare, label: "Chat & Reasoning", shortLabel: "Chat" },
+    { id: "library", icon: Book, label: "Document Library", shortLabel: "Library" },
+    { id: "compare", icon: GitCompare, label: "Revision Diff", shortLabel: "Compare" },
+    { id: "map", icon: Map, label: "Knowledge Map", shortLabel: "Map" },
+    { id: "study", icon: Layers, label: "Study Mode", shortLabel: "Study" },
   ];
 
   return (
@@ -39,6 +38,7 @@ export function Rail({ activeView, onNavigate, onOpenCommandPalette }) {
           onClick={() => onNavigate("home")}
           className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center mb-2 hidden sm:flex hover:scale-105 transition-transform shadow-md shadow-brass/15"
           title="DocuMind AI Home"
+          aria-label="DocuMind AI home"
         >
           <DocuMindLogo size={38} />
         </button>
@@ -48,6 +48,7 @@ export function Rail({ activeView, onNavigate, onOpenCommandPalette }) {
           onClick={onOpenCommandPalette}
           className="group relative w-11 h-11 hidden sm:flex items-center justify-center rounded-xl text-fog hover:text-parchment hover:bg-indigo/50 transition-all border border-transparent hover:border-fog/20 mb-1"
           title="Command Palette (⌘K)"
+          aria-label="Open command palette"
         >
           <Search size={18} className="group-hover:text-brass transition-colors" />
           <div className="absolute left-full ml-3 px-2.5 py-1 bg-indigo/95 backdrop-blur text-parchment text-xs font-ui-label rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-opacity shadow-xl border border-fog/15 z-50 flex items-center gap-1.5">
@@ -66,13 +67,19 @@ export function Rail({ activeView, onNavigate, onOpenCommandPalette }) {
             <button
               key={link.id}
               onClick={() => onNavigate(link.id)}
-              className={`group relative w-11 h-11 flex items-center justify-center rounded-xl transition-all ${
+              className={`group relative h-12 w-[calc((100vw-3.5rem)/6)] max-w-16 flex flex-col items-center justify-center rounded-xl transition-all sm:h-11 sm:w-11 sm:max-w-none ${
                 isActive
                   ? "text-brass bg-brass/15 border border-brass/50 shadow-lg shadow-brass/25"
                   : "text-fog hover:text-parchment hover:bg-white/5"
               }`}
+              aria-label={link.label}
+              aria-current={isActive ? "page" : undefined}
+              title={link.label}
             >
               <Icon size={20} strokeWidth={isActive ? 2.5 : 2} />
+              <span className="mt-0.5 max-w-full truncate px-1 text-[8px] font-ui-label font-medium leading-none sm:hidden">
+                {link.shortLabel}
+              </span>
 
               {link.id === "library" && docCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-4 h-4 bg-brass text-white rounded-full text-[9px] font-bold flex items-center justify-center font-data-mono shadow-md">
@@ -106,6 +113,8 @@ export function Rail({ activeView, onNavigate, onOpenCommandPalette }) {
                 ? "bg-brass/20 border-brass/60 text-brass hover:bg-brass/30 shadow-lg shadow-brass/25 scale-100"
                 : "bg-white/5 border-fog/30 text-parchment hover:bg-white/10 shadow-lg shadow-black/20"
             }`}
+            aria-label={privacyMode === "private" ? "Switch to normal mode" : "Switch to private mode"}
+            title={privacyMode === "private" ? "Switch to normal mode" : "Switch to private mode"}
           >
             {/* Shockwave expanding ring upon switch */}
             <AnimatePresence>
@@ -165,6 +174,8 @@ export function Rail({ activeView, onNavigate, onOpenCommandPalette }) {
           <button
             onClick={() => setSettingsOpen(true)}
             className="group relative w-11 h-11 flex items-center justify-center rounded-xl transition-all text-fog hover:text-parchment hover:bg-indigo/40"
+            aria-label="Open appearance and engine settings"
+            title="Appearance and engine settings"
           >
             <Settings
               size={20}

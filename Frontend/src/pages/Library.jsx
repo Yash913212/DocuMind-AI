@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FileText,
@@ -8,20 +8,15 @@ import {
   Info,
   X,
   Layers,
-  Table,
-  Image as ImageIcon,
   Search,
   MessageSquare,
   GitCompare,
   Database,
-  Sparkles,
   Plus,
   ShieldCheck,
   Globe,
   Lock,
   Unlock,
-  Clock,
-  ArrowRight,
   History,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -29,6 +24,7 @@ import { API_BASE } from "../config";
 import { useUI } from "../context/UIContext";
 import { openDocumentChat } from "../utils/chatSessionStore";
 import { CountUp, Reveal } from "../components/CinematicFX";
+import { WorkspaceEmptyState } from "../components/WorkspaceEmptyState";
 
 function formatBytes(bytes, decimals = 1) {
   if (!+bytes) return "0 Bytes";
@@ -200,7 +196,7 @@ export function Library() {
   const [uploadProgress, setUploadProgress] = useState(null);
   const [selectedDocInfo, setSelectedDocInfo] = useState(null);
   const [docConversations, setDocConversations] = useState([]);
-  const [isInfoLoading, setIsInfoLoading] = useState(false);
+  const [, setIsInfoLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const { privacyMode, setPrivacyMode, documents: files, refreshDocuments } = useUI();
@@ -378,7 +374,6 @@ export function Library() {
 
   const totalPages = files.reduce((acc, f) => acc + (f.pages || 0), 0);
   const totalChunks = files.reduce((acc, f) => acc + (f.chunks || 0), 0);
-  const totalTables = files.reduce((acc, f) => acc + (f.tables || 0), 0);
   const totalQueries = files.reduce((acc, f) => acc + (f.total_queries || 0), 0);
 
   const isPrivate = privacyMode === "private";
@@ -404,7 +399,7 @@ export function Library() {
       )}
 
       {uploadProgress && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 glass-card px-5 py-2.5 rounded-full border border-brass/40 shadow-2xl flex items-center gap-3">
+        <div role="status" aria-live="polite" className="fixed top-6 left-1/2 -translate-x-1/2 z-50 glass-card px-5 py-2.5 rounded-full border border-brass/40 shadow-2xl flex items-center gap-3">
           <UploadCloud size={18} className="text-brass animate-pulse" />
           <span className="font-data-mono text-xs text-parchment">
             {uploadProgress.phase?.toUpperCase() || "PROCESSING"}: {Math.round(uploadProgress.percent)}%
@@ -640,19 +635,34 @@ export function Library() {
         </div>
       </div>
 
-      {/* Empty State for Private Vault */}
-      {isPrivate && filteredFiles.length === 0 && (
-        <div className="mt-8 text-center py-12 px-4 rounded-2xl border border-fog/10 bg-indigo/20">
-          <ShieldCheck size={40} className="mx-auto text-emerald-400 mb-3" />
-          <h3 className="font-hero text-lg text-parchment mb-1">Your Private Vault is Empty</h3>
-          <p className="font-ui-label text-xs text-fog max-w-md mx-auto mb-4">
-            No confidential documents are stored here yet. Upload documents or move documents from the Public Repository using the lock icon on any document card.
-          </p>
+      {files.length === 0 && (
+        <WorkspaceEmptyState
+          className="mt-6"
+          isPrivate={isPrivate}
+          title={isPrivate ? "Your private vault is ready for its first source" : "Build an evidence library before you investigate"}
+          description={
+            isPrivate
+              ? "Add a confidential manual, drawing, or workbook. It will remain isolated from normal-mode documents."
+              : "Upload a technical source to index its text, tables, figures, and page-level evidence for grounded chat."
+          }
+          actionLabel={isPrivate ? "Upload private document" : "Add first document"}
+          onAction={() => fileInputRef.current?.click()}
+        />
+      )}
+
+      {files.length > 0 && filteredFiles.length === 0 && (
+        <div className="mt-6 rounded-2xl border border-fog/15 bg-indigo/20 p-5 text-center">
+          <p className="font-ui text-sm font-semibold text-parchment">No documents match this view</p>
+          <p className="mt-1 text-xs text-fog">Try a different name or reset the format filter.</p>
           <button
-            onClick={() => fileInputRef.current?.click()}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-ui-label text-xs font-semibold cursor-pointer shadow-lg shadow-emerald-600/30 transition-all"
+            type="button"
+            onClick={() => {
+              setSearchQuery("");
+              setTypeFilter("all");
+            }}
+            className="mt-3 rounded-lg border border-fog/20 px-3 py-1.5 text-xs font-ui-label text-fog transition-colors hover:border-brass/40 hover:text-parchment"
           >
-            Upload Air-Gapped Document
+            Reset filters
           </button>
         </div>
       )}

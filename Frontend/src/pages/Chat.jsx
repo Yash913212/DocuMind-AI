@@ -3,25 +3,15 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   Send,
   Compass,
-  MessageSquarePlus,
   Plus,
   Paperclip,
   UploadCloud,
-  FileText,
-  X,
   Copy,
-  Check,
-  ChevronDown,
   Sparkles,
-  Layers,
   Database,
-  ShieldCheck,
-  BookOpen,
   Lock,
   Globe,
   Clock,
-  History,
-  MessageSquare,
 } from "lucide-react";
 import { useUI } from "../context/UIContext";
 import ReactMarkdown from "react-markdown";
@@ -42,8 +32,11 @@ import {
 import { ConversationHistoryDrawer } from "../components/ConversationHistoryDrawer";
 import { DocuMindLogo } from "../components/DocuMindLogo";
 import { ConversationSummaryModal } from "../components/ConversationSummaryModal";
+import { WorkspaceEmptyState } from "../components/WorkspaceEmptyState";
+import { getSourcePresentation } from "../utils/sourcePresentation";
 
 function CitationChip({ id, sourceData, onClick }) {
+  const presentation = getSourcePresentation(sourceData);
   const getIcon = (type) => {
     switch (type) {
       case "table": return "📊";
@@ -61,12 +54,43 @@ function CitationChip({ id, sourceData, onClick }) {
       whileTap={{ scale: 0.94 }}
       transition={{ duration: 0.16 }}
       onClick={() => onClick(sourceData)}
-      className="inline-flex items-center gap-1 justify-center h-5 px-2 ml-1 text-[10px] font-data-mono bg-brass text-white font-semibold rounded hover:bg-[#ff1a14] transition-colors align-middle shadow-sm shadow-brass/25 cursor-pointer"
-      title={sourceData?.document || "Source"}
+      className={`inline-flex h-6 items-center gap-1.5 justify-center rounded-lg border px-2 text-[10px] font-data-mono font-semibold align-middle shadow-sm transition-colors cursor-pointer ${
+        presentation.kind === "document"
+          ? "border-brass/40 bg-brass/15 text-brass hover:bg-brass hover:text-white"
+          : "border-fog/20 bg-ink/50 text-fog hover:text-parchment"
+      }`}
+      title={`${sourceData?.document || "Source"} · ${presentation.locationLabel}`}
+      aria-label={presentation.actionLabel}
     >
       <span>{getIcon(sourceData?.chunk_type)}</span>
       [{id}]
+      <span className="max-w-24 truncate">{presentation.locationLabel}</span>
     </motion.button>
+  );
+}
+
+function EvidenceSources({ sources, onClick }) {
+  const pageSourceCount = sources.filter((source) => getSourcePresentation(source).canPreviewPage).length;
+
+  return (
+    <div className="mt-4 border-t border-fog/10 pt-4">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <span className="text-[10px] font-ui-label uppercase tracking-wider text-fog">Evidence</span>
+        <span className="rounded-full border border-fog/15 bg-ink/40 px-2 py-0.5 text-[10px] font-data-mono text-silver-text">
+          {sources.length} {sources.length === 1 ? "source" : "sources"}
+        </span>
+        {pageSourceCount > 0 && (
+          <span className="text-[10px] font-data-mono text-fog">
+            {pageSourceCount} page preview{pageSourceCount === 1 ? "" : "s"} available
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {sources.map((source, index) => (
+          <CitationChip key={`${source.id || source.document}-${index}`} id={index + 1} sourceData={source} onClick={onClick} />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -659,9 +683,10 @@ export function Chat() {
 
   const handleCitationClick = (source) => {
     if (!source) return;
+    const presentation = getSourcePresentation(source);
     
     let content = `## Source: ${source.document || 'Unknown'}\n\n`;
-    if (source.page_number) {
+    if (presentation.canPreviewPage) {
       content += `**Page:** Page ${source.page_number}\n\n`;
     } else if (source.source_anchor) {
       content += `**Location:** ${source.source_anchor}\n\n`;
@@ -681,7 +706,7 @@ export function Chat() {
       // Assuming the image path can be accessed or we can pass a URL to the API
       // For now, let's just indicate there's an image. Inspector handles markdown.
       // If we have a page number, we can construct the URL to the new endpoint.
-      if (source.page_number) {
+      if (presentation.canPreviewPage) {
         content += `\n\n![Page Image](${API_BASE}/documents/${encodeURIComponent(source.document)}/pages/${source.page_number})`;
       }
     }
@@ -904,14 +929,22 @@ export function Chat() {
                   {allDocuments.reduce((acc, d) => acc + (d.chunks || 0), 0)} Chunks
                 </span>
               </div>
-            ) : privacyMode === "private" ? (
-              <div className="max-w-md mx-auto mb-8 p-4 rounded-2xl bg-ink/70 border border-brass/25 text-center shadow-sm">
-                <p className="text-xs text-brass font-semibold mb-1">🔒 Zero Public Files Accessible</p>
-                <p className="text-xs text-fog">
-                  Public mode files are strictly excluded from this air-gapped session. Drop or upload a confidential document below to query locally with Ollama.
-                </p>
-              </div>
             ) : null}
+
+            {allDocuments.length === 0 && (
+              <WorkspaceEmptyState
+                className="mb-7 w-full max-w-xl"
+                isPrivate={privacyMode === "private"}
+                title={privacyMode === "private" ? "Start with a private source" : "Ground your next answer in a document"}
+                description={
+                  privacyMode === "private"
+                    ? "Add a confidential manual or drawing to this local workspace. Public documents remain unavailable while private mode is active."
+                    : "Attach an engineering manual, spreadsheet, schematic, or note to make citations and page previews available in your investigation."
+                }
+                actionLabel={privacyMode === "private" ? "Attach private document" : "Attach a source"}
+                onAction={() => fileInputRef.current?.click()}
+              />
+            )}
 
             {/* Past Conversations Quick Access Strip */}
             {sessions.filter((s) => s.messages && s.messages.length > 0).length > 0 && (
@@ -1110,19 +1143,7 @@ export function Chat() {
                   m.sources &&
                   m.sources.length > 0 &&
                   !m.isStreaming && (
-                    <div className="mt-4 pt-4 border-t border-fog/10 flex flex-wrap gap-2">
-                      <span className="text-[10px] uppercase font-ui-label text-fog self-center">
-                        Sources:
-                      </span>
-                      {m.sources.map((src, idx) => (
-                        <CitationChip
-                          key={idx}
-                          id={idx + 1}
-                          sourceData={src}
-                          onClick={handleCitationClick}
-                        />
-                      ))}
-                    </div>
+                    <EvidenceSources sources={m.sources} onClick={handleCitationClick} />
                   )}
 
                 {m.isStreaming && (
@@ -1272,6 +1293,7 @@ export function Chat() {
                   onClick={() => fileInputRef.current?.click()}
                   className="h-9 px-3 sm:px-3.5 rounded-xl bg-ink/70 hover:bg-ink text-parchment hover:text-brass border border-fog/20 hover:border-brass/40 text-xs sm:text-sm font-ui-label font-medium flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
                   title="Upload Document (PDF, Markdown, CSV, Image)"
+                  aria-label="Attach a document to this conversation"
                   disabled={isLoading || isUploading}
                 >
                   <Paperclip size={16} />

@@ -7,9 +7,10 @@ import { CommandPalette } from "./components/CommandPalette";
 import { UIProvider, useUI } from "./context/UIContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { Toaster } from "react-hot-toast";
-import { CinematicLayer } from "./components/CinematicFX";
 import { PrivacyTransitionHUD } from "./components/PrivacyTransitionHUD";
 import { ThemeTransitionOverlay } from "./components/ThemeTransitionOverlay";
+import { WorkspaceStatus } from "./components/WorkspaceStatus";
+import { MotionSafeLayer } from "./components/MotionSafeLayer";
 
 const Landing = lazy(() => import("./pages/Landing").then((m) => ({ default: m.Landing })));
 const Chat = lazy(() => import("./pages/Chat").then((m) => ({ default: m.Chat })));
@@ -102,6 +103,14 @@ function AppContent() {
             transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
           />
         </AnimatePresence>
+
+        {activeView !== "home" && activeView !== "chat" && (
+          <div className="pointer-events-none absolute right-3 top-3 z-40 sm:right-6 sm:top-5">
+            <div className="pointer-events-auto">
+              <WorkspaceStatus />
+            </div>
+          </div>
+        )}
 
         <Suspense
           fallback={
@@ -198,7 +207,7 @@ function AppContent() {
       </Suspense>
       </main>
 
-      <CinematicLayer />
+      <MotionSafeLayer />
       <PrivacyTransitionHUD />
       <ThemeTransitionOverlay />
 

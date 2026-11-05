@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { API_BASE } from "../config";
 import { useUI } from "../context/UIContext";
+import { shouldMountInteractiveMap } from "../utils/mapActivation";
 
 const CLUSTER_COLORS = [
   "#e10600", // Signal Red
@@ -363,6 +364,7 @@ function KnowledgeGraphScene({
 export function KnowledgeMap() {
   const [viewMode, setViewMode] = useState("graph"); // "graph" or "embeddings"
   const [isMapActive, setIsMapActive] = useState(false);
+  const shouldMountCanvas = shouldMountInteractiveMap(isMapActive);
   const containerRef = useRef(null);
   const isInView = useInView(containerRef);
   const { openInspector } = useUI();
@@ -782,44 +784,48 @@ export function KnowledgeMap() {
             </div>
           ) : (
             <>
-              {!isMapActive && (
-                <div
-                  className="absolute inset-0 z-10 flex items-center justify-center bg-transparent cursor-pointer"
+              {!shouldMountCanvas && (
+                <button
+                  type="button"
+                  className="absolute inset-0 z-10 flex items-center justify-center bg-transparent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass focus-visible:ring-inset"
                   onClick={() => setIsMapActive(true)}
+                  aria-label="Activate 3D graph interactions"
                 >
-                  <div className="px-6 py-3 bg-indigo/80 backdrop-blur border border-brass/30 text-parchment rounded-full font-ui-label flex items-center gap-2 shadow-xl animate-pulse pointer-events-none">
+                  <span className="px-6 py-3 bg-indigo/80 backdrop-blur border border-brass/30 text-parchment rounded-full font-ui-label flex items-center gap-2 shadow-xl animate-pulse pointer-events-none">
                     Click to interact with 3D Graph
-                  </div>
-                </div>
+                  </span>
+                </button>
               )}
 
-              <Canvas
-                camera={{ position: [0, 0, 3] }}
-                onPointerMissed={() => setIsMapActive(false)}
-                frameloop={isInView ? "always" : "demand"}
-                gl={{ powerPreference: "high-performance", antialias: true }}
-                dpr={[1, Math.min(typeof window !== "undefined" ? window.devicePixelRatio : 1, 1.5)]}
-              >
-                {viewMode === "graph" ? (
-                  <KnowledgeGraphScene
-                    nodes={displayedNodes}
-                    edges={graphData.edges || []}
-                    nodeMap={nodeMap}
-                    selectedNode={selectedNode}
-                    onNodeSelect={setSelectedNode}
-                    setHoveredNode={setHoveredNode}
-                    isMapActive={isMapActive}
-                  />
-                ) : (
-                  <EmbeddingScene
-                    data={embeddingData.points}
-                    activeClusters={activeClusters}
-                    setTooltipData={setEmbeddingTooltip}
-                    onPointClick={handlePointClick}
-                    isMapActive={isMapActive}
-                  />
-                )}
-              </Canvas>
+              {shouldMountCanvas && (
+                <Canvas
+                  camera={{ position: [0, 0, 3] }}
+                  onPointerMissed={() => setIsMapActive(false)}
+                  frameloop={isInView ? "always" : "demand"}
+                  gl={{ powerPreference: "high-performance", antialias: true }}
+                  dpr={[1, Math.min(typeof window !== "undefined" ? window.devicePixelRatio : 1, 1.5)]}
+                >
+                  {viewMode === "graph" ? (
+                    <KnowledgeGraphScene
+                      nodes={displayedNodes}
+                      edges={graphData.edges || []}
+                      nodeMap={nodeMap}
+                      selectedNode={selectedNode}
+                      onNodeSelect={setSelectedNode}
+                      setHoveredNode={setHoveredNode}
+                      isMapActive={isMapActive}
+                    />
+                  ) : (
+                    <EmbeddingScene
+                      data={embeddingData.points}
+                      activeClusters={activeClusters}
+                      setTooltipData={setEmbeddingTooltip}
+                      onPointClick={handlePointClick}
+                      isMapActive={isMapActive}
+                    />
+                  )}
+                </Canvas>
+              )}
             </>
           )}
         </Suspense>

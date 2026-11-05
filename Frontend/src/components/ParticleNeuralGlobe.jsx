@@ -1,7 +1,9 @@
 import React, { useRef, useMemo, useState, useEffect } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Points, PointMaterial } from "@react-three/drei";
+import { useReducedMotion } from "framer-motion";
 import * as THREE from "three";
+import { createNeuralLatticePositions } from "../utils/neuralLattice";
 
 function FloatingMonolith() {
   const monolithRef = useRef();
@@ -57,29 +59,23 @@ function NeuralLattice() {
   const timeRef = useRef(0);
 
   const count = 650;
-  const [positions, colors] = useMemo(() => {
-    const pos = new Float32Array(count * 3);
+  const positions = useMemo(
+    () => createNeuralLatticePositions(count),
+    [count]
+  );
+  const colors = useMemo(() => {
     const col = new Float32Array(count * 3);
     const colorRed = new THREE.Color("#e10600");
     const colorSilver = new THREE.Color("#c0c0c0");
     const colorWhite = new THREE.Color("#ffffff");
 
     for (let i = 0; i < count; i++) {
-      // Fibonacci sphere distribution for uniform spherical topology
-      const phi = Math.acos(-1 + (2 * i) / count);
-      const theta = Math.sqrt(count * Math.PI) * phi;
-      const radius = 2.2 + (Math.random() - 0.5) * 0.4;
-
-      pos[i * 3] = radius * Math.cos(theta) * Math.sin(phi);
-      pos[i * 3 + 1] = radius * Math.sin(theta) * Math.sin(phi);
-      pos[i * 3 + 2] = radius * Math.cos(phi);
-
       const mixedColor = i % 4 === 0 ? colorRed : i % 4 === 1 ? colorSilver : colorWhite;
       col[i * 3] = mixedColor.r;
       col[i * 3 + 1] = mixedColor.g;
       col[i * 3 + 2] = mixedColor.b;
     }
-    return [pos, col];
+    return col;
   }, [count]);
 
   useFrame((_, delta) => {
@@ -131,6 +127,7 @@ function NeuralLattice() {
 export function ParticleNeuralGlobe() {
   const containerRef = useRef(null);
   const [isVisible, setIsVisible] = useState(true);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -150,7 +147,7 @@ export function ParticleNeuralGlobe() {
         camera={{ position: [0, 0, 5.2], fov: 48 }}
         dpr={[1, Math.min(typeof window !== "undefined" ? window.devicePixelRatio : 1, 1.5)]}
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
-        frameloop={isVisible ? "always" : "never"}
+        frameloop={isVisible && !reduceMotion ? "always" : "demand"}
       >
         <ambientLight intensity={0.6} />
         {/* Signal Red Caustic Spotlight from bottom right */}

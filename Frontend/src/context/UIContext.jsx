@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, useEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useState, useEffect, useRef } from "react";
 import { API_BASE } from "../config";
 import { audioHaptics } from "../utils/audioHaptics";
+import { readAppHealth } from "../utils/appHealth";
 
 const UIContext = createContext();
 
@@ -14,6 +15,16 @@ export function UIProvider({ children }) {
 
   const [documents, setDocuments] = useState([]);
   const [isDocsLoading, setIsDocsLoading] = useState(false);
+  const [appHealth, setAppHealth] = useState(null);
+  const [isHealthLoading, setIsHealthLoading] = useState(false);
+
+  const refreshAppHealth = useCallback(async () => {
+    setIsHealthLoading(true);
+    const health = await readAppHealth(fetch, API_BASE);
+    setAppHealth(health);
+    setIsHealthLoading(false);
+    return health;
+  }, []);
 
   const fetchDocuments = async (targetMode = null) => {
     const mode = targetMode || privacyMode;
@@ -30,6 +41,13 @@ export function UIProvider({ children }) {
       setIsDocsLoading(false);
     }
   };
+
+  useEffect(() => {
+    const frameId = requestAnimationFrame(() => {
+      void refreshAppHealth();
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [refreshAppHealth]);
 
   useEffect(() => {
     fetch(`${API_BASE}/mode`)
@@ -137,6 +155,9 @@ export function UIProvider({ children }) {
         documents,
         isDocsLoading,
         refreshDocuments: fetchDocuments,
+        appHealth,
+        isHealthLoading,
+        refreshAppHealth,
       }}
     >
       {children}
