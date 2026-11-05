@@ -132,14 +132,6 @@ export function CommandPalette({ isOpen, onClose, onNavigate }) {
       action: () => setAccent("brass"),
     },
     {
-      id: "accent-cyan",
-      title: "Accent Color: Cyber Cyan",
-      category: "Appearance",
-      icon: Palette,
-      badge: accent === "cyan" ? "Active" : undefined,
-      action: () => setAccent("cyan"),
-    },
-    {
       id: "accent-moss",
       title: "Accent Color: Emerald Moss",
       category: "Appearance",

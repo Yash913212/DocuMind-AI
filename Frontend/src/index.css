@@ -51,16 +51,16 @@
 
 :root[data-theme="light"] {
   /* Moonlit Silver Studio Mode — Crisp Architectural Precision */
-  --theme-bg: #f3f3f6;
+  --theme-bg: #f5f5f2;
   --theme-rail: #222224;
   --theme-surface: #ffffff;
-  --theme-surface-hover: #f8f8fb;
+  --theme-surface-hover: #f8f8f5;
   --theme-border: rgba(42, 42, 42, 0.12);
   --theme-border-strong: rgba(42, 42, 42, 0.25);
 
   --theme-text: #18181b;
-  --theme-text-silver: #3f3f46;
-  --theme-muted: #52525b;
+  --theme-text-silver: #41413f;
+  --theme-muted: #5b5b57;
 
   --glass-bg: rgba(255, 255, 255, 0.94);
   --glass-bg-hover: #ffffff;
@@ -69,15 +69,15 @@
   --accent-red: #e10600;
   --accent-red-glow: rgba(225, 6, 0, 0.25);
   --accent-red-soft: rgba(225, 6, 0, 0.08);
-  --accent-silver: #71717a;
+  --accent-silver: #737370;
   --accent-graphite: #2a2a2a;
 
   --accent-brass: var(--accent-red);
   --accent-brass-glow: var(--accent-red-glow);
   --accent-rust: var(--accent-red);
   --accent-moss: #16a34a;
-  --accent-cyan: #2563eb;
-  --accent-violet: #7c3aed;
+  --accent-cyan: var(--accent-silver);
+  --accent-violet: var(--accent-silver);
   --accent-indigo: var(--theme-surface);
 
   --theme-accent: var(--accent-red);

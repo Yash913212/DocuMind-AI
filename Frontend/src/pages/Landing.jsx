@@ -226,8 +226,8 @@ export function Landing({ onNavigate, onOpenCommandPalette }) {
     <div ref={containerRef} className="h-full flex flex-col overflow-y-auto bg-ink text-parchment relative scroll-smooth">
       {/* Background Radial Glow Accents — Charcoal + Signal Red Atmosphere */}
       <div className="absolute top-0 left-1/4 w-[700px] h-[500px] bg-brass/[0.07] rounded-full blur-[180px] pointer-events-none" />
-      <div className="absolute top-[30%] right-0 w-[550px] h-[550px] bg-cyan/[0.04] rounded-full blur-[180px] pointer-events-none" />
-      <div className="absolute bottom-[20%] left-0 w-[700px] h-[500px] bg-indigo/15 rounded-full blur-[200px] pointer-events-none" />
+      <div className="absolute top-[30%] right-0 w-[550px] h-[550px] bg-silver/[0.04] rounded-full blur-[180px] pointer-events-none" />
+      <div className="absolute bottom-[20%] left-0 w-[700px] h-[500px] bg-silver/[0.08] rounded-full blur-[200px] pointer-events-none" />
       <div className="absolute top-[60%] left-[40%] w-[400px] h-[400px] bg-brass/[0.04] rounded-full blur-[160px] pointer-events-none" />
 
       {/* Cinematic Atmosphere */}

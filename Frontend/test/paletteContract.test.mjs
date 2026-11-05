@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+const commandPalette = readFileSync(
+  new URL("../src/components/CommandPalette.jsx", import.meta.url),
+  "utf8",
+);
+
+test("keeps the light theme free of blue accent tokens", () => {
+  const lightTheme = css.match(/:root\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/)?.[1] || "";
+
+  assert.doesNotMatch(lightTheme, /#(?:2563eb|7c3aed)/i);
+  assert.match(lightTheme, /--theme-bg:\s*#f5f5f2/);
+  assert.match(lightTheme, /--accent-cyan:\s*var\(--accent-silver\)/);
+  assert.match(lightTheme, /--accent-violet:\s*var\(--accent-silver\)/);
+});
+
+test("does not offer a blue accent in the command palette", () => {
+  assert.doesNotMatch(commandPalette, /Cyber Cyan/);
+});
