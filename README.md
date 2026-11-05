@@ -111,6 +111,7 @@ DocuMind AI addresses these problems with page-aware extraction, source-linked a
 | **Dual Operating Modes (Normal / Private)** | **Implemented** | Private Mode uses local ChromaDB and local Ollama, disables cloud inference fallbacks, and refuses activation when Ollama is unavailable. Network isolation at the operating-system level is not provided. |
 | **Air-Gapped Vault Transition (HUD)** | **Implemented** | Immersive cybersecurity transition overlay (`PrivacyTransitionHUD.jsx`) with live encryption cipher stream, frequency waveform visualizer, and Web Audio sound telemetry. |
 | **Apple SF Pro Design System** | **Implemented** | Apple San Francisco typography, dark charcoal (`#2A2A2A`), moonlit silver (`#C0C0C0`), signal red (`#E10600`) palette, and fluid micro-animations (`index.css`). |
+| **Operator Workspace Motion & Status** | **Implemented** | Non-blocking backend health status, accessible mobile navigation, guided Chat/Library empty states, source-aware citation cues, motion-safe atmosphere, and on-demand 3D map activation. |
 | **AI Study & Testing Suite** | **Implemented** | Generates context-grounded multiple-choice quizzes and flashcards for operator training. |
 | **Multi-Hop Graph Agent Reasoning** | *Partially Implemented* | Library-wide search active; multi-step automated agent graph reasoning planned. |
 | **Automated SMT Solver Verification** | *Planned* | Formal theorem prover verification (Z3) for physical tolerance consistency. |
@@ -974,6 +975,26 @@ Open your browser at `http://localhost:5173` to explore DocuMind AI.
 
 ---
 
+### 5. Frontend Operator Workspace Checks
+
+The frontend includes a small Node test suite for health-state handling, source presentation, animation preference gates, deterministic 3D geometry, and deferred map activation:
+
+```bash
+cd Frontend
+npm test
+npm run lint
+npm run build
+```
+
+To check the workspace enhancements in the running application:
+
+* Visit **Library**, **Compare**, **Map**, or **Study** to view the non-blocking workspace status strip.
+* In **Chat** and **Library**, use the empty workspace state to attach a source; page previews are offered only for document sources with a valid page number.
+* On **Knowledge Map**, activate the semantic button with a click, `Tab` + `Enter`, or `Tab` + `Space`; WebGL does not initialize until this activation.
+* Enable `prefers-reduced-motion: reduce` in your browser or operating system to suppress looping decorative effects.
+
+---
+
 ## ⚙️ Environment Configuration
 
 Create a `.env` file in the project root directory. Sensible defaults are provided for local execution:
@@ -1053,15 +1074,24 @@ DocuMind-AI/
 │       │   ├── ConversationSummaryModal.jsx  # Executive multi-conversation intelligence summarizer
 │       │   ├── PrivacyTransitionHUD.jsx      # Air-gapped vault cybersecurity transition HUD modal
 │       │   ├── CinematicFX.jsx      # Ambient visual noise & background cinematics
+│       │   ├── MotionSafeLayer.jsx   # Lazy, reduced-motion-aware cinematic layer
 │       │   ├── ParticleNeuralGlobe.jsx       # Three.js interactive neural particle canvas
+│       │   ├── WorkspaceEmptyState.jsx # Shared Chat and Library onboarding state
+│       │   ├── WorkspaceStatus.jsx   # Backend, mode, and indexed-document status strip
 │       │   ├── InteractiveNLPLab.jsx         # Interactive NLP intelligence sandbox
 │       │   ├── InteractiveRAGSimulator.jsx   # Live RAG execution pipeline simulator
 │       │   ├── InteractiveRevisionDiffPreview.jsx # Spec drift comparator preview
 │       │   ├── CommandPalette.jsx   # ⌘K quick launcher and navigation
 │       │   └── ThemeSettings.jsx    # Settings drawer with privacy engine controls
 │       ├── utils/
+│       │   ├── appHealth.js          # Health endpoint normalization and timeout handling
+│       │   ├── mapActivation.js      # Explicit WebGL activation guard
+│       │   ├── motionPreferences.js  # Decorative-motion preference gate
 │       │   ├── chatSessionStore.js  # Multi-session persistence & document-centric memory
+│       │   ├── sourcePresentation.js # Citation source and page-preview presentation
+│       │   ├── workspaceStatus.js    # Status strip copy and labels
 │       │   └── audioHaptics.js      # Synthesized Web Audio API sound telemetry
+│       ├── test/                     # Node tests for frontend interaction utilities
 │       ├── pages/
 │       │   ├── Landing.jsx          # Interactive hero landing page
 │       │   ├── Chat.jsx             # Streaming conversation with citation chips & document memory
