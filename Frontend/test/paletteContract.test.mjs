@@ -7,6 +7,7 @@ const commandPalette = readFileSync(
   new URL("../src/components/CommandPalette.jsx", import.meta.url),
   "utf8",
 );
+const landing = readFileSync(new URL("../src/pages/Landing.jsx", import.meta.url), "utf8");
 
 test("keeps the light theme free of blue accent tokens", () => {
   const lightTheme = css.match(/:root\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/)?.[1] || "";
@@ -19,4 +20,10 @@ test("keeps the light theme free of blue accent tokens", () => {
 
 test("does not offer a blue accent in the command palette", () => {
   assert.doesNotMatch(commandPalette, /Cyber Cyan/);
+});
+
+test("keeps the landing hero background free of red ambient washes", () => {
+  assert.doesNotMatch(landing, /bg-brass\/\[(?:0\.07|0\.04)\]/);
+  assert.doesNotMatch(landing, /bg-brass\/10 blur-\[130px\]/);
+  assert.match(landing, /bg-silver\/\[0\.05\] blur-\[130px\]/);
 });

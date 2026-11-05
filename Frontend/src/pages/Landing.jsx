@@ -224,17 +224,15 @@ export function Landing({ onNavigate, onOpenCommandPalette }) {
 
   return (
     <div ref={containerRef} className="h-full flex flex-col overflow-y-auto bg-ink text-parchment relative scroll-smooth">
-      {/* Background Radial Glow Accents — Charcoal + Signal Red Atmosphere */}
-      <div className="absolute top-0 left-1/4 w-[700px] h-[500px] bg-brass/[0.07] rounded-full blur-[180px] pointer-events-none" />
+      {/* Background Radial Glow Accents — Neutral Silver Atmosphere */}
       <div className="absolute top-[30%] right-0 w-[550px] h-[550px] bg-silver/[0.04] rounded-full blur-[180px] pointer-events-none" />
       <div className="absolute bottom-[20%] left-0 w-[700px] h-[500px] bg-silver/[0.08] rounded-full blur-[200px] pointer-events-none" />
-      <div className="absolute top-[60%] left-[40%] w-[400px] h-[400px] bg-brass/[0.04] rounded-full blur-[160px] pointer-events-none" />
 
       {/* Cinematic Atmosphere */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         <div className="hero-grid absolute inset-0 opacity-60" />
         <motion.div
-          className="absolute -top-24 left-[18%] h-[430px] w-[430px] rounded-full bg-brass/10 blur-[130px]"
+          className="absolute -top-24 left-[18%] h-[430px] w-[430px] rounded-full bg-silver/[0.05] blur-[130px]"
           animate={
             reduceMotion
               ? undefined
