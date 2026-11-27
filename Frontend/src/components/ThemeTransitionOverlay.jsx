@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Moon, Sun, Sparkles } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 
 export function ThemeTransitionOverlay() {
   const { themeTransition, dismissThemeTransition } = useTheme();
+  const reduced = useReducedMotion();
   const [windowDimensions, setWindowDimensions] = useState(() => ({
     width: typeof window !== "undefined" ? window.innerWidth : 1200,
     height: typeof window !== "undefined" ? window.innerHeight : 800,
@@ -34,6 +35,8 @@ export function ThemeTransitionOverlay() {
     Math.max(originX, windowDimensions.width - originX),
     Math.max(originY, windowDimensions.height - originY)
   );
+
+  if (reduced) return null;
 
   return (
     <AnimatePresence>
@@ -136,7 +139,7 @@ export function ThemeTransitionOverlay() {
                 className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-md ${
                   isDark
                     ? "bg-brass/20 text-brass border border-brass/30 shadow-brass/25"
-                    : "bg-amber-100 text-amber-600 border border-amber-300 shadow-amber-200"
+                    : "bg-silver/10 text-silver border border-silver/30 shadow-silver/20"
                 }`}
               >
                 {isDark ? <Moon size={15} /> : <Sun size={15} />}
@@ -150,7 +153,7 @@ export function ThemeTransitionOverlay() {
                   </span>
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      isDark ? "bg-brass animate-pulse" : "bg-amber-500 animate-pulse"
+                      isDark ? "bg-brass animate-pulse" : "bg-silver animate-pulse"
                     }`}
                   />
                 </div>
@@ -167,7 +170,7 @@ export function ThemeTransitionOverlay() {
                     : "bg-black/5 border-black/10 text-fog"
                 }`}
               >
-                <Sparkles size={9} className={isDark ? "text-brass" : "text-amber-500"} />
+                <Sparkles size={9} className={isDark ? "text-brass" : "text-silver"} />
                 <span>THEME</span>
               </div>
             </motion.div>

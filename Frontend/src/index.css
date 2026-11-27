@@ -1,4 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");
 @import "tailwindcss";
 
 :root {
@@ -11,17 +10,17 @@
   --color-signal-red: #e10600;
 
   /* Dark Mode Default — Charcoal Grey Base Canvas with Elevated Surfaces */
-  --theme-bg: #1a1a1c;
-  --theme-rail: #222224;
-  --theme-surface: #2a2a2d;
+  --theme-bg: var(--brand-charcoal);
+  --theme-rail: var(--brand-charcoal);
+  --theme-surface: #303030;
   --theme-surface-hover: #333336;
   --theme-border: rgba(192, 192, 192, 0.14);
   --theme-border-strong: rgba(192, 192, 192, 0.32);
 
   /* Moonlit Silver Typography */
-  --theme-text: #f0f0f2;
+  --theme-text: var(--brand-silver);
   --theme-text-silver: #c0c0c0;
-  --theme-muted: #8e8e96;
+  --theme-muted: #ababab;
 
   /* Glass Morphism */
   --glass-bg: rgba(34, 34, 37, 0.68);
@@ -51,31 +50,31 @@
 
 :root[data-theme="light"] {
   /* Moonlit Silver Studio Mode — Crisp Architectural Precision */
-  --theme-bg: #f5f5f2;
-  --theme-rail: #222224;
-  --theme-surface: #ffffff;
-  --theme-surface-hover: #f8f8f5;
+  --theme-bg: var(--brand-silver);
+  --theme-rail: var(--brand-charcoal);
+  --theme-surface: var(--brand-silver);
+  --theme-surface-hover: color-mix(in srgb, var(--brand-silver), white 8%);
   --theme-border: rgba(42, 42, 42, 0.12);
   --theme-border-strong: rgba(42, 42, 42, 0.25);
 
-  --theme-text: #18181b;
-  --theme-text-silver: #41413f;
-  --theme-muted: #5b5b57;
+  --theme-text: var(--brand-charcoal);
+  --theme-text-silver: var(--brand-charcoal);
+  --theme-muted: #494949;
 
-  --glass-bg: rgba(255, 255, 255, 0.94);
-  --glass-bg-hover: #ffffff;
-  --glass-panel-bg: rgba(255, 255, 255, 0.98);
+  --glass-bg: rgba(192, 192, 192, 0.94);
+  --glass-bg-hover: var(--brand-silver);
+  --glass-panel-bg: rgba(192, 192, 192, 0.98);
 
   --accent-red: #e10600;
   --accent-red-glow: rgba(225, 6, 0, 0.25);
   --accent-red-soft: rgba(225, 6, 0, 0.08);
-  --accent-silver: #737370;
+  --accent-silver: var(--brand-charcoal);
   --accent-graphite: #2a2a2a;
 
   --accent-brass: var(--accent-red);
   --accent-brass-glow: var(--accent-red-glow);
   --accent-rust: var(--accent-red);
-  --accent-moss: #16a34a;
+  --accent-moss: var(--accent-silver);
   --accent-cyan: var(--accent-silver);
   --accent-violet: var(--accent-silver);
   --accent-indigo: var(--theme-surface);
@@ -91,8 +90,8 @@
 
   /* Editorial Studio Typography Stack matching demo */
   --font-serif: "Cormorant Garamond", ui-serif, Georgia, serif;
-  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
-  --font-ui: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Manrope", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  --font-ui: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, Monaco, monospace;
 
   --color-ink: var(--theme-bg);
@@ -292,7 +291,7 @@
   }
 
   :root[data-theme="light"] .glass-card-hover:hover {
-    background: #ffffff;
+    background: var(--theme-surface);
     border-color: rgba(225, 6, 0, 0.38);
     box-shadow:
       0 12px 32px -4px rgba(42, 42, 42, 0.1),
@@ -651,13 +650,13 @@
   }
 
   :root[data-theme="light"] .suggestion-card {
-    background: #ffffff;
+    background: var(--theme-surface);
     border: 1px solid rgba(42, 42, 42, 0.12);
     box-shadow: 0 4px 16px -2px rgba(42, 42, 42, 0.06), 0 1px 3px 0 rgba(42, 42, 42, 0.04);
   }
 
   :root[data-theme="light"] .suggestion-card:hover {
-    background: #ffffff;
+    background: var(--theme-surface);
     border-color: rgba(225, 6, 0, 0.38);
     box-shadow: 0 10px 28px -4px rgba(42, 42, 42, 0.1), 0 0 16px rgba(225, 6, 0, 0.12);
   }

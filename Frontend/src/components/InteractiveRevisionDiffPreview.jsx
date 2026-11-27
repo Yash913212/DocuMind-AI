@@ -19,13 +19,16 @@ export function InteractiveRevisionDiffPreview({ onOpenCompare }) {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (documents.length >= 2) {
-      setDocA(documents[0].name);
-      setDocB(documents[1].name);
-    } else if (documents.length === 1) {
-      setDocA(documents[0].name);
-      setDocB(documents[0].name);
-    }
+    const timer = setTimeout(() => {
+      if (documents.length >= 2) {
+        setDocA(documents[0].name);
+        setDocB(documents[1].name);
+      } else if (documents.length === 1) {
+        setDocA(documents[0].name);
+        setDocB(documents[0].name);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [documents]);
 
   const runComparison = async () => {

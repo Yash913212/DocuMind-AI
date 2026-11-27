@@ -46,7 +46,7 @@ VISUAL_EMBEDDING_MODEL = os.environ.get("VISUAL_EMBEDDING_MODEL", "clip-ViT-B-32
 LLM_PRIMARY = os.environ.get("LLM_PRIMARY", "llama3.2:latest")
 LLM_FALLBACK_1 = os.environ.get("LLM_FALLBACK_1", "openai/gpt-oss-120b")
 LLM_FALLBACK_2 = os.environ.get("LLM_FALLBACK_2", "openai/gpt-oss-20b")
-USE_ONLY_OLLAMA = os.environ.get("USE_ONLY_OLLAMA", "true").lower() == "true"
+USE_ONLY_OLLAMA = os.environ.get("USE_ONLY_OLLAMA", "false").lower() == "true"
 
 # ── Cross-Encoder Reranker ──
 ENABLE_CROSS_ENCODER = os.environ.get("ENABLE_CROSS_ENCODER", "true").lower() == "true"
@@ -89,7 +89,7 @@ CORS_ORIGINS = [
     o.strip()
     for o in os.environ.get(
         "CORS_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173",
+        "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3100,http://127.0.0.1:3100",
     ).split(",")
     if o.strip()
 ]
@@ -98,11 +98,17 @@ CORS_ORIGINS = [
 PAGE_IMAGE_DPI = int(os.environ.get("PAGE_IMAGE_DPI", "150"))
 MAX_IMAGE_DIMENSION = int(os.environ.get("MAX_IMAGE_DIMENSION", "1024"))
 
-# ── Privacy Mode (runtime toggle) ──
+# ── Privacy Mode (runtime toggle & request-scoped ContextVar) ──
 # "normal" = full cloud + local, "private" = local-only
+from contextvars import ContextVar
+from typing import Optional
+
 _current_mode = os.environ.get("DEFAULT_MODE", "normal")
 _original_hf_hub_offline = os.environ.get("HF_HUB_OFFLINE")
 _original_transformers_offline = os.environ.get("TRANSFORMERS_OFFLINE")
+
+# Request-scoped context allows concurrent requests with differing modes without cross-talk
+_request_privacy_mode: ContextVar[Optional[str]] = ContextVar("request_privacy_mode", default=None)
 
 
 def _apply_model_network_policy(mode: str):
@@ -129,13 +135,23 @@ def _apply_model_network_policy(mode: str):
 _apply_model_network_policy(_current_mode)
 
 
+def set_request_privacy_mode(mode: Optional[str]):
+    """Set privacy mode scoped strictly to the current asynchronous task/request."""
+    if mode is not None and mode not in ("normal", "private"):
+        raise ValueError(f"Invalid mode: {mode}. Must be 'normal' or 'private'.")
+    _request_privacy_mode.set(mode)
+
+
 def get_privacy_mode() -> str:
-    """Get current privacy mode: 'normal' or 'private'."""
+    """Get current privacy mode: checks request-local context first, then server default."""
+    req_mode = _request_privacy_mode.get()
+    if req_mode is not None:
+        return req_mode
     return _current_mode
 
 
 def set_privacy_mode(mode: str):
-    """Set privacy mode at runtime."""
+    """Set server-level privacy mode at runtime."""
     global _current_mode
     if mode not in ("normal", "private"):
         raise ValueError(f"Invalid mode: {mode}. Must be 'normal' or 'private'.")
@@ -144,5 +160,5 @@ def set_privacy_mode(mode: str):
 
 
 def is_private_mode() -> bool:
-    """Check if private mode is active."""
-    return _current_mode == "private"
+    """Check if private mode is active for current execution context."""
+    return get_privacy_mode() == "private"

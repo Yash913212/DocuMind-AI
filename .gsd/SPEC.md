@@ -1,0 +1,27 @@
+# DocuMind cinematic book
+Status: FINALIZED
+
+Implement the user's attached book materialization → opening → knowledge awakening → camera dive → homepage reveal sequence in the existing site, using the established silver/charcoal/red palette. Use a real 3D book with individually animated pages and original generated artwork. Preserve existing functionality. Add six scroll-driven story chapters, accessible skip/pause/replay, opt-in audio, actual asset-loading progress, reduced-motion/mobile/non-WebGL fallbacks. Check source documentation, build, tests, and screenshots. Do not publish or overwrite unrelated work.
+
+
+## Book of Intelligence expansion — FINALIZED
+User-approved palette remains silver 60%, charcoal 30%, red 10%. Add a persistent book/core workspace, real event-driven chat/upload/question/source/graph states, actual chapter navigation and architecture, accessible graph list, and server-confirmed privacy shield. Never simulate ingestion, answers, graph relationships or training. Keep readable panels and streaming without animation delays. Verify rejected privacy transitions, truncated streams, stale events, build, lint, types and browser workflows.
+
+## Complete workspace redesign — FINALIZED
+Redesign the existing overview, chat, document library, revision comparison, knowledge map, question generation, architecture, navigation and settings into a compact futuristic workspace. Preserve the approved 60% silver / 30% charcoal / 10% red composition and remove the rejected floating orb everywhere. Add purposeful motion (section entrances, active navigation, scan lines, hover/focus feedback, real processing states), global pause and reduced-motion support. Move the book into an optional drawer to avoid squeezing tools. Keep existing real endpoints, citation reading and policy-confirmed privacy. Improve offline/empty states without invented documents, metrics or generated responses. Verify each page on desktop/mobile and representative populated workflows with clearly isolated fixtures.
+
+## Knowledge atlas redesign — FINALIZED
+Replace the Knowledge Map presentation with a distinctive engineering atlas: a labeled 2D connection diagram, real entity type filters and search, zoom/reset, accessible entity index, source dossier and navigable exploration trail. Retain optional interactive 3D graph and embedding atlas using existing real endpoints. Preserve silver/charcoal/red, global pause and reduced motion, keyboard access and usable mobile layout. Show honest loading, empty, offline and no-match states without invented graph data. Verify real-data-shaped fixtures, privacy/refresh clearing, source inspection and graph modes on desktop/mobile.
+
+## Main-site logo and project guide — FINALIZED
+The workspace navigation and conversation logo should navigate to the public root `/`, while the Overview destination retains its dashboard route. Create a comprehensive source-grounded PDF covering the website, workspace tools, architecture, ingestion, privacy, configuration, installation, APIs and operating limitations. Publish the PDF as a static asset and add a compact cover/metadata card with read and download links in the workspace Overview and public Overview. Verify navigation, download contents, mobile layout and all rendered PDF pages.
+
+
+## Intro transition refinement — FINALIZED
+Replace abrupt object visibility, caption resets and camera jumps with synchronized fades, a continuous camera path, curved page turns, layered blueprint reveals and a smooth responsive homepage handoff. Preserve the palette, no floating orb, artwork, pause/skip/replay, keyboard access, reduced-motion and renderer fallbacks. Verify desktop/mobile playback and controls.
+
+## RAG book contents — FINALIZED
+Replace mechanical-engine/pump artwork in the animated book with RAG diagrams and flowcharts: separate ingestion/indexing and retrieval/generation pages, a matching cover and floating panels. Keep current animation and approved silver/charcoal/red palette. Update related illustrative book visuals and atlas labels consistently. Verify actual textures, full intro and homepage rendering, mobile and reduced-motion fallback.
+
+## Named page routes — FINALIZED
+Give all seven workspace tools canonical named paths under /workspace with matching page titles and real navigation links. Preserve shared providers across page changes, main-site logo behavior, public pages/anchors, old hash bookmarks and short-route redirects. Update imperative tool/document actions and route documentation, including the downloadable guide. Verify direct loads, refresh, browser history, legacy links, invalid-route 404s, mobile navigation and shared-shell retention.

@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { StudioDialog } from "./StudioDialog";
+import React, { useState } from "react";
+import { motion } from "framer-motion";
 import {
   Search,
   Compass,
@@ -12,33 +13,22 @@ import {
   Globe,
   Sun,
   Moon,
-  Upload,
   Palette,
-  ExternalLink,
-  Command,
   ArrowRight,
-  Check,
   Brain,
+  Workflow,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { useUI } from "../context/UIContext";
 
-export function CommandPalette({ isOpen, onClose, onNavigate }) {
+export function CommandPalette({ onClose, onNavigate }) {
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const inputRef = useRef(null);
   const { themeMode, setThemeMode, accent, setAccent } = useTheme();
   const { privacyMode, setPrivacyMode } = useUI();
 
-  useEffect(() => {
-    if (isOpen) {
-      setQuery("");
-      setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
-  }, [isOpen]);
-
   const navigationCommands = [
+    { id: "nav-architecture", title: "Explore System Architecture", category: "Navigation", icon: Workflow, shortcut: "A", action: () => onNavigate("architecture") },
     {
       id: "nav-home",
       title: "Go to Home / Overview",
@@ -94,10 +84,9 @@ export function CommandPalette({ isOpen, onClose, onNavigate }) {
       icon: Brain,
       shortcut: "N",
       action: () => {
-        onNavigate("home");
-        setTimeout(() => {
-          document.getElementById("nlp-lab")?.scrollIntoView({ behavior: "smooth" });
-        }, 150);
+        sessionStorage.setItem('documind-open-lab', 'nlp');
+        onNavigate('architecture');
+        window.dispatchEvent(new CustomEvent('documind-open-lab', { detail: 'nlp' }));
       },
     },
   ];
@@ -123,30 +112,10 @@ export function CommandPalette({ isOpen, onClose, onNavigate }) {
       icon: themeMode === "dark" ? Sun : Moon,
       action: () => setThemeMode(themeMode === "dark" ? "light" : "dark"),
     },
-    {
-      id: "accent-brass",
-      title: "Accent Color: Imperial Brass",
-      category: "Appearance",
-      icon: Palette,
-      badge: accent === "brass" ? "Active" : undefined,
-      action: () => setAccent("brass"),
-    },
-    {
-      id: "accent-moss",
-      title: "Accent Color: Emerald Moss",
-      category: "Appearance",
-      icon: Palette,
-      badge: accent === "moss" ? "Active" : undefined,
-      action: () => setAccent("moss"),
-    },
-    {
-      id: "accent-rust",
-      title: "Accent Color: Rust Amber",
-      category: "Appearance",
-      icon: Palette,
-      badge: accent === "rust" ? "Active" : undefined,
-      action: () => setAccent("rust"),
-    },
+    ...[{ id: "red", title: "Signal Red" }, { id: "silver", title: "Moonlit Silver" }].map(item => ({
+      id: `accent-${item.id}`, title: `Accent Color: ${item.title}`, category: "Appearance", icon: Palette,
+      badge: accent === item.id ? "Active" : undefined, action: () => setAccent(item.id),
+    })),
   ];
 
   const allCommands = [...navigationCommands, ...actionCommands];
@@ -179,137 +148,125 @@ export function CommandPalette({ isOpen, onClose, onNavigate }) {
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-ink/75 backdrop-blur-md"
-            onClick={onClose}
+    <StudioDialog open onClose={onClose} label="Command palette" className="studio-command-dialog">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: -20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: -20 }}
+        transition={{ type: "spring", damping: 25, stiffness: 350 }}
+        className="relative w-full max-w-xl bg-indigo/95 border border-brass/30 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl z-50 text-parchment"
+      >
+        {/* Search Input Bar */}
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-fog/15 bg-ink/40">
+          <Search size={18} className="text-brass shrink-0" />
+          <input
+            aria-label="Search commands"
+            type="text"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelectedIndex(0);
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder="Type a command or jump to view..."
+            className="w-full bg-transparent text-sm text-parchment placeholder:text-fog/60 focus:outline-none font-ui"
           />
+          <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-ink/80 border border-fog/20 text-[10px] font-data-mono text-fog shrink-0">
+            <span>ESC</span>
+          </div>
+        </div>
 
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: -20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: -20 }}
-            transition={{ type: "spring", damping: 25, stiffness: 350 }}
-            className="relative w-full max-w-xl bg-indigo/95 border border-brass/30 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl z-50 text-parchment"
-          >
-            {/* Search Input Bar */}
-            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-fog/15 bg-ink/40">
-              <Search size={18} className="text-brass shrink-0" />
-              <input
-                ref={inputRef}
-                type="text"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setSelectedIndex(0);
-                }}
-                onKeyDown={handleKeyDown}
-                placeholder="Type a command or jump to view..."
-                className="w-full bg-transparent text-sm text-parchment placeholder:text-fog/60 focus:outline-none font-ui"
-              />
-              <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-ink/80 border border-fog/20 text-[10px] font-data-mono text-fog shrink-0">
-                <span>ESC</span>
-              </div>
+        {/* Command List */}
+        <div className="max-h-[380px] overflow-y-auto p-2 space-y-1">
+          {filteredCommands.length === 0 ? (
+            <div className="py-8 text-center text-xs text-fog font-ui">
+              No matching actions or destinations found.
             </div>
-
-            {/* Command List */}
-            <div className="max-h-[380px] overflow-y-auto p-2 space-y-1">
-              {filteredCommands.length === 0 ? (
-                <div className="py-8 text-center text-xs text-fog font-ui">
-                  No matching actions or destinations found.
-                </div>
-              ) : (
-                filteredCommands.map((cmd, idx) => {
-                  const Icon = cmd.icon;
-                  const isSelected = idx === selectedIndex;
-                  return (
-                    <button
-                      key={cmd.id}
-                      onClick={() => {
-                        cmd.action();
-                        onClose();
-                      }}
-                      onMouseEnter={() => setSelectedIndex(idx)}
-                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition-all ${
+          ) : (
+            filteredCommands.map((cmd, idx) => {
+              const Icon = cmd.icon;
+              const isSelected = idx === selectedIndex;
+              return (
+                <button
+                  key={cmd.id}
+                  onClick={() => {
+                    cmd.action();
+                    onClose();
+                  }}
+                  onMouseEnter={() => setSelectedIndex(idx)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition-all ${
+                    isSelected
+                      ? "bg-brass/15 text-parchment border border-brass/40 shadow-sm"
+                      : "text-fog hover:text-parchment hover:bg-ink/30 border border-transparent"
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`p-1.5 rounded-lg border transition-colors ${
                         isSelected
-                          ? "bg-brass/15 text-parchment border border-brass/40 shadow-sm"
-                          : "text-fog hover:text-parchment hover:bg-ink/30 border border-transparent"
+                          ? "bg-brass/20 border-brass/50 text-brass"
+                          : "bg-ink/60 border-fog/10 text-fog"
                       }`}
                     >
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`p-1.5 rounded-lg border transition-colors ${
-                            isSelected
-                              ? "bg-brass/20 border-brass/50 text-brass"
-                              : "bg-ink/60 border-fog/10 text-fog"
-                          }`}
-                        >
-                          <Icon size={16} />
-                        </div>
-                        <div>
-                          <div
-                            className={`text-xs font-medium font-ui ${
-                              isSelected ? "text-parchment" : "text-parchment/90"
-                            }`}
-                          >
-                            {cmd.title}
-                          </div>
-                          <div className="text-[10px] text-fog/70 font-data-mono">
-                            {cmd.category}
-                          </div>
-                        </div>
+                      <Icon size={16} />
+                    </div>
+                    <div>
+                      <div
+                        className={`text-xs font-medium font-ui ${
+                          isSelected ? "text-parchment" : "text-parchment/90"
+                        }`}
+                      >
+                        {cmd.title}
                       </div>
-
-                      <div className="flex items-center gap-2">
-                        {cmd.badge && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-data-mono bg-brass/10 border border-brass/30 text-brass">
-                            {cmd.badge}
-                          </span>
-                        )}
-                        {cmd.shortcut && (
-                          <span className="px-1.5 py-0.5 rounded bg-ink/70 border border-fog/20 text-[10px] font-data-mono text-fog">
-                            {cmd.shortcut}
-                          </span>
-                        )}
-                        {isSelected && (
-                          <ArrowRight size={13} className="text-brass ml-1" />
-                        )}
+                      <div className="text-[10px] text-fog/70 font-data-mono">
+                        {cmd.category}
                       </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
+                    </div>
+                  </div>
 
-            {/* Footer Navigation Help */}
-            <div className="px-4 py-2.5 bg-ink/60 border-t border-fog/10 flex items-center justify-between text-[11px] text-fog font-data-mono">
-              <div className="flex items-center gap-3">
-                <span className="flex items-center gap-1">
-                  <kbd className="px-1 py-0.5 rounded bg-indigo border border-fog/20 text-[9px]">
-                    ↑
-                  </kbd>
-                  <kbd className="px-1 py-0.5 rounded bg-indigo border border-fog/20 text-[9px]">
-                    ↓
-                  </kbd>{" "}
-                  Navigate
-                </span>
-                <span className="flex items-center gap-1">
-                  <kbd className="px-1.5 py-0.5 rounded bg-indigo border border-fog/20 text-[9px]">
-                    ↵
-                  </kbd>{" "}
-                  Select
-                </span>
-              </div>
-              <span className="text-brass/80">DocuMind AI Command Center</span>
-            </div>
-          </motion.div>
+                  <div className="flex items-center gap-2">
+                    {cmd.badge && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-data-mono bg-brass/10 border border-brass/30 text-brass">
+                        {cmd.badge}
+                      </span>
+                    )}
+                    {cmd.shortcut && (
+                      <span className="px-1.5 py-0.5 rounded bg-ink/70 border border-fog/20 text-[10px] font-data-mono text-fog">
+                        {cmd.shortcut}
+                      </span>
+                    )}
+                    {isSelected && (
+                      <ArrowRight size={13} className="text-brass ml-1" />
+                    )}
+                  </div>
+                </button>
+              );
+            })
+          )}
         </div>
-      )}
-    </AnimatePresence>
+
+        {/* Footer Navigation Help */}
+        <div className="px-4 py-2.5 bg-ink/60 border-t border-fog/10 flex items-center justify-between text-[11px] text-fog font-data-mono">
+          <div className="flex items-center gap-3">
+            <span className="flex items-center gap-1">
+              <kbd className="px-1 py-0.5 rounded bg-indigo border border-fog/20 text-[9px]">
+                ↑
+              </kbd>
+              <kbd className="px-1 py-0.5 rounded bg-indigo border border-fog/20 text-[9px]">
+                ↓
+              </kbd>{" "}
+              Navigate
+            </span>
+            <span className="flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 rounded bg-indigo border border-fog/20 text-[9px]">
+                ↵
+              </kbd>{" "}
+              Select
+            </span>
+          </div>
+          <span className="text-brass/80">DocuMind AI Command Center</span>
+        </div>
+      </motion.div>
+    </StudioDialog>
   );
 }

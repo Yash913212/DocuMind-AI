@@ -13,7 +13,8 @@ test("marks a fully initialized backend as ready", () => {
   assert.deepEqual(state, {
     tone: "ready",
     label: "Workspace ready",
-    detail: "Grounded retrieval is online · Local model available",
+    ollamaOnline: true,
+    detail: "Grounded retrieval is online · Ollama online",
   });
 });
 
@@ -62,7 +63,8 @@ test("does not claim an unavailable local model has a cloud fallback", () => {
   assert.deepEqual(state, {
     tone: "ready",
     label: "Workspace ready",
-    detail: "Grounded retrieval is online · Local model unavailable",
+    ollamaOnline: false,
+    detail: "Grounded retrieval is online · Ollama offline",
   });
 });
 
@@ -89,4 +91,8 @@ test("normalizes a rejected health request to an unavailable workspace", async (
     label: "Workspace unavailable",
     detail: "The backend is not ready. You can keep exploring the interface.",
   });
+});
+
+test("reports an online backend with unavailable search separately from an offline backend", () => {
+  assert.equal(deriveHealthState({ status: "degraded", rag_initialized: false }).tone, "degraded");
 });

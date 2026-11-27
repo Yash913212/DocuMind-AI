@@ -6,8 +6,9 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
 [![React 19](https://img.shields.io/badge/Frontend-React%2019-61DAFB.svg)](https://react.dev/)
+[![Next.js 16](https://img.shields.io/badge/Framework-Next.js%2016-black.svg?logo=nextdotjs)](https://nextjs.org/)
 [![Three.js](https://img.shields.io/badge/3D%20Graphics-Three.js-black.svg)](https://threejs.org/)
-[![Vector Store](https://img.shields.io/badge/Vector%20Store-ChromaDB-orange.svg)](https://www.trychroma.com/)
+[![Vector Store](https://img.shields.io/badge/Vector%20Store-Supabase%20%7C%20pgvector%20%7C%20ChromaDB-3ECF8E.svg?logo=supabase)](#-system-architecture--data-flow-maps)
 [![Ollama](https://img.shields.io/badge/Local%20Inference-Ollama-white.svg)](https://ollama.ai/)
 [![NLP Pipeline](https://img.shields.io/badge/NLP%20Pipeline-SentenceTransformers%20%7C%20Hybrid%20RRF-8A2BE2.svg)](#-natural-language-processing-nlp-pipeline--architecture)
 
@@ -469,43 +470,46 @@ font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
 ```mermaid
 flowchart TB
 
-    subgraph CLIENT["Frontend — React 19 + Vite + Three.js"]
-        Landing["Landing Page"]
-        Chat["Chat Interface (SSE Stream)"]
+    subgraph CLIENT["Frontend — React 19 + Next.js 16 App Router + Three.js"]
+        Landing["Landing Page (Lenis + GSAP Scroll)"]
+        Chat["Chat Interface (SSE Stream & Citations)"]
         CompareUI["Revision Comparison (Diff UI)"]
-        GraphUI["3D Knowledge Graph & Map"]
-        LibraryUI["Document Ingestion Library"]
+        GraphUI["3D Knowledge Graph & Embedding Atlas"]
+        LibraryUI["Document Ingestion Library (Public vs Vault)"]
         SettingsUI["Mode Toggle & Theme Drawer"]
     end
 
     subgraph API["Backend API — FastAPI (api.py)"]
         ModeRoute["GET / POST /mode"]
-        ChatRoute["POST /chat"]
+        ChatRoute["POST /chat (SSE)"]
         CompareRoute["POST /compare"]
-        GraphRoute["GET /knowledge-graph"]
+        GraphRoute["GET /knowledge-graph & /map"]
         UploadRoute["POST /upload (SSE)"]
-        DocRoute["GET / DELETE /documents"]
+        DocRoute["GET / DELETE /documents & /privacy"]
+        SearchRoute["GET /search & /health"]
     end
 
     subgraph PIPELINES["Intelligence & Processing Layer"]
-        PDFProc["Page-Aware PDF Processor (PyMuPDF)"]
+        PDFProc["Multimodal Ingestion (PyMuPDF, Office, Vision)"]
         CompEngine["Revision Diff Engine (backend/comparison.py)"]
         KGBuilder["Knowledge Graph Engine (backend/knowledge_graph.py)"]
-        HybridRet["Hybrid Retriever (Text + Table + Vision)"]
+        HybridRet["Hybrid Retriever (Dense + BM25 + RRF)"]
         LLMOrch["LLM Chain & Router (backend/llm.py)"]
         VisionProc["Diagram / Schematic Analyzer (backend/vision.py)"]
     end
 
-    subgraph STORAGE["Local Storage & Indices"]
-        ChromaStore["ChromaDB Vector Store (Local CPU MiniLM)"]
-        FileStore["data/ (PDFs, Page Images, Extracted Figures)"]
-        KGCache["In-Memory Knowledge Graph Cache"]
+    subgraph STORAGE["Vector Storage & Persistence (Tri-Backend)"]
+        SupabaseStore["Cloud Supabase pgvector (HNSW Indexing)"]
+        PGVecStore["Local PostgreSQL pgvector"]
+        ChromaStore["Local ChromaDB (Air-Gapped / Private Mode)"]
+        FileStore["data/ (PDFs, Office, Page Images, Crops)"]
+        PrivacyStore["Privacy & Chat Manifests (.file_privacy.json)"]
     end
 
     subgraph ENGINES["Inference Providers"]
         OllamaLocal["Local Ollama (llama3.2, moondream)"]
         GroqCloud["Cloud Groq Fallback (llama-3.3-70b)"]
-        OpenRouterCloud["Cloud OpenRouter Fallback (DeepSeek)"]
+        OpenRouterCloud["Cloud OpenRouter Fallback (DeepSeek-R1)"]
         HFCloud["Hugging Face Vision API (Llama-3.2-11B-Vision)"]
     end
 
@@ -865,20 +869,26 @@ The following figures appeared in an earlier project draft. They are **not verif
 ## 💻 Technology Stack
 
 ### Frontend Architecture
-* **Core Framework**: React 19 with Vite 8
+* **Core Framework**: React 19 with Next.js 16 (App Router with Turbopack)
 * **3D Visualizations & WebGL**: Three.js, `@react-three/fiber` v9, `@react-three/drei` v10, `@react-three/postprocessing`
-* **Styling System**: Tailwind CSS v4 + custom CSS custom properties (design tokens)
-* **Animation & Motion**: Framer Motion v13
-* **Iconography**: Lucide React
+* **Styling System**: Tailwind CSS v4 + custom CSS design tokens
+* **Animation & Motion**: Framer Motion v13, GSAP v3 (ScrollTrigger), Lenis smooth scrolling
+* **Iconography**: Lucide React, Phosphor Icons (`@phosphor-icons/react`)
 * **Markdown & Tables**: `react-markdown` with `remark-gfm`
+* **Document Rendering**: `react-pdf` for browser PDF rendering and citation previews
 
 ### Backend Architecture
 * **Web Framework**: FastAPI (ASGI) running on Python 3.10+
 * **Server**: Uvicorn
 * **Data Schemas & Validation**: Pydantic v2
-* **PDF Document Processing**: PyMuPDF (`fitz`), Pillow (`PIL`)
-* **Vector Database**: ChromaDB (`langchain-chroma`) persisted locally
+* **Multimodal Document Ingestion**: PyMuPDF (`fitz`), Pillow (`PIL`), `python-docx`, `openpyxl`, `python-pptx`, `pytesseract`
+* **Vector Database (Tri-Backend Architecture)**:
+  * **Supabase Cloud pgvector**: Cloud PostgreSQL with pgvector extension, HNSW indexing, and live dashboard management.
+  * **Local PostgreSQL pgvector**: Enterprise on-premise PostgreSQL database with pgvector and HNSW cosine distance indexing.
+  * **ChromaDB**: Local, zero-configuration embedded vector database for air-gapped Private Mode execution.
 * **Dense Embeddings**: `sentence-transformers/all-MiniLM-L6-v2` running locally on CPU via PyTorch
+* **Sparse Lexical Search**: Okapi BM25 (`rank_bm25`) fused via Reciprocal Rank Fusion ($k=60$)
+* **Reranking**: Optional cross-encoder reranker (`BAAI/bge-reranker-base`)
 * **External Web Search**: `duckduckgo-search` (strictly disabled in Private Mode)
 
 ### Supported Inference Providers
@@ -922,7 +932,25 @@ The following figures appeared in an earlier project draft. They are **not verif
 | **Unsupported Answer Rate** | Frequency of generated claims lacking grounding in retrieved context | Target: < 2% (Strict hallucination suppression) |
 | **Air-Gap Leakage Rate** | Number of external HTTP requests emitted while operating in Private Mode | Target: **0% (Absolute Zero External Egress)** |
 
-*(Note: Synthetic benchmark figures are withheld in accordance with academic standards until formal empirical runs are finalized).*
+### Reproducible Automated Evaluation & Test Suite Execution
+
+The repository provides a complete automated test and benchmark suite covering both backend logic and frontend UI behavior:
+
+```bash
+# 1. Run all 40 unit & integration tests across full stack (Python pytest + Node.js)
+npm test
+
+# 2. Run backend pytest suite (15 tests: RRF scoring, citations, KG, comparison, privacy isolation)
+npm run test:backend
+
+# 3. Run frontend unit tests (25 tests across 9 test suites via Node native runner)
+npm run test:frontend
+
+# 4. Run repeatable RAG evaluation benchmark against running API
+npm run eval
+# or directly:
+venv/bin/python eval/evaluate_rag.py eval/golden_engineering_benchmark.jsonl
+```
 
 ---
 
@@ -933,6 +961,7 @@ The following figures appeared in an earlier project draft. They are **not verif
 * Node.js 18+ and npm
 * [Ollama](https://ollama.ai/) installed and running locally
 * Optional: API keys for Groq, OpenRouter, or Hugging Face (for Normal Mode cloud fallback)
+* Optional: Supabase project credentials (for Cloud pgvector storage)
 
 ### 2. Prepare Local Ollama Models
 Ensure the Ollama daemon is running, then pull the required models:
@@ -968,22 +997,35 @@ cd Frontend
 # Install dependencies
 npm install --legacy-peer-deps
 
-# Start Vite development server
+# Start Next.js 16 development server
 npm run dev
+# Browser opens at http://localhost:3000
 ```
-Open your browser at `http://localhost:5173` to explore DocuMind AI.
+
+Alternatively, from the project root:
+```bash
+npm run dev:frontend   # Starts Next.js frontend (http://localhost:3000)
+npm run dev:backend    # Starts FastAPI uvicorn backend (http://localhost:8000)
+```
 
 ---
 
-### 5. Frontend Operator Workspace Checks
+### 5. Automated Verification & Code Hygiene Checks
 
-The frontend includes a small Node test suite for health-state handling, source presentation, animation preference gates, deterministic 3D geometry, and deferred map activation:
+Run full-stack validation from root or `Frontend/`:
 
 ```bash
-cd Frontend
+# Full stack automated tests (40 tests total)
 npm test
-npm run lint
-npm run build
+
+# Frontend high-speed Oxlint linter (0 errors, 0 warnings across 66 files)
+npm run lint:frontend
+
+# Frontend TypeScript check (0 errors)
+cd Frontend && npm run typecheck
+
+# Production build
+npm run build:frontend        # Next.js 16 production build
 ```
 
 To check the workspace enhancements in the running application:
@@ -1002,11 +1044,28 @@ Create a `.env` file in the project root directory. Sensible defaults are provid
 ```env
 # ── Server & CORS ──
 PORT=8000
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173
 
 # ── Directory Paths ──
 DATA_DIR=./data
 DEFAULT_MODE=normal  # Set to "private" for default air-gapped startup
+
+# ── Vector Store Backend (supabase | pgvector | chroma) ──
+VECTOR_STORE_BACKEND=supabase
+
+# ── Supabase Cloud pgvector (when VECTOR_STORE_BACKEND=supabase) ──
+SUPABASE_URL=https://your-project-id.supabase.co
+SUPABASE_KEY=your_supabase_service_role_key
+SUPABASE_SECRET_KEY=your_supabase_service_role_key
+SUPABASE_PUBLISHABLE_KEY=your_supabase_anon_key
+
+# ── Local PostgreSQL pgvector (when VECTOR_STORE_BACKEND=pgvector) ──
+PGVECTOR_HOST=localhost
+PGVECTOR_PORT=5432
+PGVECTOR_USER=postgres
+PGVECTOR_PASSWORD=postgres
+PGVECTOR_DB=documind
+PGVECTOR_TABLE=documents
 
 # ── Local AI Models (Ollama) ──
 LLM_PRIMARY=llama3.2:latest
@@ -1019,12 +1078,14 @@ GROQ_API_KEY=your_groq_api_key_here
 OPENROUTER_API_KEY=your_openrouter_api_key_here
 HF_TOKEN=your_huggingface_token_here
 
-# ── Retrieval Parameters ──
+# ── Retrieval & Reranker Parameters ──
 TOP_K=5
 RERANK_TOP_K=5
 ENABLE_TABLE_RETRIEVAL=true
 ENABLE_VISUAL_RETRIEVAL=true
 ENABLE_TECHNICAL_MODE=true
+ENABLE_CROSS_ENCODER=true
+CROSS_ENCODER_MODEL=BAAI/bge-reranker-base
 ```
 
 ---
@@ -1033,21 +1094,27 @@ ENABLE_TECHNICAL_MODE=true
 
 | Method | Endpoint | Description |
 |:---|:---|:---|
+| `GET` | `/health` | System health status, active mode, vector backend, and local/cloud model availability. |
 | `GET` | `/mode` | Returns active engine mode (`normal` or `private`). |
 | `POST` | `/mode` | Switches operating mode at runtime (`{"mode": "normal" \| "private"}`). |
-| `POST` | `/compare` | Compares two document revisions, detecting altered values, warnings, and tables. |
-| `GET` | `/knowledge-graph` | Retrieves 3D entity nodes and explicit relational edges. |
-| `POST` | `/nlp/analyze` | Analyzes query through the NLP pipeline: tokenization, intent classification, NER, relation extraction, and RRF rank fusion. |
-| `POST` | `/chat` | Server-Sent Events (SSE) streaming chat endpoint with citations and technical mode. |
-| `POST` | `/upload` | Streaming SSE endpoint for page-aware multimodal PDF ingestion. |
-| `GET` | `/documents` | Lists all indexed documents with multimodal element counts. |
+| `GET` | `/system/architecture` | Detailed system telemetry: active LLMs, vision engine, vector backend, and hardware policy. |
+| `POST` | `/upload` | Streaming SSE endpoint for page-aware multimodal ingestion (PDF, DOCX, XLSX, PPTX, TXT, CSV, MD, images). |
+| `GET` | `/documents` | Lists all indexed documents with multimodal element counts (pages, tables, figures). |
 | `GET` | `/documents/{name}/info` | Retrieves detailed page, table, and figure metrics for a specific document. |
 | `DELETE` | `/documents/{name}` | Deletes a document, clears its embeddings, and purges associated image caches. |
+| `POST` | `/documents/{name}/privacy` | Toggles document classification between `normal` (public) and `private` (air-gapped vault). |
+| `GET` | `/documents/{name}/conversations` | Retrieves saved conversation history threads for a specific document. |
+| `POST` | `/documents/{name}/conversations` | Appends a conversation turn to document-centric memory storage. |
 | `GET` | `/documents/{name}/pages/{num}` | Serves high-resolution rendered page images for inspector previews. |
-| `GET` | `/map` | Returns 3D coordinate points and clusters for the semantic embedding atlas. |
-| `POST` | `/quiz` | Generates context-grounded multiple-choice quizzes or flashcards. |
+| `GET` | `/files/{name}` | Serves the original raw document file. |
+| `GET` | `/search` | Standalone hybrid search endpoint returning ranked chunks without LLM synthesis. |
+| `POST` | `/chat` | Server-Sent Events (SSE) streaming chat endpoint with citations, document memory, and technical verification. |
+| `POST` | `/compare` | Compares two document revisions, detecting altered numerical values, warnings, and tables with dual citations. |
+| `GET` | `/knowledge-graph` | Retrieves 3D force-directed entity nodes and explicit relational edges. |
+| `GET` | `/map` | Returns 3D coordinate points and K-Means clusters for the semantic embedding atlas. |
+| `POST` | `/nlp/analyze` | Full NLP pipeline diagnostics: tokenization, intent classification, NER, relation extraction, and RRF rank fusion. |
+| `POST` | `/quiz` | Generates context-grounded multiple-choice quizzes and flashcards for operator training. |
 | `POST` | `/clear` | Purges all indexed vector data, documents, and caches. |
-| `GET` | `/health` | System health check endpoint. |
 
 ---
 
@@ -1055,43 +1122,78 @@ ENABLE_TECHNICAL_MODE=true
 
 ```
 DocuMind-AI/
-├── api.py                           # Root entrypoint exposing FastAPI app from backend.api
-├── package.json                     # Root task orchestrator (npm run dev:frontend / dev:backend)
+├── api.py                           # Root forwarder exposing FastAPI app from backend.api
+├── package.json                     # Root task orchestrator (npm test, npm run eval, dev, lint)
 ├── requirements.txt                 # Python dependencies
 ├── .env                             # Environment configuration
 ├── README.md                        # Master repository documentation
 │
-├── Frontend/                        # Frontend Application (React 19 + Vite + Tailwind v4)
-│   ├── package.json                 # Node dependencies & UI scripts
-│   ├── vite.config.js               # Vite bundler configuration
+├── Frontend/                        # Next.js 16 App Router + React 19 + Tailwind v4 + Three.js
+│   ├── package.json                 # Node dependencies & Next.js scripts
+│   ├── next.config.mjs              # Next.js 16 App Router configuration
+│   ├── postcss.config.mjs           # PostCSS configuration for Tailwind v4
+│   ├── tsconfig.json                # TypeScript compiler configuration
+│   ├── .oxlintrc.json               # Oxlint high-speed linter rules (103 rules)
+│   ├── README.md                    # Detailed frontend workspace documentation
+│   │
+│   ├── test/                        # Automated frontend unit tests (25 tests, node --test)
+│   │   ├── appHealth.test.mjs       # Backend status & model health normalization
+│   │   ├── workspaceStatus.test.mjs # Workspace ready/starting/unavailable state logic
+│   │   ├── mapActivation.test.mjs   # WebGL deferred mounting activation guards
+│   │   ├── motionPreferences.test.mjs # Reduced motion accessibility checks
+│   │   ├── paletteContract.test.mjs # Apple SF charcoal/silver/red palette validation
+│   │   ├── railPresentation.test.mjs # Silver/Red navigation rail color contrast
+│   │   ├── readEventStream.test.mjs # SSE upload stream reassembly & error bounds
+│   │   ├── visualGeometry.test.mjs  # Deterministic 3D neural lattice mathematics
+│   │   └── workspaceUi.test.mjs     # Workspace shell and navigation contracts
+│   │
 │   └── src/
-│       ├── App.jsx                  # Main application router and section layout
-│       ├── index.css                # Global styling, Apple SF typography, & keyframe animations
+│       ├── app/                     # Next.js 16 App Router (Landing, SEO, Layouts)
+│       │   ├── layout.tsx           # Global HTML shell, typography, & fonts
+│       │   ├── page.tsx             # High-conversion production landing page
+│       │   ├── [view]/page.tsx      # Dynamic workspace view routing & 307 redirects
+│       │   ├── workspace/           # Persistent operator shell (`layout.tsx`, `page.tsx`)
+│       │   ├── privacy/page.tsx     # Security and privacy documentation
+│       │   ├── terms/page.tsx       # Platform terms of service
+│       │   ├── globals.css          # App Router global stylesheet
+│       │   ├── not-found.tsx        # 404 handler
+│       │   └── opengraph-image.tsx  # Dynamic OpenGraph social card generator
+│       ├── App.jsx                  # Client workspace shell and view routing
+│       ├── index.css                # Global styling, Apple SF typography, & keyframes
 │       ├── components/              # Modular UI components (Rail, Drawers, Simulators, Modals)
+│       │   ├── landing/             # Landing components & 3D hero document scene
+│       │   │   ├── DocumentScene.tsx# Three.js 3D hero document visualizer
+│       │   │   └── LandingPage.tsx  # Interactive landing page with Lenis + GSAP scroll
 │       │   ├── Rail.jsx             # Left navigation rail with quick mode toggle
 │       │   ├── Inspector.jsx        # Slide-over citation & page preview drawer
 │       │   ├── ConversationHistoryDrawer.jsx # Multi-session persistent chat history drawer
 │       │   ├── ConversationSummaryModal.jsx  # Executive multi-conversation intelligence summarizer
 │       │   ├── PrivacyTransitionHUD.jsx      # Air-gapped vault cybersecurity transition HUD modal
 │       │   ├── CinematicFX.jsx      # Ambient visual noise & background cinematics
-│       │   ├── MotionSafeLayer.jsx   # Lazy, reduced-motion-aware cinematic layer
+│       │   ├── MotionSafeLayer.jsx  # Lazy, reduced-motion-aware cinematic layer
 │       │   ├── ParticleNeuralGlobe.jsx       # Three.js interactive neural particle canvas
 │       │   ├── WorkspaceEmptyState.jsx # Shared Chat and Library onboarding state
-│       │   ├── WorkspaceStatus.jsx   # Backend, mode, and indexed-document status strip
+│       │   ├── WorkspaceStatus.jsx  # Backend, mode, and indexed-document status strip
 │       │   ├── InteractiveNLPLab.jsx         # Interactive NLP intelligence sandbox
 │       │   ├── InteractiveRAGSimulator.jsx   # Live RAG execution pipeline simulator
 │       │   ├── InteractiveRevisionDiffPreview.jsx # Spec drift comparator preview
 │       │   ├── CommandPalette.jsx   # ⌘K quick launcher and navigation
-│       │   └── ThemeSettings.jsx    # Settings drawer with privacy engine controls
+│       │   ├── ThemeSettings.jsx    # Settings drawer with privacy engine controls
+│       │   ├── ThemeTransitionOverlay.jsx    # Smooth theme switch overlay
+│       │   ├── BrandIdentity.jsx    # SVG branding components
+│       │   └── WorkspaceEntrance.jsx# Workspace transition & onboarding
 │       ├── utils/
 │       │   ├── appHealth.js          # Health endpoint normalization and timeout handling
+│       │   ├── workspaceStatus.js    # Status strip copy and labels
 │       │   ├── mapActivation.js      # Explicit WebGL activation guard
 │       │   ├── motionPreferences.js  # Decorative-motion preference gate
-│       │   ├── chatSessionStore.js  # Multi-session persistence & document-centric memory
+│       │   ├── railPresentation.js   # Navigation rail visual styles
+│       │   ├── readEventStream.js    # Resilient SSE chunk reader
 │       │   ├── sourcePresentation.js # Citation source and page-preview presentation
-│       │   ├── workspaceStatus.js    # Status strip copy and labels
-│       │   └── audioHaptics.js      # Synthesized Web Audio API sound telemetry
-│       ├── test/                     # Node tests for frontend interaction utilities
+│       │   ├── neuralLattice.js      # Deterministic 3D lattice generation
+│       │   ├── chatSessionStore.js   # Multi-session persistence & document-centric memory
+│       │   ├── workspaceMotion.js    # Spring physics & transition presets
+│       │   └── audioHaptics.js       # Synthesized Web Audio API sound telemetry
 │       ├── pages/
 │       │   ├── Landing.jsx          # Interactive hero landing page
 │       │   ├── Chat.jsx             # Streaming conversation with citation chips & document memory
@@ -1100,13 +1202,14 @@ DocuMind-AI/
 │       │   ├── KnowledgeMap.jsx     # 3D Knowledge Graph & Embedding Atlas (Three.js)
 │       │   └── StudyMode.jsx        # Quiz and flashcard practice interface
 │       └── context/
-│           ├── UIContext.jsx        # Inspector & privacy mode state provider
-│           └── ThemeContext.jsx     # Theme mode and accent color state provider
+│           ├── UIContext.jsx        # Inspector, document library, and privacy mode provider
+│           ├── ThemeContext.jsx     # Theme mode and accent color state provider
+│           └── ScrollContext.jsx    # Lenis smooth-scroll provider
 │
-├── backend/                         # Backend Application (FastAPI + LangChain + ChromaDB)
+├── backend/                         # Backend Application (FastAPI + LangChain + ChromaDB + pgvector)
 │   ├── api.py                       # Complete FastAPI endpoints, SSE streaming, & lifecycle
 │   ├── config.py                    # Centralized settings & privacy mode toggle
-│   ├── database.py                  # ChromaDB vector store initialization & queries
+│   ├── database.py                  # Tri-backend vector store router (Supabase / pgvector / ChromaDB)
 │   ├── models.py                    # Pydantic schemas (Chat, Compare, Graph, Quiz, Privacy)
 │   ├── llm.py                       # Ollama local inference + fallback chains
 │   ├── nlp.py                       # NLP segmentation, intent classifier, NER, & RRF engine
@@ -1116,14 +1219,32 @@ DocuMind-AI/
 │   ├── privacy_manager.py           # Manifest for file privacy mode gating (.file_privacy.json)
 │   ├── conversation_manager.py      # Document-centric conversation history (.document_conversations.json)
 │   ├── ingestion/
-│   │   ├── multimodal_extractor.py  # PyMuPDF page-aware extraction
-│   │   ├── table_extractor.py       # High-fidelity table grid parser
-│   │   ├── visual_pipeline.py       # High-resolution page rendering
-│   │   └── page_tracker.py          # Coordinate & bbox mapping
-│   └── retrieval/
-│       ├── hybrid.py                # Multi-vector intent-classified retriever + mode filter
-│       ├── reranker.py              # Cross-encoder dense reranking
-│       └── fusion.py                # Reciprocal rank fusion (RRF)
+│   │   ├── processor.py             # Main document ingestion & SSE orchestrator
+│   │   ├── pdf_processor.py         # PyMuPDF page-aware extraction (text, tables, figures)
+│   │   └── office_processor.py      # DOCX, XLSX, and PPTX page-level parsers
+│   ├── retrieval/
+│   │   ├── hybrid.py                # Multi-vector intent-classified retriever + RRF scoring
+│   │   └── reranker.py              # Cross-encoder dense reranking (bge-reranker-base)
+│   └── vectorstore/
+│       ├── pgvector_store.py        # Local PostgreSQL pgvector provider (HNSW indexing)
+│       └── supabase_store.py        # Supabase cloud pgvector provider
+│
+├── tests/                           # Automated Backend Test Suite (15 pytest tests)
+│   ├── test_citation_verification.py# Source citation validity & page anchoring
+│   ├── test_comparison.py           # Revision alignment, tolerance drift, safety warnings
+│   ├── test_hybrid_retrieval.py     # RRF formula (1/(60+rank)), query routing, page diversity
+│   ├── test_knowledge_graph.py      # Entity extraction, deduplication, edge mapping
+│   └── test_privacy_manager.py      # Air-gapped isolation between normal and private files
+│
+├── eval/                            # RAG Benchmarking Suite
+│   ├── evaluate_rag.py              # Repeatable evaluation runner (recall, precision, latency)
+│   ├── golden_engineering_benchmark.jsonl # Reviewed ground-truth technical Q&A dataset
+│   ├── evaluation_template.jsonl    # Benchmark template for custom corpora
+│   └── generate_golden_dataset.py   # Dataset generator utility
+│
+├── scripts/                         # Database Migration Utilities
+│   ├── init_pgvector.sql            # PostgreSQL schema & HNSW index definition
+│   └── migrate_to_pgvector.py       # ChromaDB -> pgvector data migration script
 │
 ├── data/                            # Local Data Store & Persistence
 │   ├── .file_privacy.json           # File privacy access mode manifest (Normal vs Private)
@@ -1133,7 +1254,8 @@ DocuMind-AI/
 │   └── extracted_images/            # High-resolution crops of figures & tables
 │
 └── docs/
-    └── DocLens_Technical_Specification_Document.md  # Detailed research whitepaper
+    ├── DocLens_Technical_Specification_Document.md  # Detailed research whitepaper
+    └── cinematic-workspace-redesign.md              # UI/UX engineering design document
 ```
 
 ---
@@ -1181,10 +1303,13 @@ Technical retrieval combines dense vector search and BM25 lexical ranking using 
 
 ### Reproducible Evaluation
 
-Create a reviewed JSONL file using `scripts/evaluation_template.jsonl` as a starting point. Each line should include `query`, `reference_answer`, `expected_document`, and optionally `expected_anchor`. With the backend running, execute:
+Create a reviewed JSONL file using `eval/evaluation_template.jsonl` as a starting point. Each line should include `query`, `reference_answer`, `expected_document`, and optionally `expected_anchor`. With the backend running, execute:
 
 ```bash
-python scripts/evaluate_rag.py path/to/evaluation.jsonl --output evaluation-results.json
+# Execute evaluation benchmark against the running API
+npm run eval
+# or directly:
+venv/bin/python eval/evaluate_rag.py eval/golden_engineering_benchmark.jsonl --output eval/evaluation-results.json
 ```
 
 The runner reports token F1, normalized exact match, expected-source citation hit rate, and exact numeric/unit match. These are evaluation aids rather than a substitute for expert review. Keep the dataset and output with the project when reporting results; do not reuse draft benchmark percentages without reproducible evidence.

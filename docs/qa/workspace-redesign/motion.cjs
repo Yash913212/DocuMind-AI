@@ -1,0 +1,21 @@
+const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+(async()=>{
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'no-preference'});
+const errors=[];page.on('pageerror',e=>errors.push(e.message));
+await page.goto((process.env.PREVIEW_URL||'http://127.0.0.1:3100')+'/workspace#home');
+await page.bringToFront();await page.locator('.workspace-tool-card').first().waitFor();await page.waitForTimeout(1200);
+const scan=()=>page.locator('.workspace-scan').evaluate(e=>getComputedStyle(e).transform);
+const before=await scan();await page.waitForTimeout(1000);assert.notEqual(await scan(),before);
+await page.locator('.workspace-tool-card').first().hover();await page.waitForTimeout(400);assert.notEqual(await page.locator('.workspace-tool-card').first().evaluate(e=>getComputedStyle(e).transform),'none');
+await page.getByRole('button',{name:'Pause workspace animations',exact:true}).click();
+await page.reload();await page.getByRole('button',{name:'Enable workspace animations',exact:true}).waitFor();
+assert.equal(await page.locator('.workspace-tool-card').first().evaluate(e=>getComputedStyle(e).opacity),'1');
+assert.equal(await page.locator('.workspace-tool-card').first().evaluate(e=>getComputedStyle(e).animationName),'none');
+assert.equal(await page.locator('.workspace-effects').isVisible(),false);
+await page.setViewportSize({width:768,height:1024});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+await page.evaluate(()=>localStorage.setItem('themeMode','dark'));await page.reload();await page.locator('.workspace-topbar').waitFor();await page.screenshot({path:path.join(__dirname,'after','dark-tablet.png')});
+await page.emulateMedia({reducedMotion:'reduce'});await page.getByRole('button',{name:'Enable workspace animations',exact:true}).click();assert.equal(await page.locator('.workspace-effects').isVisible(),false);
+await browser.close();const result={checks:['Scan animation changes over time','Tool cards respond to hover','Paused reload leaves content visible without entrance animations','Paused decorative background is hidden','Tablet has no horizontal overflow','Dark appearance renders','Operating-system reduced motion hides decorative effects'],errors};fs.writeFileSync(path.join(__dirname,'motion.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));assert.deepEqual(errors,[]);
+})().catch(e=>{console.error(e);process.exit(1)});

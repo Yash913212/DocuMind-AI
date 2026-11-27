@@ -7,7 +7,8 @@ import {
   useSpring,
 } from "framer-motion";
 
-const CINEMATIC_EASE = [0.22, 1, 0.36, 1];
+import { workspaceMotion } from "../utils/workspaceMotion";
+const CINEMATIC_EASE = workspaceMotion.ease;
 
 export function CinematicLayer() {
   return (
@@ -22,7 +23,7 @@ export function Reveal({
   className = "",
   delay = 0,
   y = 20,
-  amount = 0.08,
+  amount = workspaceMotion.threshold,
   once = true,
 }) {
   const reduceMotion = useReducedMotion();
@@ -37,7 +38,7 @@ export function Reveal({
           : { opacity: 1, y: 0 }
       }
       viewport={{ once, amount }}
-      transition={{ duration: 0.5, delay, ease: CINEMATIC_EASE }}
+      transition={{ duration: workspaceMotion.reveal, delay, ease: CINEMATIC_EASE }}
     >
       {children}
     </motion.div>
@@ -91,7 +92,7 @@ export function Magnetic({
   const springY = useSpring(y, { stiffness: 180, damping: 18, mass: 0.15 });
 
   const handlePointerMove = (event) => {
-    if (reduceMotion || !ref.current) return;
+    if (reduceMotion || event.pointerType !== "mouse" || !ref.current) return;
     const rect = ref.current.getBoundingClientRect();
     x.set((event.clientX - rect.left - rect.width / 2) * strength);
     y.set((event.clientY - rect.top - rect.height / 2) * strength);

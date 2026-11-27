@@ -1,17 +1,26 @@
-import { useState, useRef, useEffect, useMemo } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { navigateWorkspace } from "../utils/workspaceRoutes";
+import { useWorkspaceMotion } from "../context/WorkspaceMotionContext";
+import { readEventStream } from "../utils/readEventStream";
+import { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import {
-  Send,
+  ArrowUp,
+  ArrowUpLeft,
+  BookOpen,
+  FileSearch,
+  ListChecks,
+  Table2,
+  X,
   Compass,
   Plus,
   Paperclip,
   UploadCloud,
   Copy,
   Sparkles,
-  Database,
   Lock,
   Globe,
   Clock,
+  SlidersHorizontal,
 } from "lucide-react";
 import { useUI } from "../context/UIContext";
 import ReactMarkdown from "react-markdown";
@@ -32,7 +41,8 @@ import {
 import { ConversationHistoryDrawer } from "../components/ConversationHistoryDrawer";
 import { DocuMindLogo } from "../components/DocuMindLogo";
 import { ConversationSummaryModal } from "../components/ConversationSummaryModal";
-import { WorkspaceEmptyState } from "../components/WorkspaceEmptyState";
+import { StudioDialog } from "../components/StudioDialog";
+import "../styles/document-chat.css";
 import { getSourcePresentation } from "../utils/sourcePresentation";
 
 function CitationChip({ id, sourceData, onClick }) {
@@ -95,11 +105,14 @@ function EvidenceSources({ sources, onClick }) {
 }
 
 function CompassSpinner({ isSpinning }) {
+  const { paused } = useWorkspaceMotion();
+  const reduced = useReducedMotion();
+  const spinning = isSpinning && !paused && !reduced;
   return (
     <motion.div
-      animate={{ rotate: isSpinning ? 360 : 0 }}
+      animate={{ rotate: spinning ? 360 : 0 }}
       transition={{
-        repeat: isSpinning ? Infinity : 0,
+        repeat: spinning ? Infinity : 0,
         duration: 2,
         ease: "linear",
       }}
@@ -111,23 +124,30 @@ function CompassSpinner({ isSpinning }) {
 }
 
 export function Chat() {
-  const { openInspector, privacyMode, setPrivacyMode, documents: allDocuments, refreshDocuments } = useUI();
-  const reduceMotion = useReducedMotion();
+  const { openInspector, beginActivity, updateActivity, privacyMode, setPrivacyMode, isModeLoading, modeError, appHealth, documentsError, documents: allDocuments, refreshDocuments } = useUI();
+  const reducedPreference = useReducedMotion();
+  const { paused } = useWorkspaceMotion();
+  const reduceMotion = reducedPreference || paused;
   const scrollContainerRef = useRef(null);
+  const transcriptContentRef = useRef(null);
+  const followLatest = useRef(true);
   const fileInputRef = useRef(null);
   const textareaRef = useRef(null);
   const dragCounter = useRef(0);
+  const requestRef = useRef(null);
+  useEffect(() => () => requestRef.current?.abort(), [privacyMode]);
   const prevPrivacyModeRef = useRef(privacyMode);
 
   // Multi-session state management initialized lazily without cascading re-renders
   const [sessions, setSessions] = useState(() => getStoredSessions());
-  const initialActive = useMemo(() => {
-    const stored = getStoredSessions();
+  const visibleSessions = useMemo(() => sessions.filter(s => (s.privacyMode || "normal") === privacyMode), [sessions, privacyMode]);
+  const [initialActive] = useState(() => {
+    const stored = getStoredSessions().filter(s => (s.privacyMode || "normal") === privacyMode);
     const activeId = getActiveSessionId();
     return stored.find((s) => s.id === activeId) || stored[0] || null;
-  }, []);
+  });
 
-  const [currentSessionId, setCurrentSessionId] = useState(() => initialActive?.id || getActiveSessionId());
+  const [currentSessionId, setCurrentSessionId] = useState(() => initialActive?.id || null);
   const [messages, setMessages] = useState(() => initialActive?.messages || []);
   const [activeDocument, setActiveDocument] = useState(() => initialActive?.document || "ALL");
   const [technicalMode, setTechnicalMode] = useState(() => initialActive?.technicalMode !== undefined ? initialActive.technicalMode : true);
@@ -138,82 +158,49 @@ export function Chat() {
   const [uploadProgress, setUploadProgress] = useState(null);
   const [suggestions, setSuggestions] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
 
-  // Dynamic Context-Aware Prompt Starters (avoids hardcoding static prompts)
-  const starterCards = useMemo(() => {
-    if (allDocuments && allDocuments.length > 0) {
-      const targetDoc =
-        activeDocument !== "ALL"
-          ? activeDocument
-          : allDocuments[0]?.name || "Document";
-      const cleanName = targetDoc.replace(/\.[^/.]+$/, "").replace(/_/g, " ");
+  const sourceName = activeDocument === "ALL" ? "my documents" : activeDocument;
+  const starterCards = [
+    { icon: FileSearch, title: "Find a specification", prompt: `Find the key specifications in ${sourceName} and cite the relevant passages.` },
+    { icon: Table2, title: "Read a table", prompt: `Which values in the tables in ${sourceName} are important, and what do their units mean?` },
+    { icon: ListChecks, title: "Explain a procedure", prompt: `Walk me through a procedure in ${sourceName}, citing the source for each step.` },
+    { icon: BookOpen, title: "Summarize a source", prompt: `Summarize the main points in ${sourceName} and show where each comes from.` },
+  ];
 
-      return [
-        {
-          icon: "🎯",
-          title: "Core Specifications",
-          prompt: `What are the core technical specifications and tolerances detailed in ${cleanName}?`,
-          desc: "Extract key parameters, engineering limits, and design standards.",
-        },
-        {
-          icon: "📊",
-          title: "Table & Data Matrices",
-          prompt: `Summarize the key data tables, numeric metrics, and ratings from ${cleanName}.`,
-          desc: "Retrieve structured table values and column associations.",
-        },
-        {
-          icon: "⚠️",
-          title: "Safety & Compliance",
-          prompt: `List all safety warnings, regulatory mandates, and critical caution items in ${cleanName}.`,
-          desc: "Isolate hazard advisories and operational guidelines.",
-        },
-        {
-          icon: "📐",
-          title: "Schematics & Procedures",
-          prompt: `Explain the operational procedures and diagrammatic workflows described in ${cleanName}.`,
-          desc: "Analyze step-by-step instructions and component relations.",
-        },
-      ];
-    }
+  const hasMessages = messages.length > 0;
+  useLayoutEffect(() => {
+    if (!hasMessages) return;
+    const viewport = scrollContainerRef.current;
+    const content = transcriptContentRef.current;
+    followLatest.current = true;
+    let lastTop = viewport.scrollTop;
+    const followContent = () => {
+      if (followLatest.current) {
+        viewport.scrollTo({ top: viewport.scrollHeight, behavior: "instant" });
+        lastTop = viewport.scrollTop;
+      }
+    };
+    const onScroll = () => {
+      const top = viewport.scrollTop;
+      // A scroll we triggered can arrive after the next chunk has already grown the reply.
+      if (top === lastTop) return;
+      followLatest.current = viewport.scrollHeight - viewport.clientHeight - top <= 4;
+      lastTop = top;
+    };
 
-    return [
-      {
-        icon: "📐",
-        title: "System Architecture",
-        prompt: "What is the end-to-end multimodal architecture of DocuMind AI?",
-        desc: "Explain the ingestion pipeline and retrieval fusion.",
-      },
-      {
-        icon: "📊",
-        title: "VDocRAG Benchmark",
-        prompt: "How does DocuMind AI compare against VDocRAG (Tanaka et al., CVPR 2025)?",
-        desc: "Review key differences in image vs text-centric RAG.",
-      },
-      {
-        icon: "🔒",
-        title: "Private Operating Mode",
-        prompt: "Explain how DocuMind AI implements its local-first private mode.",
-        desc: "Security boundary, local-first Ollama, and local ChromaDB.",
-      },
-      {
-        icon: "📋",
-        title: "Table & Revision Analysis",
-        prompt: "How does DocuMind AI handle structured tables and document revision diffing?",
-        desc: "Preserving row/column matrices and detecting parameter shifts.",
-      },
-    ];
-  }, [allDocuments, activeDocument]);
-
-  const scrollToBottom = () => {
-    if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTo({
-        top: scrollContainerRef.current.scrollHeight,
-        behavior: "smooth"
-      });
-    }
-  };
+    followContent();
+    viewport.addEventListener("scroll", onScroll, { passive: true });
+    const observer = new ResizeObserver(followContent);
+    observer.observe(content);
+    observer.observe(viewport);
+    return () => {
+      viewport.removeEventListener("scroll", onScroll);
+      observer.disconnect();
+    };
+  }, [currentSessionId, hasMessages]);
 
   // Sync sessions when updated from other tabs / components
   useEffect(() => {
@@ -230,17 +217,19 @@ export function Chat() {
   }, []);
 
   const handleSelectSession = (sessionId) => {
+    if (isLoading || isUploading) return toast.error("Wait for the current operation to finish.");
     // If currently has unsaved active messages, save them first
-    if (currentSessionId && messages.length > 0) {
+    if (currentSessionId && currentSessionId !== sessionId && messages.length > 0) {
       saveSession({
         id: currentSessionId,
         document: activeDocument,
         technicalMode,
+        privacyMode,
         messages,
       });
     }
 
-    const target = sessions.find((s) => s.id === sessionId);
+    const target = visibleSessions.find((s) => s.id === sessionId);
     if (!target) return;
 
     setCurrentSessionId(target.id);
@@ -254,6 +243,7 @@ export function Chat() {
   };
 
   const handleActiveDocumentChange = async (newDoc) => {
+    if (isLoading || isUploading) return toast.error("Wait for the current operation to finish.");
     // 1. Save current active session state first
     if (currentSessionId && messages.length > 0) {
       saveSession({
@@ -303,15 +293,16 @@ export function Chat() {
   };
 
   useEffect(() => {
-    const handleOpenDocumentChat = (e) => {
+    const handleOpenDocumentChat = async (e) => {
       const { document: targetDoc, privacyMode: targetMode, sessionId } = e.detail || {};
       if (targetMode && targetMode !== privacyMode) {
-        setPrivacyMode(targetMode);
+        const result = await setPrivacyMode(targetMode);
+        if (!result?.ok) return;
       }
       if (targetDoc) {
         setActiveDocument(targetDoc);
         const stored = getStoredSessions();
-        const found = stored.find((s) => s.id === sessionId || s.document === targetDoc);
+        const found = stored.find((s) => (s.privacyMode || "normal") === (targetMode || privacyMode) && (s.id === sessionId || s.document === targetDoc));
         if (found) {
           setCurrentSessionId(found.id);
           setActiveSessionId(found.id);
@@ -328,6 +319,7 @@ export function Chat() {
   }, [privacyMode, setPrivacyMode]);
 
   const handleNewChat = (modeOverride = null, isModeSwitch = false) => {
+    if (isLoading || isUploading) return toast.error("Wait for the current operation to finish.");
     const currentMode = modeOverride || privacyMode;
     const isPrivate = currentMode === "private";
 
@@ -353,7 +345,7 @@ export function Chat() {
     }
 
     const fresh = createNewSession({
-      title: isPrivate ? "Private Session (Air-Gapped)" : "New Conversation",
+      title: isPrivate ? "Private Session (Local routing)" : "New Conversation",
       document: "ALL",
       technicalMode,
       privacyMode: currentMode,
@@ -366,7 +358,7 @@ export function Chat() {
       isPrivate
         ? [
             "How does local-first privacy work?",
-            "What data is kept air-gapped?",
+            "How are private documents stored?",
             "Summarize private documents",
           ]
         : [
@@ -378,38 +370,55 @@ export function Chat() {
     setInput("");
     setActiveDocument("ALL");
     setSessions(getStoredSessions());
-    if (isPrivate) {
-      toast.success("🔒 Entered Private Mode: Fresh chat started. Public mode files are excluded.", {
-        id: "new-chat",
-        duration: 4000,
-      });
-    } else {
-      toast.success("🌐 Switched to Public Mode: Fresh chat session started.", {
-        id: "new-chat",
-        duration: 3000,
-      });
-    }
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-      textareaRef.current.focus();
-    }
+    toast.success(isPrivate ? "New private conversation" : "New conversation", { id: "new-chat" });
+    requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
   // Always start a new chat when entering/leaving Private Mode
   useEffect(() => {
     if (prevPrivacyModeRef.current !== privacyMode) {
       prevPrivacyModeRef.current = privacyMode;
-      handleNewChat(privacyMode, true);
+      const isPriv = privacyMode === "private";
+      const fresh = createNewSession({
+        title: isPriv ? "Private Session (Local routing)" : "New Conversation",
+        document: "ALL",
+        technicalMode,
+        privacyMode,
+      });
+      setCurrentSessionId(fresh.id);
+      setActiveSessionId(fresh.id);
+      setMessages([]);
+      setSuggestions(
+        isPriv
+          ? [
+              "How does local-first privacy work?",
+              "How are private documents stored?",
+              "Summarize private documents",
+            ]
+          : [
+              "What are the key takeaways?",
+              "Give an executive summary of the whole book",
+              "What are the major milestones and breakthroughs?",
+            ]
+      );
+      setInput("");
+      setActiveDocument("ALL");
+      setSessions(getStoredSessions());
     }
-  }, [privacyMode]);
+  }, [privacyMode, technicalMode]);
 
   const handleDeleteSession = (sessionId) => {
     const updated = deleteSession(sessionId);
     setSessions(updated);
 
     if (currentSessionId === sessionId) {
-      if (updated.length > 0) {
-        handleSelectSession(updated[0].id);
+      const next = updated.find(s => (s.privacyMode || "normal") === privacyMode);
+      if (next) {
+        setActiveSessionId(next.id);
+        setCurrentSessionId(next.id);
+        setMessages(next.messages || []);
+        setActiveDocument(next.document || "ALL");
+        setTechnicalMode(next.technicalMode ?? true);
       } else {
         const fresh = createNewSession({ document: activeDocument, technicalMode, privacyMode });
         setCurrentSessionId(fresh.id);
@@ -426,17 +435,14 @@ export function Chat() {
   };
 
   const handleClearAllSessions = () => {
-    const remaining = clearAllSessions();
+    const remaining = clearAllSessions(privacyMode);
     setSessions(remaining);
     if (remaining.length > 0) {
-      setCurrentSessionId(remaining[0].id);
+      setCurrentSessionId(getActiveSessionId());
+      setActiveDocument("ALL");
       setMessages([]);
     }
   };
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages, isLoading]);
 
   const handleDragEnter = (e) => {
     e.preventDefault();
@@ -475,74 +481,43 @@ export function Chat() {
     const formData = new FormData();
     formData.append("file", file);
 
+    requestRef.current?.abort();
+    const controller = new AbortController(); requestRef.current = controller;
+    const operation = beginActivity("upload", "Sending document…", { detail: file.name });
     setIsUploading(true);
     setUploadProgress({ phase: "uploading", percent: 0 });
 
     try {
-      const response = await fetch(`${API_BASE}/upload`, {
+      const response = await fetch(`${API_BASE}/upload?privacy_mode=${privacyMode}`, {
         method: "POST",
         body: formData,
+        signal: controller.signal,
       });
 
-      if (!response.ok) throw new Error("Upload failed");
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || "Upload failed");
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-
-      let done = false;
-      while (!done) {
-        const { value, done: readerDone } = await reader.read();
-        done = readerDone;
-        if (value) {
-          const textChunk = decoder.decode(value, { stream: true });
-          const lines = textChunk.split("\n");
-          for (const line of lines) {
-            if (line.startsWith("data: ")) {
-              try {
-                const data = JSON.parse(line.substring(6));
-                if (data.type === "progress") {
-                  setUploadProgress({
-                    phase: data.phase,
-                    percent: data.percent,
-                  });
-                } else if (data.type === "done") {
-                  refreshDocuments();
-                  setActiveDocument(file.name);
-                  const uploadGreeting = {
-                    role: "assistant",
-                    content: `You have uploaded **${file.name}**. Grounding is now focused on this document. What would you like to know?`,
-                    sources: [],
-                  };
-                  setMessages((prev) => [...prev, uploadGreeting]);
-                  if (currentSessionId) {
-                    saveSession({
-                      id: currentSessionId,
-                      document: file.name,
-                      technicalMode,
-                      messages: [uploadGreeting],
-                    });
-                  }
-                  setSuggestions([
-                    "What are the key takeaways?",
-                    "Give an executive summary of the whole book",
-                    "What are the major milestones and breakthroughs?",
-                  ]);
-                  setUploadProgress(null);
-                  window.dispatchEvent(new Event("documentUpdated"));
-                } else if (data.type === "error") {
-                  alert(data.message);
-                  setUploadProgress(null);
-                }
-              } catch (e) {
-                console.error(e);
-              }
-            }
-          }
+      let completed = false;
+      for await (const data of readEventStream(response.body)) {
+        if (data.type === 'progress') {
+          setUploadProgress({ phase: data.phase, percent: data.percent });
+          updateActivity(operation, { phase: 'indexing', backendPhase: data.phase, percent: data.percent, label: data.phase, detail: data.detail || file.name });
+        } else if (data.type === 'error') {
+          throw new Error(data.message || 'Document indexing failed.');
+        } else if (data.type === 'done') {
+          completed = true;
+          await refreshDocuments();
+          setActiveDocument(data.filename || file.name);
+          setMessages(prev => [...prev, { role: 'assistant', content: `**${data.filename || file.name}** is indexed. Ask a question about this document.`, sources: [] }]);
+          updateActivity(operation, { phase: 'done', label: 'Document indexed', detail: `${data.chunks_added} chunks stored` });
+          window.dispatchEvent(new Event('documentUpdated'));
         }
       }
+      if (!completed) throw new Error('The connection ended before indexing was confirmed.');
+      setUploadProgress(null);
     } catch (err) {
       console.error(err);
-      alert("Failed to upload file");
+      updateActivity(operation, { phase: "error", label: "Upload not confirmed", detail: err.message });
+      toast.error(err.message || "Failed to upload file");
       setUploadProgress(null);
     } finally {
       setIsUploading(false);
@@ -550,46 +525,36 @@ export function Chat() {
     }
   };
 
-  const handleDeleteDocument = async (docName) => {
-    if (!docName) return;
-    try {
-      const res = await fetch(`${API_BASE}/documents/${encodeURIComponent(docName)}`, {
-        method: "DELETE",
-      });
-      if (res.ok) {
-        if (activeDocument === docName) setActiveDocument("ALL");
-        refreshDocuments();
-      } else {
-        alert("Failed to delete document");
-      }
-    } catch (e) {
-      console.error(e);
-      alert("Failed to delete document");
-    }
-  };
-
-  const handleSubmit = async (e, forcedInput = null) => {
+  const handleSubmit = async (e, forcedInput = null, forcedDocument = null) => {
     if (e) e.preventDefault();
     const query = forcedInput || input;
-    if (!query.trim()) return;
+    if (!query.trim() || isLoading) return;
+    const targetDocument = forcedDocument || activeDocument;
+    if (forcedDocument) setActiveDocument(forcedDocument);
+    requestRef.current?.abort();
+    const controller = new AbortController(); requestRef.current = controller;
+    const operation = beginActivity("chat", "Requesting document context…", { detail: query });
+    let sourceCount = 0, answerText = "", lastVisualUpdate = 0;
 
     const newMsg = { role: "user", content: query, timestamp: new Date().toISOString() };
-    const history = messages.map((m) => ({ role: m.role, content: m.content }));
+    const conversationMessages = forcedDocument ? [] : messages;
+    const history = conversationMessages.map((m) => ({ role: m.role, content: m.content }));
 
     const initialUpdated = [
-      ...messages,
+      ...conversationMessages,
       newMsg,
       { role: "assistant", content: "", isStreaming: true, sources: [], timestamp: new Date().toISOString() },
     ];
+    followLatest.current = true;
     setMessages(initialUpdated);
     setInput("");
     setIsLoading(true);
     setSuggestions([]);
 
     // Ensure active session exists
-    let activeId = currentSessionId;
+    let activeId = forcedDocument ? null : currentSessionId;
     if (!activeId) {
-      const fresh = createNewSession({ document: activeDocument, technicalMode });
+      const fresh = createNewSession({ document: targetDocument, technicalMode });
       activeId = fresh.id;
       setCurrentSessionId(activeId);
       setActiveSessionId(activeId);
@@ -598,7 +563,7 @@ export function Chat() {
     // Persist user prompt immediately
     saveSession({
       id: activeId,
-      document: activeDocument,
+      document: targetDocument,
       technicalMode,
       privacyMode,
       messages: initialUpdated.map((m) => ({ ...m, isStreaming: false })),
@@ -608,60 +573,53 @@ export function Chat() {
       const response = await fetch(`${API_BASE}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ 
           query, 
           history, 
-          document: activeDocument === "ALL" ? null : activeDocument,
-          technical_mode: technicalMode 
+          document: targetDocument === "ALL" ? null : targetDocument,
+          privacy_mode: privacyMode,
+          technical_mode: technicalMode
         }),
       });
 
       if (!response.ok) throw new Error("Chat request failed");
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-
-      let done = false;
-      while (!done) {
-        const { value, done: readerDone } = await reader.read();
-        done = readerDone;
-        if (value) {
-          const textChunk = decoder.decode(value, { stream: true });
-          const lines = textChunk.split("\n");
-          for (const line of lines) {
-            if (line.startsWith("data: ")) {
-              try {
-                const data = JSON.parse(line.substring(6));
-
-                setMessages((prev) => {
-                  const copy = [...prev];
-                  const last = { ...copy[copy.length - 1] };
-
-                  if (data.type === "sources") {
-                    last.sources = data.sources;
-                  } else if (data.type === "content") {
-                    last.content += data.token;
-                  } else if (data.type === "end") {
-                    last.isStreaming = false;
-                    setSuggestions(data.suggestions || []);
-                  }
-
-                  copy[copy.length - 1] = last;
-                  return copy;
-                });
-              } catch (e) {
-                console.error("Parse error", e);
-              }
-            }
+      let completed = false;
+      for await (const data of readEventStream(response.body)) {
+        if (data.type === 'error' || (data.type === 'end' && data.status === 'error')) throw new Error(data.error || data.message || 'The model could not complete the answer.');
+        if (data.type === 'sources') {
+          sourceCount = data.sources?.length || 0;
+          updateActivity(operation, { phase: 'retrieved', sources: data.sources || [], label: sourceCount ? `${sourceCount} context sources retrieved` : 'No document sources returned' });
+        } else if (data.type === 'content') {
+          answerText += data.token || '';
+          if (Date.now() - lastVisualUpdate > 100) {
+            lastVisualUpdate = Date.now();
+            updateActivity(operation, { phase: 'generating', label: 'The book is speaking', detail: 'Answer streaming in the conversation', answerPreview: answerText.slice(0, 160) });
           }
+        } else if (data.type === 'end') {
+          completed = true;
+          setSuggestions(data.suggestions || []);
+          updateActivity(operation, { phase: 'done', label: 'Answer received', answerPreview: answerText.slice(0, 160), detail: sourceCount ? 'Review the cited evidence in the conversation.' : 'No document evidence was returned for this answer.' });
         }
+        setMessages(prev => {
+          const copy = [...prev], last = { ...copy[copy.length - 1] };
+          if (data.type === 'sources') last.sources = data.sources || [];
+          if (data.type === 'content') last.content += data.token || '';
+          if (data.type === 'end') last.isStreaming = false;
+          copy[copy.length - 1] = last;
+          return copy;
+        });
       }
+      if (!completed) throw new Error('The answer stream ended before completion. You can retry your question.');
     } catch (err) {
       console.error(err);
+      updateActivity(operation, { phase: "error", label: "Answer interrupted", detail: err.message });
       setMessages((prev) => {
         const copy = [...prev];
-        const last = copy[copy.length - 1];
-        last.content += "\n\n*(Error: Unable to connect to the backend)*";
+        const last = { ...copy[copy.length - 1] };
+        last.content += `\n\n*${err.message || "Unable to connect to the backend."}*`;
+        copy[copy.length - 1] = last;
         last.isStreaming = false;
         return copy;
       });
@@ -670,7 +628,7 @@ export function Chat() {
       setMessages((latest) => {
         saveSession({
           id: activeId,
-          document: activeDocument,
+          document: targetDocument,
           technicalMode,
           privacyMode,
           messages: latest.map((m) => ({ ...m, isStreaming: false })),
@@ -681,8 +639,25 @@ export function Chat() {
     }
   };
 
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+    const raw = sessionStorage.getItem('documind-pending-question');
+    if (!raw) return;
+    sessionStorage.removeItem('documind-pending-question');
+    try {
+      const pending = JSON.parse(raw);
+      if (pending.privacyMode !== privacyMode) { toast.error('The document policy changed. Generate the question again in this workspace.'); return; }
+      void handleSubmit(null, pending.question, pending.document);
+    } catch { toast.error('Could not open the generated question.'); }
+    });
+    return () => cancelAnimationFrame(frame);
+  // Consume this navigation handoff once, rather than on every streamed token.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleCitationClick = (source) => {
     if (!source) return;
+    beginActivity("source", "Source selected", { phase: "selected", detail: source.document || source.label, sources: [source] });
     const presentation = getSourcePresentation(source);
     
     let content = `## Source: ${source.document || 'Unknown'}\n\n`;
@@ -714,9 +689,33 @@ export function Chat() {
     openInspector(content);
   };
 
+  const composer = (
+    <form className="question-paper" onSubmit={handleSubmit}>
+      <label htmlFor="document-question">{messages.length ? "Follow-up question" : "Your question"}</label>
+      <textarea id="document-question" ref={textareaRef} aria-label="Ask a question about your documents"
+        rows={2} value={input} disabled={isLoading || isUploading}
+        placeholder={activeDocument === "ALL" ? "What would you like to find out?" : `Ask about ${activeDocument}…`}
+        onChange={event => setInput(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            if (input.trim() && !isLoading && !isUploading) handleSubmit(event);
+          }
+        }} />
+      {privacyMode === "private" && appHealth?.ollamaOnline === false && <p role="status" className="text-sm">Start Ollama on the computer running DocuMind to get private answers.</p>}
+      <div className="question-actions">
+        <button className="desk-attach" type="button" aria-label="Attach a document to this conversation"
+          disabled={isLoading || isUploading} onClick={() => fileInputRef.current?.click()}><Paperclip size={16} />Attach file</button>
+        <span className="desk-shortcut">Shift + Enter for a new line</span>
+        {isLoading && <CompassSpinner isSpinning />}
+        <button className="desk-send" type="submit" aria-label="Send question" disabled={!input.trim() || isLoading || isUploading}>Send <ArrowUp size={16} /></button>
+      </div>
+    </form>
+  );
+
   return (
     <div 
-      className="h-full flex flex-col py-3 sm:py-6 px-3 sm:px-6 relative w-full overflow-x-hidden"
+      className="chat-workspace h-full flex flex-col py-3 sm:py-6 px-3 sm:px-6 relative w-full overflow-x-hidden"
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
@@ -724,159 +723,32 @@ export function Chat() {
     >
       <div className="chat-ambient pointer-events-none absolute inset-0" aria-hidden="true" />
 
-      <motion.header
-        initial={reduceMotion ? false : { opacity: 0, y: -10 }}
-        animate={reduceMotion ? {} : { opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-        className="relative mb-4 sm:mb-6 shrink-0 max-w-6xl xl:max-w-7xl mx-auto w-full flex flex-col 2xl:flex-row justify-between items-stretch 2xl:items-center gap-3.5 bg-indigo/90 backdrop-blur-2xl p-3.5 sm:p-4 sm:px-5 rounded-2xl border border-fog/15 shadow-[0_8px_30px_-5px_rgba(0,0,0,0.18)]"
-      >
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-px overflow-hidden rounded-t-2xl">
-          <motion.div
-            className="w-full h-full bg-gradient-to-r from-transparent via-brass/80 to-transparent"
-            initial={{ x: "-100%" }}
-            animate={reduceMotion ? {} : { x: "100%" }}
-            transition={{ duration: 4.5, repeat: Infinity, repeatDelay: 2.4, ease: "easeInOut" }}
-            aria-hidden="true"
-          />
+      <header className="desk-toolbar">
+        <a href="/" className="desk-logo" aria-label="DocuMind AI main website"><DocuMindLogo size={32} /></a>
+        <label className="desk-source"><span>Search within</span>
+          <select aria-label="Document grounding source" value={activeDocument} onChange={event => handleActiveDocumentChange(event.target.value)}>
+            <option value="ALL">{privacyMode === "private" ? "All private documents" : "All indexed documents"}</option>
+            {allDocuments.map(doc => <option key={doc.name} value={doc.name}>{doc.name}</option>)}
+          </select>
+        </label>
+        <div className="desk-tools">
+          <button type="button" aria-haspopup="dialog" onClick={() => setToolsOpen(true)}><SlidersHorizontal size={16} />Chat tools</button>
+          <button type="button" onClick={() => handleNewChat()}><Plus size={16} />New chat</button>
         </div>
-        <div className="flex items-center gap-3 min-w-0 shrink-0">
-          <DocuMindLogo size={40} />
-          <div className="min-w-0">
-            <h1 className="font-hero text-lg sm:text-xl text-parchment leading-tight whitespace-nowrap tracking-tight">
-              DocuMind AI Chat
-            </h1>
-            <div className="flex items-center gap-2 text-xs text-fog font-ui-label mt-0.5">
-              <span className="shrink-0 text-fog/80">Grounding:</span>
-              <select
-                value={activeDocument}
-                onChange={(e) => handleActiveDocumentChange(e.target.value)}
-                className="max-w-[180px] sm:max-w-[240px] 2xl:max-w-[280px] bg-ink/80 text-parchment border border-fog/20 rounded-lg px-2.5 py-1 text-xs font-data-mono focus:outline-none focus:border-brass cursor-pointer truncate"
-              >
-                <option value="ALL">All Indexed Documents</option>
-                {allDocuments.map((doc) => (
-                  <option key={doc.name} value={doc.name}>
-                    {doc.name} ({doc.pages}p, {doc.tables || 0}t)
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 w-full 2xl:w-auto justify-start sm:justify-end min-w-0 shrink-0">
-          {/* Privacy Engine Mode (Click to Toggle) */}
-          <button
-            type="button"
-            onClick={() => setPrivacyMode(privacyMode === "private" ? "normal" : "private")}
-            className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs font-data-mono flex flex-1 sm:flex-none items-center justify-center gap-1.5 sm:gap-2 shadow-sm cursor-pointer transition-all whitespace-nowrap overflow-hidden relative ${
-              privacyMode === "private"
-                ? "bg-brass/15 hover:bg-brass/25 text-brass border-brass/40 shadow-sm shadow-brass/20"
-                : "bg-ink/60 hover:bg-ink text-parchment border-fog/20 shadow-sm"
-            }`}
-            title="Engine Privacy: Click to toggle between Local-First Private Mode and Hybrid Cloud Mode"
-          >
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={privacyMode}
-                initial={{ y: 8, opacity: 0, scale: 0.9 }}
-                animate={{ y: 0, opacity: 1, scale: 1 }}
-                exit={{ y: -8, opacity: 0, scale: 0.9 }}
-                transition={{ duration: 0.18 }}
-                className="flex items-center gap-1.5"
-              >
-                {privacyMode === "private" ? (
-                  <>
-                    <Lock size={12} className="text-brass drop-shadow-[0_0_6px_rgba(225,6,0,0.5)]" />
-                    <span className="hidden sm:inline text-fog">Privacy: </span>
-                    <span className="font-semibold text-brass">Private</span>
-                  </>
-                ) : (
-                  <>
-                    <Globe size={12} className="text-parchment" />
-                    <span className="hidden sm:inline text-fog">Privacy: </span>
-                    <span className="font-semibold text-parchment">Normal</span>
-                  </>
-                )}
-              </motion.div>
-            </AnimatePresence>
-          </button>
-
-          {/* Technical Mode Switch */}
-          <div
-            className="h-9 px-2.5 sm:px-3 rounded-xl bg-ink/70 border border-fog/15 flex flex-1 sm:flex-none items-center justify-center gap-2 sm:gap-2.5 shadow-sm whitespace-nowrap"
-            title="Constrains output to strict numerical matches and page citations"
-          >
-            <span className="font-ui text-[10px] sm:text-xs text-fog uppercase tracking-wider font-medium">
-              <span className="hidden sm:inline">Technical Mode</span>
-              <span className="sm:hidden">Tech</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setTechnicalMode(!technicalMode)}
-              className={`w-9 h-5 shrink-0 rounded-full p-0.5 transition-colors cursor-pointer ${
-                technicalMode ? "bg-brass" : "bg-fog/30"
-              }`}
-            >
-              <motion.div
-                className="w-4 h-4 bg-ink rounded-full shadow"
-                animate={{ x: technicalMode ? 16 : 0 }}
-                transition={{ type: "spring", stiffness: 500, damping: 30 }}
-              />
-            </button>
-          </div>
-
-          {/* Subtle Vertical Divider */}
-          <div className="w-px h-6 bg-fog/20 hidden sm:block mx-0.5 shrink-0" />
-
-          {/* Past Conversations Drawer Toggle */}
-          <motion.button
-            type="button"
-            whileHover={{ y: -1, scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            onClick={() => setIsHistoryOpen(true)}
-            className="h-9 px-2.5 sm:px-3 rounded-xl bg-ink/70 hover:bg-ink text-parchment border border-fog/20 hover:border-brass/40 text-xs font-ui-label font-medium flex flex-1 sm:flex-none items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap"
-            title="Open saved past conversations"
-          >
-            <Clock size={14} className="text-brass shrink-0" />
-            <span className="hidden sm:inline">History</span>
-            {sessions.filter((s) => s.messages && s.messages.length > 0).length > 0 && (
-              <span className="text-[10px] font-data-mono px-1.5 py-0.2 rounded-full bg-brass/20 text-brass border border-brass/30">
-                {sessions.filter((s) => s.messages && s.messages.length > 0).length}
-              </span>
-            )}
-          </motion.button>
-
-          {/* Summarize All Conversations Button */}
-          <motion.button
-            type="button"
-            whileHover={{ y: -1, scale: 1.025 }}
-            whileTap={{ scale: 0.97 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            onClick={() => setIsSummaryModalOpen(true)}
-            className="h-9 px-2.5 sm:px-3 rounded-xl bg-brass/15 hover:bg-brass text-brass hover:text-white border border-brass/40 text-xs font-ui-label font-semibold flex flex-1 sm:flex-none items-center justify-center gap-1.5 shadow-sm shadow-brass/20 transition-all cursor-pointer whitespace-nowrap"
-            title="Summarize all past conversations and extract cross-document insights"
-          >
-            <Sparkles size={14} className="shrink-0" />
-            <span className="hidden sm:inline">Summarize</span>
-            <span className="sm:hidden">Summary</span>
-          </motion.button>
-
-          {/* New Chat Button - Always Accessible and Prominent */}
-          <motion.button
-            type="button"
-            whileHover={{ y: -1, scale: 1.025 }}
-            whileTap={{ scale: 0.97 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            onClick={handleNewChat}
-            className="btn-signal h-9 px-3.5 sm:px-4 rounded-xl text-white font-semibold text-xs font-ui flex items-center justify-center gap-1.5 shadow-md shadow-brass/25 hover:shadow-brass/40 cursor-pointer whitespace-nowrap shrink-0 transition-all"
-            title="Start a fresh conversation"
-          >
-            <Plus size={15} className="stroke-[2.5] shrink-0" />
-            <span>New Chat</span>
-          </motion.button>
-        </div>
-      </motion.header>
+      </header>
+      <StudioDialog open={toolsOpen} onClose={() => setToolsOpen(false)} labelledBy="desk-tools-title" className="desk-tools-dialog">
+        <header><h2 id="desk-tools-title">Chat tools</h2><button aria-label="Close chat tools" onClick={() => setToolsOpen(false)}><X size={18} /></button></header>
+        <button type="button" disabled={isModeLoading} onClick={() => setPrivacyMode(privacyMode === "private" ? "normal" : "private")}>
+          {privacyMode === "private" ? <Lock size={17} /> : <Globe size={17} />}Privacy mode <strong>{isModeLoading ? "Switching…" : privacyMode === "private" ? "Private" : "Normal"}</strong>
+        </button>
+        <p className="px-2 pb-2 text-sm">This setting changes the document collection and AI routing for the whole server.</p>
+        {modeError && <p role="alert" className="px-2 pb-2 text-sm">{modeError}</p>}
+        <button type="button" role="switch" aria-label="Technical mode" aria-checked={technicalMode} onClick={() => setTechnicalMode(!technicalMode)}>
+          <ListChecks size={17} />Technical mode <strong>{technicalMode ? "On" : "Off"}</strong>
+        </button>
+        <button onClick={() => { setToolsOpen(false); setIsHistoryOpen(true); }}><Clock size={17} />Conversation history</button>
+        <button onClick={() => { setToolsOpen(false); setIsSummaryModalOpen(true); }}><Sparkles size={17} />Summarize conversations</button>
+      </StudioDialog>
 
       {isDragging && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-ink/90 backdrop-blur-md border-2 border-dashed border-brass rounded-2xl m-4 pointer-events-none">
@@ -890,126 +762,36 @@ export function Chat() {
 
       <div 
         ref={scrollContainerRef}
-        className="flex-1 overflow-y-auto space-y-6 sm:space-y-8 pb-48 sm:pb-56 pt-2 max-w-6xl xl:max-w-7xl mx-auto w-full pr-1 sm:pr-2"
+        role="region" aria-label="Conversation" tabIndex={hasMessages ? 0 : undefined}
+        className="chat-transcript flex-1 min-h-0 overflow-y-auto pt-2 mx-auto w-full"
       >
+        <div ref={transcriptContentRef} className="space-y-6">
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center py-8">
-            <div className="mb-5 animate-light-float filter drop-shadow-[0_12px_30px_rgba(225,6,0,0.3)]">
-              <DocuMindLogo size={68} animate={true} />
+          <section className="question-desk" aria-labelledby="question-desk-title">
+            <div className="desk-cover">
+              <div className="desk-cover-copy">
+                <h1 id="question-desk-title">Ask your <em>documents.</em></h1>
+                <p>Explore a specification, unpack a table, or trace an answer back to its source.</p>
+              </div>
+              <div className="desk-folios" aria-hidden="true">
+                <img src="/assets/book/rag-index-page.svg" alt="" />
+                <img src="/assets/book/rag-answer-page.svg" alt="" />
+              </div>
             </div>
-
-            <h2 className="font-hero text-2xl sm:text-3xl text-parchment mb-2 tracking-tight">
-              DocuMind AI Engineering Intelligence
-            </h2>
-            <p className="font-body text-fog text-sm sm:text-base max-w-xl mb-6">
-              Query technical manuals, extract numerical tolerances, analyze wiring diagrams, and inspect verified page-level citations.
-            </p>
-
-            {/* Air-Gapped Private Mode Badge */}
-            {privacyMode === "private" && (
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-brass/15 border border-brass/40 text-xs font-data-mono text-brass mb-4 shadow-sm">
-                <Lock size={13} className="text-brass animate-pulse" />
-                <span>Air-Gapped Private Mode &middot; Public files strictly excluded</span>
-              </div>
-            )}
-
-            {/* Active Document Status Pill or Empty Private Mode Guide */}
-            {allDocuments.length > 0 ? (
-              <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-xl bg-indigo/40 border border-brass/25 text-xs font-data-mono text-parchment mb-8 shadow-sm">
-                <Database size={14} className="text-brass" />
-                <span>
-                  Active:{" "}
-                  <strong className="text-brass">
-                    {activeDocument === "ALL" ? (privacyMode === "private" ? "All Private Documents" : "All Documents") : activeDocument}
-                  </strong>
-                </span>
-                <span className="text-fog">|</span>
-                <span className="text-fog">
-                  {allDocuments.reduce((acc, d) => acc + (d.pages || 0), 0)} Pages &middot;{" "}
-                  {allDocuments.reduce((acc, d) => acc + (d.chunks || 0), 0)} Chunks
-                </span>
-              </div>
-            ) : null}
-
-            {allDocuments.length === 0 && (
-              <WorkspaceEmptyState
-                className="mb-7 w-full max-w-xl"
-                isPrivate={privacyMode === "private"}
-                title={privacyMode === "private" ? "Start with a private source" : "Ground your next answer in a document"}
-                description={
-                  privacyMode === "private"
-                    ? "Add a confidential manual or drawing to this local workspace. Public documents remain unavailable while private mode is active."
-                    : "Attach an engineering manual, spreadsheet, schematic, or note to make citations and page previews available in your investigation."
-                }
-                actionLabel={privacyMode === "private" ? "Attach private document" : "Attach a source"}
-                onAction={() => fileInputRef.current?.click()}
-              />
-            )}
-
-            {/* Past Conversations Quick Access Strip */}
-            {sessions.filter((s) => s.messages && s.messages.length > 0).length > 0 && (
-              <div className="flex flex-wrap items-center justify-center gap-2 mb-6">
-                <motion.button
-                  whileHover={{ y: -1, scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ duration: 0.16 }}
-                  onClick={() => setIsHistoryOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo/40 hover:bg-indigo/70 text-fog hover:text-parchment border border-fog/20 text-xs font-ui-label transition-colors cursor-pointer"
-                >
-                  <Clock size={13} className="text-brass" />
-                  <span>
-                    {sessions.filter((s) => s.messages && s.messages.length > 0).length} Saved Conversation(s)
-                  </span>
-                </motion.button>
-                <motion.button
-                  whileHover={{ y: -1, scale: 1.025 }}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ duration: 0.16 }}
-                  onClick={() => setIsSummaryModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brass/15 hover:bg-brass text-brass hover:text-white border border-brass/40 text-xs font-ui-label font-semibold transition-all shadow-sm shadow-brass/15 cursor-pointer"
-                >
-                  <Sparkles size={13} />
-                  <span>Summarize All Past Conversations</span>
-                </motion.button>
-              </div>
-            )}
-
-            {/* Dynamic Contextual Prompt Starter Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 w-full max-w-3xl text-left mb-6">
-              {starterCards.map((item, idx) => (
-                <motion.button
-                  key={idx}
-                  whileHover={{ y: -2, scale: 1.01 }}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  onClick={() => handleSubmit(null, item.prompt)}
-                  className="suggestion-card p-4 rounded-xl glass-card hover:border-brass/50 transition-all text-left group cursor-pointer shadow-md"
-                >
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <span className="text-lg">{item.icon}</span>
-                    <span className="font-ui font-semibold text-sm text-parchment group-hover:text-brass transition-colors">
-                      {item.title}
-                    </span>
-                  </div>
-                  <p className="font-body text-xs text-fog line-clamp-2">
-                    {item.prompt}
-                  </p>
-                </motion.button>
-              ))}
+            {composer}
+            <section className="desk-prompts" aria-label="Suggested questions">
+              <h2>Start with a question</h2>
+              <div>{starterCards.map(({ icon: Icon, title, prompt }) =>
+                <button type="button" key={title} disabled={isUploading} onClick={() => { setInput(prompt); textareaRef.current?.focus(); }}>
+                  <Icon size={18} strokeWidth={1.5} /><span>{title}</span><ArrowUpLeft size={14} />
+                </button>
+              )}</div>
+            </section>
+            <div className="desk-library-note"><BookOpen size={16} />
+              <span>{documentsError ? "Your source library is unavailable." : allDocuments.length ? `${allDocuments.length} indexed ${allDocuments.length === 1 ? "document" : "documents"} in this collection.` : "Attach a document to get answers with citations."}</span>
+              <button onClick={() => navigateWorkspace("library")}>Open library</button>
             </div>
-
-            {/* Quick Upload action */}
-            <motion.button
-              whileHover={{ y: -1, scale: 1.015 }}
-              whileTap={{ scale: 0.98 }}
-              transition={{ duration: 0.16 }}
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo/40 hover:bg-indigo/70 text-fog hover:text-parchment border border-fog/20 text-xs font-ui-label transition-colors cursor-pointer"
-            >
-              <UploadCloud size={15} />
-              <span>Upload or drop another document (PDF, Markdown, TXT)</span>
-            </motion.button>
-          </div>
+          </section>
         ) : (
           messages.map((m, i) => (
             <motion.div
@@ -1039,7 +821,7 @@ export function Chat() {
                         <Compass size={14} />
                       </div>
                       <span className="text-brass font-ui font-medium text-xs tracking-wide">
-                        DocuMind AI Intelligence
+                        DocuMind
                       </span>
                     </div>
 
@@ -1049,7 +831,7 @@ export function Chat() {
                           navigator.clipboard.writeText(m.content);
                           toast.success("Answer copied to clipboard");
                         }}
-                        className="opacity-0 group-hover:opacity-100 flex items-center gap-1 px-2 py-1 rounded-md bg-ink/50 hover:bg-brass/20 text-fog hover:text-brass text-xs font-ui-label transition-all"
+                        className="opacity-80 hover:opacity-100 focus-visible:opacity-100 flex items-center gap-1 px-2 py-1 rounded-md bg-ink/50 hover:bg-brass/20 text-fog hover:text-brass text-xs font-ui-label transition-all"
                         title="Copy answer"
                       >
                         <Copy size={13} />
@@ -1060,10 +842,10 @@ export function Chat() {
                 )}
 
                 <div className="markdown-body">
-                  <ReactMarkdown
+                  <ReactMarkdown disallowedElements={["img"]}
                     remarkPlugins={[remarkGfm]}
                     components={{
-                      table: ({ node, ...props }) => (
+                      table: ({ node: _node, ...props }) => (
                         <div className="overflow-x-auto my-4">
                           <table
                             className="w-full text-left border-collapse"
@@ -1071,58 +853,58 @@ export function Chat() {
                           />
                         </div>
                       ),
-                      th: ({ node, ...props }) => (
+                      th: ({ node: _node, ...props }) => (
                         <th
                           className="border-b border-fog/30 p-2 font-ui-label text-brass bg-indigo/20"
                           {...props}
                         />
                       ),
-                      td: ({ node, ...props }) => (
+                      td: ({ node: _node, ...props }) => (
                         <td className="border-b border-fog/10 p-2" {...props} />
                       ),
-                      a: ({ node, ...props }) => (
+                      a: ({ node: _node, ...props }) => (
                         <a
                           className="text-brass underline decoration-brass/30 underline-offset-2 hover:decoration-brass"
                           {...props}
                         />
                       ),
-                      p: ({ node, ...props }) => (
+                      p: ({ node: _node, ...props }) => (
                         <p
                           className="mb-4 last:mb-0 leading-relaxed"
                           {...props}
                         />
                       ),
-                      ul: ({ node, ...props }) => (
+                      ul: ({ node: _node, ...props }) => (
                         <ul
                           className="list-disc pl-6 mb-4 space-y-1"
                           {...props}
                         />
                       ),
-                      ol: ({ node, ...props }) => (
+                      ol: ({ node: _node, ...props }) => (
                         <ol
                           className="list-decimal pl-6 mb-4 space-y-1"
                           {...props}
                         />
                       ),
-                      h1: ({ node, ...props }) => (
+                      h1: ({ node: _node, ...props }) => (
                         <h1
                           className="text-2xl font-hero text-brass mb-4 mt-6"
                           {...props}
                         />
                       ),
-                      h2: ({ node, ...props }) => (
+                      h2: ({ node: _node, ...props }) => (
                         <h2
                           className="text-xl font-hero text-brass mb-3 mt-5"
                           {...props}
                         />
                       ),
-                      h3: ({ node, ...props }) => (
+                      h3: ({ node: _node, ...props }) => (
                         <h3
                           className="text-lg font-hero text-parchment mb-2 mt-4"
                           {...props}
                         />
                       ),
-                      code: ({ node, inline, ...props }) =>
+                      code: ({ node: _node, inline, ...props }) =>
                         inline ? (
                           <code
                             className="bg-ink/50 text-fog px-1.5 py-0.5 rounded text-sm font-data-mono"
@@ -1147,23 +929,7 @@ export function Chat() {
                   )}
 
                 {m.isStreaming && (
-                  <span className="inline-flex gap-1.5 ml-2 align-middle h-5 items-center px-2 py-0.5 rounded-full bg-brass/10 border border-brass/25">
-                    <motion.span
-                      animate={{ scale: [1, 1.4, 1], opacity: [0.4, 1, 0.4] }}
-                      transition={{ repeat: Infinity, duration: 1.1, delay: 0, ease: "easeInOut" }}
-                      className="w-1.5 h-1.5 bg-brass rounded-full shadow-[0_0_6px_#e10600]"
-                    />
-                    <motion.span
-                      animate={{ scale: [1, 1.4, 1], opacity: [0.4, 1, 0.4] }}
-                      transition={{ repeat: Infinity, duration: 1.1, delay: 0.22, ease: "easeInOut" }}
-                      className="w-1.5 h-1.5 bg-brass rounded-full shadow-[0_0_6px_#e10600]"
-                    />
-                    <motion.span
-                      animate={{ scale: [1, 1.4, 1], opacity: [0.4, 1, 0.4] }}
-                      transition={{ repeat: Infinity, duration: 1.1, delay: 0.44, ease: "easeInOut" }}
-                      className="w-1.5 h-1.5 bg-brass rounded-full shadow-[0_0_6px_#e10600]"
-                    />
-                  </span>
+                  <span className="response-streaming" aria-label="Answer streaming"><i/><i/><i/></span>
                 )}
               </div>
             </motion.div>
@@ -1176,61 +942,17 @@ export function Chat() {
             animate={{ opacity: 1 }}
             className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-ink/80 backdrop-blur-md rounded-xl m-4 border border-brass/10"
           >
-            <div className="relative w-32 h-32 mb-8">
-              {/* Central Core */}
-              <motion.div 
-                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-brass shadow-[0_0_30px_rgba(192,138,62,0.8)] z-10"
-                animate={{ scale: [1, 1.5, 1], opacity: [0.8, 1, 0.8] }}
-                transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-              />
-              
-              {/* Orbiting Chunks (Data Absorption) */}
-              {[...Array(8)].map((_, i) => (
-                <motion.div
-                  key={i}
-                  className="absolute top-1/2 left-1/2 w-1.5 h-1.5 rounded-full bg-parchment shadow-[0_0_5px_#c0c0c0]"
-                  initial={{ 
-                    x: Math.cos(i * (Math.PI / 4)) * 60, 
-                    y: Math.sin(i * (Math.PI / 4)) * 60,
-                    opacity: 0,
-                    scale: 0
-                  }}
-                  animate={{ 
-                    x: 0, 
-                    y: 0,
-                    opacity: [0, 1, 0],
-                    scale: [0, 1, 0.5]
-                  }}
-                  transition={{
-                    duration: 1.5,
-                    repeat: Infinity,
-                    delay: i * 0.2,
-                    ease: "circIn"
-                  }}
-                />
-              ))}
-              
-              {/* Outer Scanning Ring */}
-              <motion.div 
-                className="absolute inset-0 rounded-full border border-brass/20"
-                animate={{ rotate: 360 }}
-                transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-              >
-                <div className="absolute top-0 left-1/2 w-2 h-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brass shadow-[0_0_10px_#e10600]" />
-                <div className="absolute bottom-0 left-1/2 w-1 h-1 -translate-x-1/2 translate-y-1/2 rounded-full bg-parchment shadow-[0_0_5px_#c0c0c0]" />
-              </motion.div>
-            </div>
-            
+            <div className="ingestion-scan" aria-hidden="true"><UploadCloud size={46} strokeWidth={1}/><span /></div>
             <h3 className="font-hero text-2xl text-brass mb-2 tracking-wider">
-              {uploadProgress.phase === "uploading" ? "UPLOADING" : "ANALYZING"}
+              {uploadProgress.phase?.toUpperCase() || "PROCESSING"}
             </h3>
             <div className="font-data-mono text-fog tracking-widest text-sm">
-              {Math.round(uploadProgress.percent)}% COMPLETE
+              {Math.round(uploadProgress.percent)}% · Waiting for indexing confirmation
             </div>
           </motion.div>
         )}
 
-        {suggestions.length > 0 && (
+        {messages.length > 0 && suggestions.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1248,95 +970,18 @@ export function Chat() {
           </motion.div>
         )}
         <div className="h-6" />
+        </div>
       </div>
 
-      <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 bg-gradient-to-t from-ink via-ink/95 to-transparent pointer-events-none z-20">
-        <form
-          onSubmit={(e) => handleSubmit(e)}
-          className="max-w-6xl xl:max-w-7xl mx-auto relative pointer-events-auto w-full"
-        >
-          <div className="glass-card rounded-2xl sm:rounded-3xl border border-fog/20 focus-within:border-brass/70 focus-within:shadow-[0_0_35px_-4px_rgba(225,6,0,0.25),0_16px_40px_-10px_rgba(0,0,0,0.4)] transition-all overflow-hidden p-3 sm:p-4 flex flex-col gap-3 bg-indigo/95 backdrop-blur-2xl shadow-2xl">
-            <div className="flex items-center gap-2 px-2 sm:px-3 pt-1">
-              <textarea
-                ref={textareaRef}
-                rows={2}
-                value={input}
-                onChange={(e) => {
-                  setInput(e.target.value);
-                  e.target.style.height = "auto";
-                  e.target.style.height = `${Math.min(Math.max(e.target.scrollHeight, 56), 220)}px`;
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    if (input.trim() && !isLoading && !isUploading) {
-                      handleSubmit(e);
-                      if (textareaRef.current) textareaRef.current.style.height = "auto";
-                    }
-                  }
-                }}
-                placeholder={
-                  activeDocument && activeDocument !== "ALL"
-                    ? `Ask a technical question about ${activeDocument}...`
-                    : "Ask questions, verify specs, or analyze tables across all documents..."
-                }
-                className="w-full bg-transparent font-body text-parchment placeholder:text-fog/70 focus:outline-none text-base sm:text-lg resize-none overflow-y-auto leading-relaxed"
-                disabled={isLoading || isUploading}
-                style={{ minHeight: "56px" }}
-              />
-            </div>
-
-            <div className="flex items-center justify-between px-2 sm:px-3 pt-2 sm:pt-2.5 border-t border-fog/15">
-              <div className="flex items-center gap-2 sm:gap-3">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="h-9 px-3 sm:px-3.5 rounded-xl bg-ink/70 hover:bg-ink text-parchment hover:text-brass border border-fog/20 hover:border-brass/40 text-xs sm:text-sm font-ui-label font-medium flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
-                  title="Upload Document (PDF, Markdown, CSV, Image)"
-                  aria-label="Attach a document to this conversation"
-                  disabled={isLoading || isUploading}
-                >
-                  <Paperclip size={16} />
-                  <span className="hidden sm:inline">Attach Document</span>
-                  <span className="sm:hidden">Attach</span>
-                </button>
-
-                <span className="text-xs font-data-mono text-fog/70 hidden md:inline-flex items-center gap-2 bg-ink/40 px-2.5 py-1 rounded-lg border border-fog/10">
-                  <span>⏎ Enter to send</span>
-                  <span className="text-fog/30">|</span>
-                  <span>⇧⏎ new line</span>
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                {isLoading && <CompassSpinner isSpinning={true} />}
-                <button
-                  type="submit"
-                  className="btn-signal h-10 px-5 sm:px-7 rounded-xl text-white font-semibold text-xs sm:text-sm font-ui flex items-center gap-2 shadow-lg shadow-brass/30 hover:shadow-brass/50 disabled:opacity-40 disabled:pointer-events-none transition-all cursor-pointer active:scale-95"
-                  disabled={!input.trim() || isLoading || isUploading}
-                >
-                  <span>Send</span>
-                  <Send size={15} />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileUpload}
-            accept=".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv,.jpg,.jpeg,.png,.webp"
-            className="hidden"
-          />
-        </form>
-      </div>
+      {messages.length > 0 && <div className="desk-dock">{composer}</div>}
+      <input type="file" ref={fileInputRef} onChange={handleFileUpload}
+        accept=".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv,.jpg,.jpeg,.png,.webp" className="hidden" />
 
       {/* Past Conversations Drawer */}
       <ConversationHistoryDrawer
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
-        sessions={sessions}
+        sessions={visibleSessions}
         activeSessionId={currentSessionId}
         onSelectSession={handleSelectSession}
         onNewChat={handleNewChat}
@@ -1351,9 +996,11 @@ export function Chat() {
 
       {/* Multi-Session Intelligence Synthesis Modal */}
       <ConversationSummaryModal
+        key={privacyMode}
+        privacyMode={privacyMode}
         isOpen={isSummaryModalOpen}
         onClose={() => setIsSummaryModalOpen(false)}
-        sessions={sessions}
+        sessions={visibleSessions}
         onSelectSession={handleSelectSession}
       />
     </div>

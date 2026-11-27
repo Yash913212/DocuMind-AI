@@ -1,57 +1,68 @@
-import React, { useState, useEffect, Suspense, lazy } from "react";
-import { BrowserRouter } from "react-router-dom";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { usePathname, useRouter } from 'next/navigation';
+import { WORKSPACE_ROUTES, WORKSPACE_NAVIGATION_EVENT, getWorkspaceRoute, workspaceRouteFromPath } from './utils/workspaceRoutes';
+import { workspacePageVariants } from "./utils/workspaceMotion";
+import React, { useState, useEffect, useCallback, Suspense, lazy } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Rail } from "./components/Rail";
 import { Inspector } from "./components/Inspector";
 import { CommandPalette } from "./components/CommandPalette";
 import { UIProvider, useUI } from "./context/UIContext";
 import { ThemeProvider } from "./context/ThemeContext";
+import { ScrollEngineProvider } from "./context/ScrollContext";
 import { Toaster } from "react-hot-toast";
 import { PrivacyTransitionHUD } from "./components/PrivacyTransitionHUD";
 import { ThemeTransitionOverlay } from "./components/ThemeTransitionOverlay";
 import { WorkspaceStatus } from "./components/WorkspaceStatus";
 import { MotionSafeLayer } from "./components/MotionSafeLayer";
 
-const Landing = lazy(() => import("./pages/Landing").then((m) => ({ default: m.Landing })));
+import { IntelligenceBook } from "./components/cinematic/IntelligenceBook";
+const Architecture = lazy(() => import("./pages/Architecture").then(m => ({ default: m.Architecture })));
+
+const Overview = lazy(() => import("./pages/WorkspaceOverview").then((m) => ({ default: m.WorkspaceOverview })));
 const Chat = lazy(() => import("./pages/Chat").then((m) => ({ default: m.Chat })));
 const Library = lazy(() => import("./pages/Library").then((m) => ({ default: m.Library })));
 const Compare = lazy(() => import("./pages/Compare").then((m) => ({ default: m.Compare })));
 const KnowledgeMap = lazy(() => import("./pages/KnowledgeMap").then((m) => ({ default: m.KnowledgeMap })));
 const StudyMode = lazy(() => import("./pages/StudyMode").then((m) => ({ default: m.StudyMode })));
 
-const VALID_VIEWS = ["home", "chat", "library", "compare", "map", "study"];
+import { BookOpen, Pause, Play } from "lucide-react";
+import { WorkspaceMotionProvider, useWorkspaceMotion } from "./context/WorkspaceMotionContext";
+import { WorkspaceEffects } from "./components/WorkspaceEffects";
+import "./styles/workspace-future.css";
+import "./styles/workspace-interactions.css";
+const VALID_VIEWS = WORKSPACE_ROUTES.map(route => route.id);
+const viewLabels = Object.fromEntries(WORKSPACE_ROUTES.map(route => [route.id, route.label]));
 
 function AppContent() {
-  const { inspectorOpen, inspectorContent, closeInspector } = useUI();
-  const [activeView, setActiveView] = useState(() => {
-    const hash = window.location.hash.replace("#", "").toLowerCase();
-    const pathname = window.location.pathname.replace("/", "").toLowerCase();
-    if (VALID_VIEWS.includes(hash)) return hash;
-    if (VALID_VIEWS.includes(pathname)) return pathname;
-    return "home";
-  });
+  const { inspectorOpen, inspectorContent, closeInspector, privacyMode } = useUI();
+  const router = useRouter();
+  const pathname = usePathname();
+  const activeView = workspaceRouteFromPath(pathname)?.id || 'home';
+  const { paused, toggle } = useWorkspaceMotion();
+  const [comparisonSource, setComparisonSource] = useState(null);
+  const [bookOpen, setBookOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const reduceMotion = useReducedMotion();
 
-  // Synchronize browser history / URL hash
-  const navigateTo = (viewId) => {
-    if (VALID_VIEWS.includes(viewId)) {
-      setActiveView(viewId);
-      window.location.hash = viewId;
-    }
-  };
+  const navigateTo = useCallback((viewId) => {
+    const route = getWorkspaceRoute(viewId);
+    if (route && route.path !== pathname) router.push(route.path, { scroll: false });
+  }, [router, pathname]);
 
   useEffect(() => {
-    const handleHashChange = () => {
-      const hash = window.location.hash.replace("#", "").toLowerCase();
-      if (VALID_VIEWS.includes(hash)) {
-        setActiveView(hash);
-      }
+    const navigate = event => { event.preventDefault(); navigateTo(event.detail); };
+    const migrateHash = () => {
+      const route = getWorkspaceRoute(window.location.hash.slice(1));
+      if (route) router.replace(route.path + window.location.search, { scroll: false });
     };
-
-    window.addEventListener("hashchange", handleHashChange);
-    return () => window.removeEventListener("hashchange", handleHashChange);
-  }, []);
+    migrateHash();
+    window.addEventListener(WORKSPACE_NAVIGATION_EVENT, navigate);
+    window.addEventListener('hashchange', migrateHash);
+    return () => {
+      window.removeEventListener(WORKSPACE_NAVIGATION_EVENT, navigate);
+      window.removeEventListener('hashchange', migrateHash);
+    };
+  }, [navigateTo, router]);
 
   // Global ⌘K or Ctrl+K shortcut listener
   useEffect(() => {
@@ -65,52 +76,30 @@ function AppContent() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  const pageVariants = reduceMotion
-    ? {
-        initial: { opacity: 0 },
-        animate: { opacity: 1, transition: { duration: 0.12 } },
-        exit: { opacity: 0, transition: { duration: 0.08 } },
-      }
-    : {
-        initial: { opacity: 0, y: 6 },
-        animate: {
-          opacity: 1,
-          y: 0,
-          transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] },
-        },
-        exit: {
-          opacity: 0,
-          y: -4,
-          transition: { duration: 0.1, ease: "easeOut" },
-        },
-      };
+  const pageVariants = workspacePageVariants(reduceMotion || paused);
 
   return (
-    <div className="flex flex-col-reverse sm:flex-row h-[100dvh] bg-ink text-parchment overflow-hidden">
+    <div className={`workspace-shell ${paused ? "workspace-motion-paused" : ""} flex flex-col-reverse sm:flex-row h-[100dvh] bg-ink text-parchment overflow-hidden relative ${privacyMode === "private" ? "privacy-vault-active" : ""}`}>
+      {/* Air-Gapped Private Mode Security Hairline */}
+      {privacyMode === "private" && (
+        <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-brass to-transparent z-[60] shadow-[0_0_12px_#e10600] pointer-events-none" />
+      )}
       <Rail
         activeView={activeView}
-        onNavigate={navigateTo}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
 
-      <main className="flex-1 relative overflow-hidden flex flex-col">
-        <AnimatePresence>
-          <motion.div
+      <main data-view={activeView} id="workspace-main" className="workspace-main flex-1 min-w-0 relative overflow-hidden flex flex-col">
+        <div className="workspace-topbar"><div className="workspace-location"><span className="workspace-breadcrumb">WORKSPACE <span>/</span> {String(VALID_VIEWS.indexOf(activeView)+1).padStart(2,'0')}</span><strong>{viewLabels[activeView]}</strong></div><WorkspaceStatus /><div className="workspace-header-actions"><button className="workspace-motion-toggle" onClick={toggle} aria-label={paused ? 'Enable workspace animations' : 'Pause workspace animations'} aria-pressed={paused} title={paused ? 'Enable motion' : 'Pause motion'}>{paused ? <Play size={15}/> : <Pause size={15}/>}</button><button id="workspace-book-toggle" className="workspace-book-toggle" onClick={()=>setBookOpen(v=>!v)} aria-expanded={bookOpen} aria-controls="intelligence-book"><BookOpen size={17}/><span>Book</span></button><button className="workspace-launcher" onClick={() => setCommandPaletteOpen(true)} aria-label="Open command palette">⌘ K</button></div></div>
+        <WorkspaceEffects />
+        {!paused && !reduceMotion && <motion.div
             key={`page-sweep-${activeView}`}
             className="pointer-events-none absolute inset-x-0 top-0 z-[45] h-0.5 origin-left bg-gradient-to-r from-transparent via-brass to-transparent transform-gpu"
             initial={{ scaleX: 0, opacity: 0 }}
             animate={{ scaleX: 1, opacity: [0, 1, 0] }}
             transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
-          />
-        </AnimatePresence>
+          />}
 
-        {activeView !== "home" && activeView !== "chat" && (
-          <div className="pointer-events-none absolute right-3 top-3 z-40 sm:right-6 sm:top-5">
-            <div className="pointer-events-auto">
-              <WorkspaceStatus />
-            </div>
-          </div>
-        )}
 
         <Suspense
           fallback={
@@ -122,90 +111,22 @@ function AppContent() {
             </div>
           }
         >
-          <AnimatePresence mode="wait">
-            {activeView === "home" && (
-              <motion.div
-                key="home"
-                variants={pageVariants}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-                className="h-full w-full overflow-hidden transform-gpu"
-              >
-              <Landing
-                onNavigate={navigateTo}
-                onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-              />
-            </motion.div>
-          )}
-
-          {activeView === "chat" && (
-            <motion.div
-              key="chat"
-              variants={pageVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="h-full w-full overflow-hidden transform-gpu"
-            >
-              <Chat />
-            </motion.div>
-          )}
-
-          {activeView === "library" && (
-            <motion.div
-              key="library"
-              variants={pageVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="h-full w-full overflow-hidden transform-gpu"
-            >
-              <Library onNavigateToChat={() => navigateTo("chat")} />
-            </motion.div>
-          )}
-
-          {activeView === "compare" && (
-            <motion.div
-              key="compare"
-              variants={pageVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="h-full w-full overflow-hidden transform-gpu"
-            >
-              <Compare />
-            </motion.div>
-          )}
-
-          {activeView === "map" && (
-            <motion.div
-              key="map"
-              variants={pageVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="h-full w-full overflow-hidden transform-gpu"
-            >
-              <KnowledgeMap />
-            </motion.div>
-          )}
-
-          {activeView === "study" && (
-            <motion.div
-              key="study"
-              variants={pageVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="h-full w-full overflow-hidden transform-gpu"
-            >
-              <StudyMode />
-            </motion.div>
-          )}
-        </AnimatePresence>
+          <motion.div key={activeView} variants={pageVariants} initial="initial" animate="animate"
+            className="workspace-view min-h-0 flex-1 w-full overflow-hidden transform-gpu">
+            {activeView === "home" && <Overview onNavigate={navigateTo} onOpenCommandPalette={() => setCommandPaletteOpen(true)} />}
+            {activeView === "chat" && <Chat />}
+            {activeView === "library" && <Library onCompare={name => {
+              setComparisonSource({ name, mode: privacyMode });
+              navigateTo("compare");
+            }} />}
+            {activeView === "compare" && <Compare key={privacyMode} baseline={comparisonSource?.mode === privacyMode ? comparisonSource.name : ""} />}
+            {activeView === "map" && <KnowledgeMap />}
+            {activeView === "architecture" && <Architecture />}
+            {activeView === "study" && <StudyMode key={privacyMode} />}
+          </motion.div>
       </Suspense>
       </main>
+      <IntelligenceBook activeView={activeView} onNavigate={navigateTo} expanded={bookOpen} setExpanded={setBookOpen} pausedByWorkspace={paused} />
 
       <MotionSafeLayer />
       <PrivacyTransitionHUD />
@@ -219,11 +140,10 @@ function AppContent() {
       />
 
       {/* Global Command Palette */}
-      <CommandPalette
-        isOpen={commandPaletteOpen}
+      {commandPaletteOpen && <CommandPalette
         onClose={() => setCommandPaletteOpen(false)}
         onNavigate={navigateTo}
-      />
+      />}
 
       {/* Toast Notifications */}
       <Toaster
@@ -246,13 +166,13 @@ function AppContent() {
 
 function App() {
   return (
-    <ThemeProvider>
+    <WorkspaceMotionProvider><ThemeProvider>
       <UIProvider>
-        <BrowserRouter>
+        <ScrollEngineProvider>
           <AppContent />
-        </BrowserRouter>
+        </ScrollEngineProvider>
       </UIProvider>
-    </ThemeProvider>
+    </ThemeProvider></WorkspaceMotionProvider>
   );
 }
 

@@ -1,0 +1,15 @@
+{
+  "checks": [
+    "Three new textures load and render through the complete intro and retained homepage canvas",
+    "Mobile RAG spread renders without overflow; pause, resume and skip remain functional",
+    "Reduced-motion view uses the new RAG cover",
+    "Related overview artwork uses the RAG indexing diagram",
+    "No mechanical page or old cover assets requested"
+  ],
+  "errors": [],
+  "assets": [
+    "http://127.0.0.1:3100/assets/book/rag-index-page.svg",
+    "http://127.0.0.1:3100/assets/book/rag-cover.svg",
+    "http://127.0.0.1:3100/assets/book/rag-answer-page.svg"
+  ]
+}

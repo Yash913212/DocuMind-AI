@@ -4,6 +4,7 @@ Extracts text, tables, images, and figures while preserving page boundaries
 and structural metadata for technical manual processing.
 """
 
+import hashlib
 import logging
 import os
 import re
@@ -14,7 +15,6 @@ import pymupdf as fitz  # PyMuPDF
 from PIL import Image
 
 from backend.config import (
-    DATA_DIR,
     PAGE_IMAGES_DIR,
     EXTRACTED_IMAGES_DIR,
     PAGE_IMAGE_DPI,
@@ -22,6 +22,19 @@ from backend.config import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def recognize_text(image) -> str:
+    """Read printed text locally, including Homebrew installations outside the server PATH."""
+    try:
+        import shutil
+        import pytesseract
+        if not shutil.which(pytesseract.pytesseract.tesseract_cmd) and os.path.isfile("/opt/homebrew/bin/tesseract"):
+            pytesseract.pytesseract.tesseract_cmd = "/opt/homebrew/bin/tesseract"
+        return pytesseract.image_to_string(image, timeout=45).strip()
+    except (ImportError, OSError, RuntimeError) as exc:
+        logger.debug("Local text recognition unavailable: %s", exc)
+        return ""
 
 
 def process_pdf(file_path: str, document_id: str = None) -> Dict:
@@ -152,10 +165,9 @@ def _process_page(
         # Scanned pages often have no text layer. OCR is an optional fallback;
         # normal PDF extraction remains independent of the system Tesseract install.
         try:
-            import pytesseract
-            pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+            pix = bounded_raster(page, 2, max(2048, MAX_IMAGE_DIMENSION))
             image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-            ocr_text = pytesseract.image_to_string(image).strip()
+            ocr_text = recognize_text(image)
             if ocr_text:
                 result["text"] = ocr_text
                 result["ocr_used"] = True
@@ -203,7 +215,7 @@ def _process_page(
     result["specifications"] = _detect_specifications(result["text"])
 
     # ── 8. Render page to image ──
-    result["page_image_path"] = _render_page_image(page, page_num, filename)
+    result["page_image_path"] = _render_page_image(page, page_num, filename, document_id)
 
     return result
 
@@ -329,8 +341,7 @@ def _extract_images(
                     pix = fitz.Pixmap(fitz.csRGB, pix)
 
                 # Save the image
-                safe_name = re.sub(r'[^\w\-.]', '_', filename)
-                img_filename = f"{safe_name}_p{page_num}_img{img_idx}.png"
+                img_filename = f"{artifact_prefix(filename)}{document_id}_p{page_num}_img{img_idx}.png"
                 img_path = os.path.join(EXTRACTED_IMAGES_DIR, img_filename)
                 pix.save(img_path)
                 images.append(img_path)
@@ -416,37 +427,29 @@ def _detect_specifications(text: str) -> List[str]:
     return specs
 
 
-def _render_page_image(page: fitz.Page, page_num: int, filename: str) -> Optional[str]:
-    """Render a PDF page to an image file for visual retrieval."""
+def artifact_prefix(filename: str) -> str:
+    return hashlib.sha256(filename.encode("utf-8")).hexdigest() + "_"
+
+
+def bounded_raster(page, scale, limit):
+    scale = min(scale, limit / max(1, page.rect.width, page.rect.height))
+    return page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+
+
+def document_page_png(path, index):
+    with fitz.open(path) as pdf:
+        if not 0 <= index < len(pdf):
+            raise IndexError("Page outside document")
+        return bounded_raster(pdf[index], PAGE_IMAGE_DPI / 72, MAX_IMAGE_DIMENSION).tobytes("png")
+
+
+def _render_page_image(page, page_num, filename, document_id):
+    """Render a revision-specific local image for visual retrieval."""
     try:
-        safe_name = re.sub(r'[^\w\-.]', '_', filename)
-        img_filename = f"{safe_name}_page_{page_num}.png"
+        img_filename = f"{artifact_prefix(filename)}{document_id}_page_{page_num}.png"
         img_path = os.path.join(PAGE_IMAGES_DIR, img_filename)
-
-        # Don't re-render if already exists
-        if os.path.exists(img_path):
-            return img_path
-
-        mat = fitz.Matrix(PAGE_IMAGE_DPI / 72, PAGE_IMAGE_DPI / 72)
-        pix = page.get_pixmap(matrix=mat)
-
-        # Resize if too large
-        if pix.width > MAX_IMAGE_DIMENSION or pix.height > MAX_IMAGE_DIMENSION:
-            scale = min(MAX_IMAGE_DIMENSION / pix.width, MAX_IMAGE_DIMENSION / pix.height)
-            new_w = int(pix.width * scale)
-            new_h = int(pix.height * scale)
-            # Save full size first, then resize with PIL
-            pix.save(img_path)
-            pix = None
-            img = Image.open(img_path)
-            img = img.resize((new_w, new_h), Image.LANCZOS)
-            img.save(img_path)
-        else:
-            pix.save(img_path)
-            pix = None
-
+        bounded_raster(page, PAGE_IMAGE_DPI / 72, MAX_IMAGE_DIMENSION).save(img_path)
         return img_path
-
     except Exception as e:
         logger.warning(f"Page image rendering failed for page {page_num}: {e}")
         return None

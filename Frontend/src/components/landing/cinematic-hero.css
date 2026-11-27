@@ -1,0 +1,80 @@
+/* Chapter 01 only. The remaining landing chapters and workspace retain their styles. */
+.landing .cinematic-hero {
+  background: var(--brand-silver); color: var(--brand-charcoal);
+  height: auto; min-height: 100svh; padding: 112px 0 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+}
+.cinematic-hero .hero-inner { max-width: 1600px; grid-template-columns: 56% 44%; gap: 0; padding: 0; flex: 1; align-items: stretch; }
+.cinematic-hero .hero-copy { padding: clamp(36px, 4vw, 64px) clamp(28px, 4vw, 64px); align-self: center; min-width: 0; }
+.cinematic-hero .hero-copy .eyebrow { color: #414141; font: 11px/1.5 ui-monospace, monospace; letter-spacing: .14em; margin-bottom: 32px; }
+.cinematic-hero .status-dot { border-radius: 0; }
+.landing .cinematic-hero .hero-heading { background: none; color: var(--brand-charcoal); font-size: clamp(42px, 5.25vw, 84px); line-height: .99; letter-spacing: -.065em; font-weight: 500; text-wrap: initial; }
+.cinematic-hero .hero-heading .hero-line { display: block; overflow: clip; padding-bottom: .08em; margin-bottom: -.08em; }
+.cinematic-hero .hero-line > span { display: block; }
+.cinematic-hero .hero-line-muted { color: #5c5c5c; }
+.cinematic-hero .hero-description { color: #414141; max-width: 370px; margin-top: 28px !important; line-height: 1.65; font-size: 15px; }
+.cinematic-hero .hero-action { margin-top: 28px; }
+.cinematic-hero .primary-button { min-height: 52px; padding: 12px 20px; border-radius: 0; gap: 40px; font-size: 14px; }
+.cinematic-hero .hero-action > span { color: #4d4d4d; }
+.cinematic-hero .hero-proof { margin-top: 26px; gap: 20px; color: #414141; flex-wrap: wrap; font-size: 11px; }
+.cinematic-hero .hero-visual { background: var(--brand-charcoal); height: auto; min-height: 620px; max-width: none; margin: 0; overflow: hidden; color: var(--brand-silver); }
+.core-stage-heading { display: flex; justify-content: space-between; gap: 20px; position: absolute; inset: 28px 28px auto; z-index: 3; font-family: ui-monospace, monospace; font-size: 9px; letter-spacing: .12em; }
+.core-architecture { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background: radial-gradient(ellipse at 50% 35%, #484848 0%, var(--brand-charcoal) 65%); }
+.core-architecture i { position: absolute; inset: 12% 16%; border: 1px solid #c0c0c012; }
+.core-architecture i:nth-child(2) { inset: 18% 22%; }
+.core-architecture i:nth-child(3) { inset: auto 12% 14%; height: 1px; border-color: #c0c0c02b; box-shadow: 0 30px 45px #000; }
+.core-depth { position: absolute; inset: 20px 0 45px; }
+.core-fallback { position: absolute; inset: 0; background: url('/assets/cinematic/knowledge-core-fallback.svg') center / contain no-repeat; transition: opacity .3s; }
+.core-fallback.has-webgl { opacity: 0; }
+.core-annotation { position: absolute; right: 28px; bottom: 100px; display: flex; align-items: center; gap: 10px; font: 9px/1.5 ui-monospace, monospace; letter-spacing: .1em; }
+.core-annotation .label-dot { background: var(--brand-red); box-shadow: 0 0 18px #e1060080; }
+.cinematic-hero .visual-caption { left: 28px; right: 28px; bottom: 24px; padding-top: 16px; border-top: 1px solid #c0c0c030; color: #aaa; font: 8px/1.5 ui-monospace, monospace; letter-spacing: .05em; }
+.cinematic-hero .hero-bottom { max-width: 1600px; width: 100%; margin: 0 auto; padding: 16px clamp(24px, 4vw, 64px); color: #414141; border-top: 1px solid #2a2a2a30; min-height: 68px; font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: .08em; }
+.cinematic-hero .hero-bottom a, .cinematic-hero .motion-control { min-height: 44px; }
+.cinematic-hero .motion-control { color: #414141; }
+.hero-progress { height: 3px; background: #2a2a2a20; }
+.hero-progress-fill { display: block; height: 100%; background: var(--brand-red); transform: scaleX(0); transform-origin: left; }
+@media (min-width: 1600px) { .cinematic-hero .hero-visual { border-inline: 1px solid #777; } }
+@media (max-width: 1100px) and (min-width: 801px) {
+  .cinematic-hero .hero-copy { padding-inline: 32px; }
+  .cinematic-hero .hero-visual { min-height: 610px; }
+  .cinematic-hero .hero-proof { gap: 12px; }
+  .cinematic-hero .visual-caption { flex-wrap: wrap; gap: 4px; }
+}
+@media (max-width: 800px) {
+  .landing .cinematic-hero { padding-top: 104px; min-height: 0; }
+  .cinematic-hero .hero-inner { grid-template-columns: 1fr; }
+  .cinematic-hero .hero-copy { padding: 36px 6% 38px; max-width: none; }
+  .landing .cinematic-hero .hero-heading { font-size: clamp(36px, 9vw, 68px); }
+  .cinematic-hero .hero-copy .eyebrow { margin-bottom: 26px; font-size: 10px; }
+  .cinematic-hero .hero-description { max-width: 420px; font-size: 14px; }
+  .cinematic-hero .hero-visual { min-height: 0; height: clamp(340px, 90vw, 490px); }
+  .core-depth { inset: 0 0 20px; }
+  .core-annotation { bottom: 74px; right: 20px; font-size: 8px; }
+  .core-stage-heading { inset: 22px 20px auto; font-size: 8px; }
+  .cinematic-hero .visual-caption { inset: auto 20px 18px; padding-top: 12px; gap: 12px; font-size: 7px; }
+  .cinematic-hero .visual-caption > span:nth-child(2) { max-width: none; }
+  .cinematic-hero .hero-bottom { padding: 8px 6%; font-size: 9px; min-height: 64px; }
+  .cinematic-hero .hero-bottom > span { display: none; }
+  .cinematic-hero .hero-proof { gap: 14px; font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-hero .core-depth, .cinematic-hero .hero-line > span { transform: none !important; }
+  .cinematic-hero .hero-progress { display: none; }
+  .cinematic-hero *, .cinematic-hero *::before, .cinematic-hero *::after { transition: none !important; }
+}
+@media (max-width: 380px) {
+  .landing .landing-header { gap: 6px; padding-inline: 10px; }
+  .landing .landing-header .brand { font-size: 14px; }
+  .landing .landing-header .brand > svg { width: 20px; margin-right: 0; }
+  .landing .landing-header .header-cta { font-size: 10px; padding-inline: 6px; gap: 4px; }
+  .landing .landing-header .menu-toggle { flex-shrink: 0; }
+}
+.motion-paused .cinematic-hero .hero-progress { visibility: hidden; }
+
+.cinematic-hero .hero-stop { color: #e10600; font-weight: inherit; }
+.landing .cinematic-hero .hero-line:last-child { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 400; letter-spacing: -.075em; }
+@media (prefers-reduced-motion: no-preference) {
+  .landing:not(.motion-paused) .hero-action svg { transition: transform .22s ease-out; }
+  .landing:not(.motion-paused) .hero-action a:is(:hover,:focus-visible) svg { transform: translate(3px,-3px); }
+}

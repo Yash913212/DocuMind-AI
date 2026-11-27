@@ -6,16 +6,12 @@ import {
   Check,
   Download,
   Sparkles,
-  Layers,
-  Database,
   FileText,
   Clock,
   ArrowRight,
-  TrendingUp,
   ShieldCheck,
   RefreshCw,
   Cpu,
-  BarChart3,
   BookmarkCheck,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -28,6 +24,7 @@ export function ConversationSummaryModal({
   isOpen,
   onClose,
   sessions = [],
+  privacyMode,
   onSelectSession,
 }) {
   const [activeTab, setActiveTab] = useState("synthesis"); // 'synthesis' | 'sessions' | 'sources'
@@ -43,7 +40,8 @@ export function ConversationSummaryModal({
   // Reset AI synthesis if modal reopens
   useEffect(() => {
     if (!isOpen) {
-      setCopied(false);
+      const timer = setTimeout(() => setCopied(false), 0);
+      return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
@@ -114,6 +112,7 @@ export function ConversationSummaryModal({
           history: [],
           document: null,
           technical_mode: true,
+          privacy_mode: privacyMode,
         }),
       });
 
@@ -136,7 +135,7 @@ export function ConversationSummaryModal({
                 if (data.type === "content") {
                   setAiDeepSynthesis((prev) => prev + data.token);
                 }
-              } catch (e) {
+              } catch {
                 // Ignore parse errors
               }
             }
@@ -371,7 +370,7 @@ export function ConversationSummaryModal({
                           </h3>
                         </div>
                         <div className="markdown-body font-body text-sm leading-relaxed text-parchment">
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          <ReactMarkdown disallowedElements={["img"]} remarkPlugins={[remarkGfm]}>
                             {aiDeepSynthesis}
                           </ReactMarkdown>
                         </div>
@@ -402,30 +401,30 @@ export function ConversationSummaryModal({
 
                     {/* Standard Analytical Synthesis Markdown */}
                     <div className="p-5 rounded-xl bg-ink/40 border border-fog/15 markdown-body font-body text-sm leading-relaxed text-parchment">
-                      <ReactMarkdown
+                      <ReactMarkdown disallowedElements={["img"]}
                         remarkPlugins={[remarkGfm]}
                         components={{
-                          h1: ({ node, ...props }) => (
+                          h1: ({ node: _node, ...props }) => (
                             <h1 className="text-xl font-hero text-brass mb-3 mt-4" {...props} />
                           ),
-                          h2: ({ node, ...props }) => (
+                          h2: ({ node: _node, ...props }) => (
                             <h2 className="text-lg font-hero text-brass mb-2.5 mt-5 border-b border-fog/15 pb-1" {...props} />
                           ),
-                          h3: ({ node, ...props }) => (
+                          h3: ({ node: _node, ...props }) => (
                             <h3 className="text-sm font-hero text-parchment mb-2 mt-4 font-semibold" {...props} />
                           ),
-                          table: ({ node, ...props }) => (
+                          table: ({ node: _node, ...props }) => (
                             <div className="overflow-x-auto my-3">
                               <table className="w-full text-left text-xs border-collapse" {...props} />
                             </div>
                           ),
-                          th: ({ node, ...props }) => (
+                          th: ({ node: _node, ...props }) => (
                             <th className="border-b border-fog/30 p-2 font-ui-label text-brass bg-indigo/30" {...props} />
                           ),
-                          td: ({ node, ...props }) => (
+                          td: ({ node: _node, ...props }) => (
                             <td className="border-b border-fog/10 p-2 font-data-mono" {...props} />
                           ),
-                          code: ({ node, inline, ...props }) => (
+                          code: ({ node: _node, inline: _inline, ...props }) => (
                             <code className="bg-ink/70 text-brass px-1.5 py-0.5 rounded text-xs font-data-mono" {...props} />
                           ),
                         }}

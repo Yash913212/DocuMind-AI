@@ -7,11 +7,11 @@ for technical manual content.
 import base64
 import logging
 import mimetypes
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 import requests
 
-from backend.config import HF_TOKEN, VISION_MODEL, GROQ_API_KEY, is_private_mode
+from backend.config import HF_TOKEN, VISION_MODEL, is_private_mode
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +118,8 @@ def describe_image(image_path: str) -> str:
         '{ "detected_text": [], "languages": [], "objects": [], "scene_description": "", "document_type": "", "structured_data": {} }'
     )
 
+    if is_private_mode():
+        prompt = "Describe the visible objects and their colors in one or two sentences. Include only details you can see."
     result = _call_vision_api(image_data_url, prompt)
     if result:
         return result
@@ -205,7 +207,7 @@ def analyze_diagram(image_path: str) -> Dict:
 
     return {
         "raw_analysis": result or "",
-        "description": result or "Unable to analyze diagram.",
+        "description": result or "",
     }
 
 

@@ -1,0 +1,13 @@
+{
+  "checks": [
+    "Overview renders the actual cover and guide metadata",
+    "Download saves the exact published PDF with the expected filename",
+    "Read guide opens the PDF in a separate tab",
+    "Workspace navigation logo opens the main website",
+    "Conversation logo opens the main website",
+    "Overview navigation still opens the workspace dashboard",
+    "Mobile guide card and actions fit without page overflow",
+    "Public Overview includes the same working guide on mobile"
+  ],
+  "errors": []
+}

@@ -1,19 +1,32 @@
+import { navigateWorkspace } from "../utils/workspaceRoutes";
+import { ConnectionAtlas } from "../components/knowledge/ConnectionAtlas";
+import "../styles/knowledge-atlas.css";
+import { useWorkspaceMotion } from "../context/WorkspaceMotionContext";
 import { Suspense, useMemo, useRef, useState, useEffect } from "react";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import * as THREE from "three";
-import { motion, AnimatePresence, useInView } from "framer-motion";
+import { useInView } from "framer-motion";
 import {
   Network,
+  RefreshCw,
   Zap,
   AlertTriangle,
   FileCode,
   Wrench,
-  ExternalLink,
   ChevronRight,
   X,
+  Search,
+  ArrowUpRight,
+  ScanLine,
+  ListTree,
+  Box,
+  Route,
+  FileText,
+  Upload,
   Compass,
+  Lock,
 } from "lucide-react";
 import { API_BASE } from "../config";
 import { useUI } from "../context/UIContext";
@@ -133,9 +146,9 @@ function EmbeddingScene({
   isMapActive,
 }) {
   const controlsRef = useRef();
-  const prefersReducedMotion = window.matchMedia(
-    "(prefers-reduced-motion: reduce)"
-  ).matches;
+  const { paused } = useWorkspaceMotion();
+  const prefersReducedMotion =
+    paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const [isInteracting, setIsInteracting] = useState(false);
   const idleTimeout = useRef(null);
 
@@ -235,13 +248,7 @@ function GraphEdgeLines({ edges, nodeMap, selectedNodeId }) {
   );
 }
 
-function GraphNodeSphere({
-  node,
-  isSelected,
-  isNeighbor,
-  onHover,
-  onClick,
-}) {
+function GraphNodeSphere({ node, isSelected, isNeighbor, onHover, onClick }) {
   const config = NODE_TYPE_CONFIG[node.type] || NODE_TYPE_CONFIG.component;
   const color = useMemo(() => new THREE.Color(config.color), [config.color]);
 
@@ -300,9 +307,31 @@ function KnowledgeGraphScene({
   isMapActive,
 }) {
   const controlsRef = useRef();
-  const prefersReducedMotion = window.matchMedia(
-    "(prefers-reduced-motion: reduce)"
-  ).matches;
+  const { paused } = useWorkspaceMotion();
+  const prefersReducedMotion =
+    paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const focused = useRef(null);
+  const focusTarget = useRef(null);
+  useEffect(() => {
+    const node = nodeMap[selectedNode?.id];
+    focusTarget.current = node
+      ? new THREE.Vector3(node.x, node.y, node.z)
+      : null;
+    focused.current = null;
+  }, [selectedNode, nodeMap]);
+  useFrame(({ camera }, delta) => {
+    const target = focusTarget.current,
+      controls = controlsRef.current;
+    if (!target || !controls || focused.current === selectedNode?.id) return;
+    const next = target.clone().add(new THREE.Vector3(0, 0.25, 2.6));
+    const step = prefersReducedMotion ? 1 : 1 - Math.exp(-delta * 5);
+    controls.target.lerp(target, step);
+    camera.position.lerp(next, step);
+    controls.update();
+    if (camera.position.distanceTo(next) < 0.01)
+      focused.current = selectedNode?.id;
+  });
 
   // Set of neighbor node IDs
   const neighborIds = useMemo(() => {
@@ -362,17 +391,23 @@ function KnowledgeGraphScene({
 // ── Main KnowledgeMap Page ──
 
 export function KnowledgeMap() {
-  const [viewMode, setViewMode] = useState("graph"); // "graph" or "embeddings"
+  const [viewMode, setViewMode] = useState("atlas");
+  const [trail, setTrail] = useState([]);
   const [isMapActive, setIsMapActive] = useState(false);
   const shouldMountCanvas = shouldMountInteractiveMap(isMapActive);
   const containerRef = useRef(null);
   const isInView = useInView(containerRef);
-  const { openInspector } = useUI();
+  const { openInspector, privacyMode, beginActivity } = useUI();
 
   // Embeddings map state
-  const [embeddingData, setEmbeddingData] = useState({ points: [], clusters: [] });
+  const [embeddingData, setEmbeddingData] = useState({
+    points: [],
+    clusters: [],
+  });
   const [activeClusters, setActiveClusters] = useState(new Set());
   const [embeddingTooltip, setEmbeddingTooltip] = useState(null);
+  const [embeddingError, setEmbeddingError] = useState("");
+  const [embeddingLoading, setEmbeddingLoading] = useState(true);
 
   // Knowledge graph state
   const [graphData, setGraphData] = useState({ nodes: [], edges: [] });
@@ -380,50 +415,82 @@ export function KnowledgeMap() {
   const [hoveredNode, setHoveredNode] = useState(null);
   const [selectedTypeFilter, setSelectedTypeFilter] = useState("all");
   const [isLoading, setIsLoading] = useState(true);
+  const [graphError, setGraphError] = useState("");
+  const [retryGraph, setRetryGraph] = useState(0);
+  const [nodeSearch, setNodeSearch] = useState("");
 
-  // Load embedding map
+  // Both sources reset on collection changes; stale requests cannot restore old data.
   useEffect(() => {
+    let controller;
     const fetchMap = async () => {
+      controller?.abort();
+      controller = new AbortController();
+      const signal = controller.signal;
+      setEmbeddingData({ points: [], clusters: [] });
+      setActiveClusters(new Set());
+      setEmbeddingTooltip(null);
+      setEmbeddingError("");
+      setEmbeddingLoading(true);
       try {
-        const res = await fetch(`${API_BASE}/map`);
-        if (res.ok) {
-          const json = await res.json();
+        const res = await fetch(`${API_BASE}/map`, { signal });
+        if (!res.ok) throw new Error("Embedding atlas unavailable.");
+        const json = await res.json();
+        if (!Array.isArray(json.points) || !Array.isArray(json.clusters))
+          throw new Error("Unexpected embedding response.");
+        if (!signal.aborted) {
           setEmbeddingData(json);
           setActiveClusters(new Set(json.clusters.map((c) => c.id)));
         }
-      } catch (e) {
-        console.error("Failed to load map data", e);
-      }
-    };
-    fetchMap();
-  }, []);
-
-  // Load knowledge graph
-  useEffect(() => {
-    const fetchGraph = async () => {
-      setIsLoading(true);
-      try {
-        const res = await fetch(`${API_BASE}/knowledge-graph`);
-        if (res.ok) {
-          const data = await res.json();
-          setGraphData(data);
-          // Default select the first component (e.g. Drive Motor M1)
-          const firstComp =
-            data.nodes?.find((n) => n.type === "component") || data.nodes?.[0];
-          if (firstComp) {
-            setSelectedNode(firstComp);
-          }
-        }
-      } catch (e) {
-        console.error("Failed to load knowledge graph", e);
+      } catch (error) {
+        if (!signal.aborted) setEmbeddingError(error.message);
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) setEmbeddingLoading(false);
       }
     };
-    fetchGraph();
+    void fetchMap();
+    window.addEventListener("documentUpdated", fetchMap);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("documentUpdated", fetchMap);
+    };
+  }, [privacyMode, retryGraph]);
+
+  useEffect(() => {
+    let controller;
+    const fetchGraph = async () => {
+      controller?.abort();
+      controller = new AbortController();
+      const signal = controller.signal;
+      setIsLoading(true);
+      setGraphError("");
+      setGraphData({ nodes: [], edges: [] });
+      setSelectedNode(null);
+      setHoveredNode(null);
+      setTrail([]);
+      setIsMapActive(false);
+      try {
+        const res = await fetch(`${API_BASE}/knowledge-graph`, { signal });
+        if (!res.ok) throw new Error("Graph unavailable");
+        const data = await res.json();
+        if (!Array.isArray(data.nodes) || !Array.isArray(data.edges))
+          throw new Error("Unexpected graph response.");
+        if (!signal.aborted) setGraphData(data);
+      } catch {
+        if (!signal.aborted)
+          setGraphError(
+            "Connect the backend to explore entities extracted from your documents.",
+          );
+      } finally {
+        if (!signal.aborted) setIsLoading(false);
+      }
+    };
+    void fetchGraph();
     window.addEventListener("documentUpdated", fetchGraph);
-    return () => window.removeEventListener("documentUpdated", fetchGraph);
-  }, []);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("documentUpdated", fetchGraph);
+    };
+  }, [privacyMode, retryGraph]);
 
   // Compute 3D positions for graph nodes in a stable, organic layout
   const { positionedNodes, nodeMap } = useMemo(() => {
@@ -441,7 +508,7 @@ export function KnowledgeMap() {
       const angle = (i / Math.max(compNodes.length, 1)) * Math.PI * 2;
       const radius = 0.8 + (i % 2) * 0.2;
       const x = Math.cos(angle) * radius;
-      const y = (i % 3 - 1) * 0.3;
+      const y = ((i % 3) - 1) * 0.3;
       const z = Math.sin(angle) * radius;
       const pNode = { ...node, x, y, z };
       posNodes.push(pNode);
@@ -452,10 +519,9 @@ export function KnowledgeMap() {
     otherNodes.forEach((node, i) => {
       // Find connected component if any
       const edge = (graphData.edges || []).find(
-        (e) => e.target === node.id || e.source === node.id
+        (e) => e.target === node.id || e.source === node.id,
       );
-      const parentId =
-        edge?.source === node.id ? edge.target : edge?.source;
+      const parentId = edge?.source === node.id ? edge.target : edge?.source;
       const parent = parentId ? nMap[parentId] : null;
 
       let x, y, z;
@@ -484,18 +550,35 @@ export function KnowledgeMap() {
     return { positionedNodes: posNodes, nodeMap: nMap };
   }, [graphData]);
 
-  // Filtered nodes by entity type
-  const displayedNodes = useMemo(() => {
-    if (selectedTypeFilter === "all") return positionedNodes;
-    return positionedNodes.filter((n) => n.type === selectedTypeFilter);
-  }, [positionedNodes, selectedTypeFilter]);
+  const displayedNodes = useMemo(
+    () =>
+      positionedNodes.filter(
+        (node) =>
+          (selectedTypeFilter === "all" || node.type === selectedTypeFilter) &&
+          `${node.label} ${node.document || ""} ${node.details || ""}`
+            .toLowerCase()
+            .includes(nodeSearch.trim().toLowerCase()),
+      ),
+    [positionedNodes, selectedTypeFilter, nodeSearch],
+  );
+  const visibleNodeMap = useMemo(
+    () => Object.fromEntries(displayedNodes.map((node) => [node.id, node])),
+    [displayedNodes],
+  );
+  const visibleEdges = useMemo(
+    () =>
+      graphData.edges.filter(
+        (edge) => visibleNodeMap[edge.source] && visibleNodeMap[edge.target],
+      ),
+    [graphData.edges, visibleNodeMap],
+  );
 
   // Find relationships for the selected node
   const selectedNodeRelationships = useMemo(() => {
     if (!selectedNode || !graphData.edges) return [];
     return graphData.edges
       .filter(
-        (e) => e.source === selectedNode.id || e.target === selectedNode.id
+        (e) => e.source === selectedNode.id || e.target === selectedNode.id,
       )
       .map((e) => {
         const isSource = e.source === selectedNode.id;
@@ -505,11 +588,41 @@ export function KnowledgeMap() {
           edge: e,
           targetNode,
           relationship: e.relationship,
-          label: e.label || e.relationship,
+          direction: isSource ? "outgoing" : "incoming",
+          label: e.label || e.relationship || "Connected to",
         };
       })
       .filter((r) => r.targetNode !== undefined);
   }, [selectedNode, graphData.edges, nodeMap]);
+
+  const selectNode = (node, relationship = null) => {
+    setSelectedNode(node);
+    setTrail((previous) =>
+      previous.at(-1)?.id === node.id
+        ? previous
+        : [...previous, { id: node.id, label: node.label }].slice(-6),
+    );
+    if (relationship) {
+      setSelectedTypeFilter("all");
+      setNodeSearch("");
+    }
+    beginActivity(
+      "graph",
+      relationship ? `Following ${relationship}` : "Knowledge chapter selected",
+      {
+        phase: "selected",
+        detail: node.label,
+        sources: [
+          {
+            document: node.document,
+            page: node.page,
+            content: node.details,
+            label: node.label,
+          },
+        ],
+      },
+    );
+  };
 
   const handlePointClick = (point) => {
     openInspector(`**${point.source}**\n\n${point.text}`);
@@ -517,7 +630,7 @@ export function KnowledgeMap() {
 
   const inspectNodeInDetail = (node) => {
     let content = `## ${node.label}\n\n`;
-    content += `**Type:** ${node.type.toUpperCase()}\n`;
+    content += `**Type:** ${(node.type || "entity").toUpperCase()}\n`;
     if (node.page) content += `**Page:** ${node.page}\n`;
     if (node.document) content += `**Document:** ${node.document}\n\n`;
     content += `---\n\n${node.details || ""}\n\n`;
@@ -533,303 +646,554 @@ export function KnowledgeMap() {
     openInspector(content);
   };
 
+  const isEmbedding = viewMode === "embeddings";
+  const loading = isEmbedding ? embeddingLoading : isLoading;
+  const error = isEmbedding ? embeddingError : graphError;
+  const empty = isEmbedding
+    ? embeddingData.points.length === 0
+    : positionedNodes.length === 0;
+  const noMatches = !empty && !isEmbedding && displayedNodes.length === 0;
+  const resetFilters = () => {
+    setSelectedTypeFilter("all");
+    setNodeSearch("");
+  };
+  const sourceCount = new Set(
+    graphData.nodes.map((node) => node.document).filter(Boolean),
+  ).size;
+  const changeView = (value) => {
+    setViewMode(value);
+    setIsMapActive(false);
+    setHoveredNode(null);
+    setEmbeddingTooltip(null);
+  };
+  const types = [
+    ...new Set([
+      ...Object.keys(NODE_TYPE_CONFIG),
+      ...positionedNodes.map((node) => node.type),
+    ]),
+  ];
+  const selectionHidden = selectedNode && !visibleNodeMap[selectedNode.id];
+
   return (
-    <div
-      ref={containerRef}
-      className={`h-full w-full relative bg-ink transition-all duration-500 ${
-        isMapActive ? "ring-inset ring-2 ring-brass/50" : ""
-      }`}
-    >
-      {/* Header Overlay */}
-      <div className="absolute top-4 sm:top-8 left-4 sm:left-8 z-10 pointer-events-none max-w-sm sm:max-w-xl">
-        <div className="flex items-center gap-2 mb-2 pointer-events-auto">
-          <div className="p-1.5 rounded-lg bg-brass/15 border border-brass/40 text-brass shadow-md shadow-brass/20">
-            <Network size={18} />
+    <section className="knowledge-atlas" ref={containerRef}>
+      <header className="atlas-masthead">
+        <div>
+          <div className="atlas-eyebrow">
+            <span>05</span> KNOWLEDGE MAP & GRAPH <i />
           </div>
-          <h1 className="font-hero text-2xl sm:text-3xl text-parchment">
-            Knowledge Map & Graph
+          <h1>
+            Knowledge,
+            <br />
+            <em>connected.</em>
           </h1>
         </div>
-        <p className="font-body text-fog text-xs sm:text-sm mb-3">
-          {viewMode === "graph"
-            ? "Interactive 3D Engineering Knowledge Graph connecting components, specifications, wiring diagrams, maintenance procedures, and safety warnings."
-            : "Semantic landscape showing AI embedding clusters across technical manuals."}
-        </p>
-
-        {/* View Mode Toggle */}
-        <div className="flex bg-ink/90 p-1 rounded-xl border border-brass/20 pointer-events-auto w-fit shadow-xl backdrop-blur-md">
-          <button
-            onClick={() => setViewMode("graph")}
-            className={`px-3 py-1.5 rounded-lg font-ui-label text-xs flex items-center gap-1.5 transition-colors ${
-              viewMode === "graph"
-                ? "bg-brass text-white font-semibold shadow-md shadow-brass/25"
-                : "text-fog hover:text-parchment"
-            }`}
-          >
-            <Network size={14} /> Knowledge Graph
-          </button>
-          <button
-            onClick={() => setViewMode("embeddings")}
-            className={`px-3 py-1.5 rounded-lg font-ui-label text-xs flex items-center gap-1.5 transition-colors ${
-              viewMode === "embeddings"
-                ? "bg-brass text-white font-semibold shadow-md shadow-brass/25"
-                : "text-fog hover:text-parchment"
-            }`}
-          >
-            <Compass size={14} /> Embedding Atlas
-          </button>
+        <div className="atlas-introduction">
+          <Network size={30} strokeWidth={1} />
+          <p>
+            The detail is in your documents.
+            <br />
+            The bigger picture is in their connections.
+          </p>
+          <span>
+            {privacyMode === "private" ? (
+              <>
+                <Lock size={11} /> PRIVATE COLLECTION
+              </>
+            ) : (
+              "YOUR DOCUMENT INTELLIGENCE ATLAS"
+            )}
+          </span>
         </div>
-      </div>
-
-      {/* Knowledge Graph Filter Bar (Top Center) */}
-      {viewMode === "graph" && (
-        <div className="absolute top-4 sm:top-8 right-4 sm:right-8 z-10 flex flex-wrap gap-1.5 max-w-md justify-end pointer-events-auto">
+      </header>
+      <div className="atlas-navigation">
+        <div className="atlas-view-switch" role="group" aria-label="Map view">
           {[
-            { id: "all", label: "All Types" },
-            { id: "component", label: "Components" },
-            { id: "specification", label: "Specs" },
-            { id: "warning", label: "Warnings" },
-            { id: "figure", label: "Figures" },
-            { id: "procedure", label: "SOPs" },
-          ].map((type) => (
+            { id: "atlas", label: "Connection atlas", icon: Network },
+            { id: "graph", label: "3D space", icon: Box },
+            { id: "embeddings", label: "Embedding atlas", icon: Compass },
+            { id: "list", label: "Entity index", icon: ListTree },
+          ].map(({ id, label, icon: Icon }) => (
             <button
-              key={type.id}
-              onClick={() => setSelectedTypeFilter(type.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-ui-label uppercase tracking-wider transition-colors ${
-                selectedTypeFilter === type.id
-                  ? "bg-indigo text-brass border border-brass/40 shadow"
-                  : "bg-ink/80 text-fog hover:text-parchment border border-fog/10"
-              }`}
+              key={id}
+              onClick={() => changeView(id)}
+              aria-pressed={viewMode === id}
             >
-              {type.label}
+              <Icon size={15} />
+              <span>{label}</span>
             </button>
           ))}
         </div>
-      )}
-
-      {/* Selected Entity Navigation Panel (Right Drawer) */}
-      <AnimatePresence>
-        {viewMode === "graph" && selectedNode && (
-          <motion.div
-            initial={{ opacity: 0, x: 50 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 50 }}
-            className="absolute bottom-4 sm:bottom-8 right-4 sm:right-8 z-20 w-80 sm:w-96 bg-indigo/95 backdrop-blur-xl p-5 rounded-2xl border border-brass/30 shadow-2xl space-y-4 max-h-[75vh] overflow-y-auto"
-          >
-            <div className="flex items-start justify-between gap-2 border-b border-fog/10 pb-3">
-              <div>
-                <span
-                  className="px-2 py-0.5 rounded text-[10px] font-data-mono uppercase tracking-wider inline-block mb-1 font-semibold"
-                  style={{
-                    backgroundColor: `${
-                      NODE_TYPE_CONFIG[selectedNode.type]?.color || "#e10600"
-                    }20`,
-                    color:
-                      NODE_TYPE_CONFIG[selectedNode.type]?.color || "#e10600",
-                    border: `1px solid ${
-                      NODE_TYPE_CONFIG[selectedNode.type]?.color || "#e10600"
-                    }40`,
-                  }}
+        <button
+          className="atlas-refresh"
+          onClick={() => setRetryGraph((n) => n + 1)}
+          aria-label="Refresh knowledge map"
+        >
+          <RefreshCw size={15} />
+          <span>Refresh</span>
+        </button>
+      </div>
+      <div className="atlas-workbench">
+        <div className="atlas-board">
+          <div className="atlas-board-heading">
+            <span>
+              <i /> {isEmbedding ? "SEMANTIC SPACE" : "THE CONNECTION FIELD"}
+            </span>
+            <span>
+              {loading
+                ? "READING SOURCES"
+                : error
+                  ? "AWAITING CONNECTION"
+                  : empty
+                    ? "AWAITING SOURCES"
+                    : `${isEmbedding ? embeddingData.points.length : displayedNodes.length} ${isEmbedding ? "CHUNKS" : "ENTITIES"} IN VIEW`}
+            </span>
+          </div>
+          {!isEmbedding && (
+            <div className="atlas-tools">
+              <label className="atlas-search">
+                <Search size={16} />
+                <input
+                  aria-label="Search knowledge nodes"
+                  placeholder="Find an entity or document…"
+                  value={nodeSearch}
+                  onChange={(e) => setNodeSearch(e.target.value)}
+                />
+                {nodeSearch && (
+                  <button
+                    onClick={() => setNodeSearch("")}
+                    aria-label="Clear entity search"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </label>
+              <div
+                className="atlas-filter-list"
+                role="group"
+                aria-label="Entity type filters"
+              >
+                <button
+                  aria-pressed={selectedTypeFilter === "all"}
+                  onClick={() => setSelectedTypeFilter("all")}
                 >
+                  All <small>{positionedNodes.length}</small>
+                </button>
+                {types.map((type) => {
+                  const TypeIcon = NODE_TYPE_CONFIG[type]?.icon || FileText;
+                  const count = positionedNodes.filter(
+                    (n) => n.type === type,
+                  ).length;
+                  return (
+                    <button
+                      key={type}
+                      aria-pressed={selectedTypeFilter === type}
+                      onClick={() => setSelectedTypeFilter(type)}
+                      title={NODE_TYPE_CONFIG[type]?.label || type}
+                    >
+                      <TypeIcon size={12} />
+                      {NODE_TYPE_CONFIG[type]?.label || type}
+                      <small>{count}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {isEmbedding && embeddingData.clusters.length > 0 && (
+            <div
+              className="atlas-clusters"
+              role="group"
+              aria-label="Embedding clusters"
+            >
+              {embeddingData.clusters.map((cluster) => (
+                <button
+                  key={cluster.id}
+                  aria-pressed={activeClusters.has(cluster.id)}
+                  onClick={() =>
+                    setActiveClusters((previous) => {
+                      const next = new Set(previous);
+                      if (next.has(cluster.id)) next.delete(cluster.id);
+                      else next.add(cluster.id);
+                      return next;
+                    })
+                  }
+                >
+                  {cluster.label || cluster.name || `Cluster ${cluster.id}`}
+                </button>
+              ))}
+            </div>
+          )}
+          <div
+            className={`atlas-stage ${viewMode === "list" ? "index-mode" : ""}`}
+          >
+            {loading || error || empty || noMatches ? (
+              <div className="atlas-empty" role={error ? "alert" : "status"}>
+                <div className={`atlas-empty-mark ${loading ? "loading" : ""}`}>
+                  <ScanLine size={62} strokeWidth={0.7} />
+                  <span />
+                </div>
+                <span className="atlas-micro">
+                  {loading
+                    ? "01 / READING YOUR SOURCES"
+                    : error
+                      ? "CONNECTION PENDING"
+                      : noMatches
+                        ? "REFINE YOUR VIEW"
+                        : "A NEW FIELD OF DISCOVERY"}
+                </span>
+                <h2>
+                  {loading
+                    ? "Connecting the details."
+                    : error
+                      ? "Your atlas is waiting."
+                      : noMatches
+                        ? "No entities in this view."
+                        : "One source. Many connections."}
+                </h2>
+                <p>
+                  {loading
+                    ? "Reading the knowledge extracted from your indexed documents."
+                    : error
+                      ? isEmbedding
+                        ? "Connect the backend to load your document embeddings."
+                        : error
+                      : noMatches
+                        ? "Try a different search or clear the entity filters."
+                        : "Index a technical document to reveal its components, specifications and relationships here."}
+                </p>
+                <div>
+                  {noMatches ? (
+                    <button className="atlas-primary" onClick={resetFilters}>
+                      Clear filters <X size={14} />
+                    </button>
+                  ) : (
+                    !loading && (
+                      <>
+                        <button
+                          className="atlas-primary"
+                          onClick={() =>
+                            error
+                              ? setRetryGraph((n) => n + 1)
+                              : (navigateWorkspace("library"))
+                          }
+                        >
+                          {error ? "Reconnect" : "Add a source"}
+                          {error ? (
+                            <RefreshCw size={14} />
+                          ) : (
+                            <Upload size={14} />
+                          )}
+                        </button>
+                        {error && (
+                          <button
+                            className="atlas-secondary"
+                            onClick={() => (navigateWorkspace("library"))}
+                          >
+                            Open library <ArrowUpRight size={14} />
+                          </button>
+                        )}
+                      </>
+                    )
+                  )}
+                </div>
+              </div>
+            ) : viewMode === "atlas" ? (
+              <ConnectionAtlas
+                nodes={displayedNodes}
+                edges={visibleEdges}
+                selectedNode={selectedNode}
+                onSelect={selectNode}
+                config={NODE_TYPE_CONFIG}
+              />
+            ) : viewMode === "list" ? (
+              <div className="atlas-index">
+                {displayedNodes.map((node, index) => {
+                  const Icon = NODE_TYPE_CONFIG[node.type]?.icon || FileText;
+                  return (
+                    <button
+                      key={node.id}
+                      aria-pressed={selectedNode?.id === node.id}
+                      onClick={() => selectNode(node)}
+                    >
+                      <span className="atlas-index-number">
+                        {String(index + 1).padStart(3, "0")}
+                      </span>
+                      <Icon size={19} />
+                      <span>
+                        <strong>{node.label}</strong>
+                        <small>
+                          {NODE_TYPE_CONFIG[node.type]?.label || node.type} ·{" "}
+                          {node.document || "Source not supplied"}
+                        </small>
+                      </span>
+                      <ArrowUpRight size={15} />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <Suspense
+                fallback={
+                  <div className="atlas-empty">
+                    <p>Opening the spatial view…</p>
+                  </div>
+                }
+              >
+                {!shouldMountCanvas ? (
+                  <div className="atlas-empty atlas-spatial-start">
+                    <Box size={62} strokeWidth={0.7} />
+                    <span className="atlas-micro">
+                      {isEmbedding
+                        ? "DOCUMENT EMBEDDINGS"
+                        : "A DIFFERENT PERSPECTIVE"}
+                    </span>
+                    <h2>Step inside the knowledge.</h2>
+                    <p>
+                      Rotate, zoom and explore{" "}
+                      {isEmbedding
+                        ? "document chunks in semantic space."
+                        : "the relationships between your document entities."}
+                    </p>
+                    <button
+                      className="atlas-primary"
+                      onClick={() => setIsMapActive(true)}
+                      aria-label="Activate 3D graph interactions"
+                    >
+                      Enter 3D view <ArrowUpRight size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <Canvas
+                    camera={{ position: [0, 0, 3] }}
+                    frameloop={isInView ? "always" : "demand"}
+                    gl={{ powerPreference: "low-power", antialias: true }}
+                    dpr={[1, 1.5]}
+                    fallback={
+                      <div className="atlas-empty">
+                        <h2>3D is unavailable on this device.</h2>
+                        <button
+                          className="atlas-primary"
+                          onClick={() => changeView("atlas")}
+                        >
+                          Open connection atlas
+                        </button>
+                      </div>
+                    }
+                  >
+                    {viewMode === "graph" ? (
+                      <KnowledgeGraphScene
+                        nodes={displayedNodes}
+                        edges={visibleEdges}
+                        nodeMap={visibleNodeMap}
+                        selectedNode={selectedNode}
+                        onNodeSelect={selectNode}
+                        setHoveredNode={setHoveredNode}
+                        isMapActive={isMapActive}
+                      />
+                    ) : (
+                      <EmbeddingScene
+                        data={embeddingData.points}
+                        activeClusters={activeClusters}
+                        setTooltipData={setEmbeddingTooltip}
+                        onPointClick={handlePointClick}
+                        isMapActive={isMapActive}
+                      />
+                    )}
+                  </Canvas>
+                )}
+                {shouldMountCanvas && (
+                  <span className="atlas-spatial-hint">
+                    DRAG TO ROTATE · SCROLL TO ZOOM
+                  </span>
+                )}
+                {(isEmbedding ? embeddingTooltip : hoveredNode) && (
+                  <div className="atlas-hover-label">
+                    {isEmbedding ? embeddingTooltip.source : hoveredNode.label}
+                  </div>
+                )}
+              </Suspense>
+            )}
+          </div>
+          <footer className="atlas-board-footer">
+            <span>
+              <i />{" "}
+              {isEmbedding
+                ? "SEMANTIC PROXIMITY ≠ A VERIFIED RELATIONSHIP"
+                : "CONNECTIONS EXTRACTED FROM YOUR DOCUMENTS"}
+            </span>
+            <span>
+              {viewMode === "atlas" && !empty && !error
+                ? "SCROLL TO EXPLORE · SELECT TO INSPECT"
+                : "DOCUMIND / ATLAS"}
+            </span>
+          </footer>
+        </div>
+        <aside className="atlas-dossier" aria-label="Entity source details">
+          <div className="atlas-dossier-heading">
+            <span>THE SOURCE FILE</span>
+            <FileText size={17} />
+          </div>
+          {selectedNode && !isEmbedding ? (
+            <div className="atlas-dossier-content" key={selectedNode.id}>
+              <div className="atlas-selection-top">
+                <span className="atlas-micro">
                   {NODE_TYPE_CONFIG[selectedNode.type]?.label ||
                     selectedNode.type}
                 </span>
-                <h3 className="font-hero text-xl text-parchment font-medium">
-                  {selectedNode.label}
-                </h3>
-                {selectedNode.page && (
-                  <span className="font-data-mono text-[11px] text-fog">
-                    Source: {selectedNode.document || "Manual"} • Page{" "}
-                    {selectedNode.page}
-                  </span>
-                )}
-              </div>
-              <button
-                onClick={() => setSelectedNode(null)}
-                className="text-fog hover:text-parchment p-1 rounded-lg hover:bg-ink/40"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {selectedNode.details && (
-              <p className="text-xs text-parchment/80 leading-relaxed bg-ink/40 p-3 rounded-xl border border-fog/10">
-                {selectedNode.details}
-              </p>
-            )}
-
-            {/* Explicit Relationships: Motor -> Wiring Diagram, Rated Voltage, Warning, Maintenance */}
-            <div className="space-y-2">
-              <span className="font-ui-label text-[11px] uppercase tracking-wider text-fog block">
-                Explicit Relationships ({selectedNodeRelationships.length})
-              </span>
-
-              <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
-                {selectedNodeRelationships.length > 0 ? (
-                  selectedNodeRelationships.map((rel, idx) => {
-                    const tgtConfig =
-                      NODE_TYPE_CONFIG[rel.targetNode.type] ||
-                      NODE_TYPE_CONFIG.component;
-                    const TgtIcon = tgtConfig.icon;
-
-                    return (
-                      <button
-                        key={idx}
-                        onClick={() => setSelectedNode(rel.targetNode)}
-                        className="w-full text-left p-2.5 rounded-xl bg-ink/60 hover:bg-ink border border-fog/10 hover:border-brass/30 transition-all flex items-center justify-between group"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="p-1 rounded-md shrink-0"
-                            style={{
-                              backgroundColor: `${tgtConfig.color}20`,
-                              color: tgtConfig.color,
-                            }}
-                          >
-                            <TgtIcon size={14} />
-                          </span>
-                          <div className="min-w-0">
-                            <span className="text-[10px] font-data-mono uppercase tracking-wider text-brass block truncate">
-                              {rel.label}
-                            </span>
-                            <span className="text-xs text-parchment block truncate font-medium group-hover:text-brass transition-colors">
-                              {rel.targetNode.label}
-                            </span>
-                          </div>
-                        </div>
-                        <ChevronRight
-                          size={14}
-                          className="text-fog group-hover:text-brass group-hover:translate-x-0.5 transition-all shrink-0"
-                        />
-                      </button>
-                    );
-                  })
-                ) : (
-                  <p className="text-xs text-fog italic py-2">
-                    No explicit relationship edges mapped.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-fog/10 flex justify-end">
-              <button
-                onClick={() => inspectNodeInDetail(selectedNode)}
-                className="btn-signal w-full py-2.5 rounded-xl font-ui-label text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 font-semibold text-white shadow-md hover:scale-[1.01] active:scale-[0.99]"
-              >
-                <ExternalLink size={14} /> Open in Document Inspector
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Hover Tooltip in Knowledge Graph */}
-      {viewMode === "graph" && hoveredNode && !selectedNode && (
-        <div className="absolute bottom-6 left-6 z-10 bg-indigo/90 p-3 rounded-xl border border-brass/20 backdrop-blur-md pointer-events-none max-w-xs shadow-xl">
-          <span className="text-[10px] font-data-mono text-brass uppercase block">
-            {hoveredNode.type}
-          </span>
-          <span className="text-sm font-hero text-parchment font-medium block">
-            {hoveredNode.label}
-          </span>
-          <span className="text-xs text-fog mt-1 block">Click to explore relationships</span>
-        </div>
-      )}
-
-      {/* Hover Tooltip in Embedding Atlas */}
-      {viewMode === "embeddings" && embeddingTooltip && !selectedNode && (
-        <div className="absolute bottom-6 left-6 z-10 bg-indigo/90 p-3 rounded-xl border border-brass/20 backdrop-blur-md pointer-events-none max-w-xs shadow-xl">
-          <span className="text-[10px] font-data-mono text-brass uppercase block">
-            {embeddingTooltip.chunk_type || "chunk"}
-          </span>
-          <span className="text-sm font-hero text-parchment font-medium block">
-            {embeddingTooltip.source || "Unknown document"}
-          </span>
-          <span className="text-xs text-fog mt-1 block line-clamp-2">
-            {embeddingTooltip.text}
-          </span>
-        </div>
-      )}
-
-      {/* 3D Canvas Rendering */}
-      {isLoading ? (
-        <div className="absolute inset-0 flex flex-col gap-4 items-center justify-center font-data-mono text-fog">
-          <div className="animate-pulse">Building Engineering Knowledge Graph...</div>
-          <div className="text-xs opacity-60">
-            Mapping components, specifications, diagrams, and safety warnings.
-          </div>
-        </div>
-      ) : (
-        <Suspense
-          fallback={
-            <div className="absolute inset-0 flex items-center justify-center font-data-mono text-fog">
-              Rendering 3D scene...
-            </div>
-          }
-        >
-          {viewMode === "graph" && displayedNodes.length === 0 ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 font-data-mono text-fog">
-              <span>No knowledge graph available.</span>
-              <span className="text-xs opacity-60">
-                Upload and index a document to generate entities and relationships.
-              </span>
-            </div>
-          ) : viewMode === "embeddings" && embeddingData.points.length === 0 ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 font-data-mono text-fog">
-              <span>No embedding points available.</span>
-              <span className="text-xs opacity-60">
-                Upload and index a document to build the semantic atlas.
-              </span>
-            </div>
-          ) : (
-            <>
-              {!shouldMountCanvas && (
                 <button
-                  type="button"
-                  className="absolute inset-0 z-10 flex items-center justify-center bg-transparent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass focus-visible:ring-inset"
-                  onClick={() => setIsMapActive(true)}
-                  aria-label="Activate 3D graph interactions"
+                  onClick={() => setSelectedNode(null)}
+                  aria-label="Clear selected entity"
                 >
-                  <span className="px-6 py-3 bg-indigo/80 backdrop-blur border border-brass/30 text-parchment rounded-full font-ui-label flex items-center gap-2 shadow-xl animate-pulse pointer-events-none">
-                    Click to interact with 3D Graph
-                  </span>
+                  <X size={15} />
+                </button>
+              </div>
+              <h2>{selectedNode.label}</h2>
+              {selectionHidden && (
+                <button className="atlas-show-selection" onClick={resetFilters}>
+                  Hidden by filters · Show in atlas
                 </button>
               )}
-
-              {shouldMountCanvas && (
-                <Canvas
-                  camera={{ position: [0, 0, 3] }}
-                  onPointerMissed={() => setIsMapActive(false)}
-                  frameloop={isInView ? "always" : "demand"}
-                  gl={{ powerPreference: "high-performance", antialias: true }}
-                  dpr={[1, Math.min(typeof window !== "undefined" ? window.devicePixelRatio : 1, 1.5)]}
-                >
-                  {viewMode === "graph" ? (
-                    <KnowledgeGraphScene
-                      nodes={displayedNodes}
-                      edges={graphData.edges || []}
-                      nodeMap={nodeMap}
-                      selectedNode={selectedNode}
-                      onNodeSelect={setSelectedNode}
-                      setHoveredNode={setHoveredNode}
-                      isMapActive={isMapActive}
-                    />
-                  ) : (
-                    <EmbeddingScene
-                      data={embeddingData.points}
-                      activeClusters={activeClusters}
-                      setTooltipData={setEmbeddingTooltip}
-                      onPointClick={handlePointClick}
-                      isMapActive={isMapActive}
-                    />
-                  )}
-                </Canvas>
-              )}
-            </>
+              <p className="atlas-entity-description">
+                {selectedNode.details ||
+                  "No description was returned for this entity."}
+              </p>
+              <dl>
+                <div>
+                  <dt>DOCUMENT</dt>
+                  <dd>{selectedNode.document || "Not supplied"}</dd>
+                </div>
+                <div>
+                  <dt>LOCATION</dt>
+                  <dd>
+                    {selectedNode.page
+                      ? `Page ${selectedNode.page}`
+                      : "Not supplied"}
+                  </dd>
+                </div>
+              </dl>
+              <button
+                className="atlas-primary atlas-inspect"
+                onClick={() => inspectNodeInDetail(selectedNode)}
+              >
+                Inspect source <ArrowUpRight size={15} />
+              </button>
+              <div className="atlas-related-heading">
+                FOLLOW A CONNECTION{" "}
+                <span>{selectedNodeRelationships.length}</span>
+              </div>
+              <div className="atlas-relations">
+                {selectedNodeRelationships.length ? (
+                  selectedNodeRelationships.map((rel, i) => (
+                    <button
+                      key={i}
+                      onClick={() => selectNode(rel.targetNode, rel.label)}
+                    >
+                      <span>
+                        <small>
+                          {rel.label} · {rel.direction}
+                        </small>
+                        <strong>{rel.targetNode.label}</strong>
+                      </span>
+                      <ChevronRight size={15} />
+                    </button>
+                  ))
+                ) : (
+                  <p>No relationships returned for this entity.</p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="atlas-dossier-intro">
+              <Route size={36} strokeWidth={1} />
+              <h2>
+                Follow a thread.
+                <br />
+                <em>Find the context.</em>
+              </h2>
+              <p>
+                {isEmbedding
+                  ? "Select a point in the embedding view to inspect its source passage. Nearby points indicate similarity, not a verified factual connection."
+                  : "Select any entity to uncover its source, inspect the details, and follow its relationships."}
+              </p>
+              <ol>
+                <li>
+                  <span>01</span>
+                  <div>
+                    <strong>Find a starting point</strong>
+                    <p>Search a component, concept or document.</p>
+                  </div>
+                </li>
+                <li>
+                  <span>02</span>
+                  <div>
+                    <strong>Trace the connection</strong>
+                    <p>Follow the relationships returned by your documents.</p>
+                  </div>
+                </li>
+                <li>
+                  <span>03</span>
+                  <div>
+                    <strong>Read the source</strong>
+                    <p>
+                      Inspect the underlying detail before drawing a conclusion.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+              <span className="atlas-dossier-note">
+                CONTEXT BEFORE CONCLUSIONS <ArrowUpRight size={15} />
+              </span>
+            </div>
           )}
-        </Suspense>
-      )}
-    </div>
+        </aside>
+      </div>
+      <div className="atlas-bottom">
+        <div className="atlas-totals">
+          {[
+            ["Entities", graphData.nodes.length],
+            ["Relationships", graphData.edges.length],
+            ["Source documents", sourceCount],
+          ].map(([label, count]) => (
+            <div key={label}>
+              <strong>
+                {isLoading || graphError ? "—" : String(count).padStart(2, "0")}
+              </strong>
+              <span>{label}</span>
+            </div>
+          ))}
+        </div>
+        <nav className="atlas-trail" aria-label="Exploration trail">
+          <span>
+            <Route size={13} /> YOUR EXPLORATION TRAIL
+          </span>
+          <div>
+            {trail.length ? (
+              trail.map((item, index) => (
+                <button
+                  key={`${item.id}-${index}`}
+                  onClick={() => {
+                    const node = nodeMap[item.id];
+                    if (node) {
+                      resetFilters();
+                      selectNode(node);
+                    }
+                  }}
+                >
+                  {item.label}
+                  {index < trail.length - 1 && <ChevronRight size={12} />}
+                </button>
+              ))
+            ) : (
+              <p>Your path through the knowledge starts with a selection.</p>
+            )}
+          </div>
+          {trail.length > 0 && (
+            <button className="atlas-clear-trail" onClick={() => setTrail([])}>
+              Clear trail
+            </button>
+          )}
+        </nav>
+      </div>
+    </section>
   );
 }

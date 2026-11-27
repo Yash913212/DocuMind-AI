@@ -1,12 +1,20 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { X } from "lucide-react";
+import { X, FileText } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import { API_BASE } from "../config";
 import remarkGfm from "remark-gfm";
 
+function SourcePreview({ src, alt }) {
+  if (!src || !src.startsWith(API_BASE + "/documents/")) return null;
+  const route = src.slice(API_BASE.length);
+  if (!/^\/documents\/[^/?#]+\/pages\/\d+$/.test(route)) return null;
+  return <img src={src} alt={alt || "Document page"} loading="lazy" />;
+}
+
 export function Inspector({ isOpen, onClose, content }) {
-  const prefersReducedMotion = window.matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   return (
     <AnimatePresence>
@@ -18,7 +26,7 @@ export function Inspector({ isOpen, onClose, content }) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-ink/50 backdrop-blur-sm z-40 lg:hidden"
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden"
           />
 
           <motion.aside
@@ -32,29 +40,36 @@ export function Inspector({ isOpen, onClose, content }) {
               prefersReducedMotion ? { opacity: 0 } : { x: "100%", opacity: 0 }
             }
             transition={{ type: "spring", stiffness: 300, damping: 30 }}
-            className="fixed lg:static top-0 right-0 h-full w-full max-w-sm bg-indigo border-l border-fog/20 z-50 flex flex-col shrink-0"
+            className="fixed lg:static top-0 right-0 h-full w-full max-w-sm bg-[var(--theme-surface)] border-l border-[var(--theme-border)] text-[var(--theme-text)] z-50 flex flex-col shrink-0 shadow-2xl"
           >
-            <header className="p-6 border-b border-fog/10 flex justify-between items-center bg-indigo/50 backdrop-blur-md">
-              <h2 className="font-ui-label text-parchment uppercase tracking-widest text-xs">
-                Inspector
-              </h2>
+            <header className="px-5 py-4 border-b border-[var(--theme-border)] flex justify-between items-center bg-[var(--theme-bg)]/80 backdrop-blur-md">
+              <div className="flex items-center gap-2">
+                <FileText size={15} className="text-[var(--brand-red)]" />
+                <h2 className="font-mono text-[10px] text-[var(--brand-silver)] uppercase tracking-widest font-semibold">
+                  Source Inspector
+                </h2>
+              </div>
               <button
                 onClick={onClose}
-                className="text-fog hover:text-parchment transition-colors"
+                aria-label="Close inspector"
+                className="text-[var(--theme-muted)] hover:text-[var(--brand-red)] transition-colors p-1"
               >
                 <X size={18} />
               </button>
             </header>
 
-            <div className="flex-1 overflow-y-auto p-6 font-body text-parchment markdown-body leading-relaxed">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+            <div className="flex-1 overflow-y-auto p-5 font-sans text-xs leading-relaxed text-[var(--theme-text)] markdown-body">
+              <ReactMarkdown components={{ img: SourcePreview }} remarkPlugins={[remarkGfm]}>
                 {content || "Select a citation or chunk to inspect it here."}
               </ReactMarkdown>
             </div>
 
-            <div className="p-6 border-t border-fog/10 bg-ink/30">
-              <button className="btn-signal w-full py-3 rounded-xl font-ui-label text-white text-xs uppercase tracking-wider font-semibold shadow-md hover:scale-[1.01] active:scale-[0.99] transition-all">
-                Open in PDF Viewer
+            <div className="p-4 border-t border-[var(--theme-border)] bg-[var(--theme-bg)]">
+              <button
+                onClick={onClose}
+                className="studio-button studio-button-primary w-full text-xs font-semibold"
+              >
+                Close Inspector
               </button>
             </div>
           </motion.aside>

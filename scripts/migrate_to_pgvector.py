@@ -16,11 +16,13 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from langchain_core.documents import Document
 from backend.config import (
+    is_private_mode,
     CHROMA_DB_DIR,
     PGVECTOR_URL,
     SUPABASE_URL,
     SUPABASE_KEY,
 )
+from backend.privacy_manager import get_documents_for_mode
 from backend.database import db_manager
 from backend.vectorstore.pgvector_store import PGVectorStore
 from backend.vectorstore.supabase_store import SupabaseVectorStore
@@ -31,6 +33,8 @@ logger = logging.getLogger("pgvector-migrator")
 
 def migrate():
     logger.info("Initializing migration from ChromaDB to pgvector...")
+    if is_private_mode():
+        raise RuntimeError("Private documents cannot be migrated to a remote store.")
     db_manager.initialize()
 
     # Get all chunks from ChromaDB
@@ -54,7 +58,7 @@ def migrate():
         connected = target_store.initialize(embedding_function=db_manager.embedding)
         store_name = "Supabase pgvector"
     else:
-        logger.info(f"Target Store: Local PostgreSQL pgvector ({PGVECTOR_URL})")
+        logger.info("Target store is PostgreSQL pgvector")
         target_store = PGVectorStore(PGVECTOR_URL)
         connected = target_store.initialize(embedding_function=db_manager.embedding)
         store_name = "PostgreSQL pgvector"
@@ -81,6 +85,9 @@ def migrate():
             embeddings[j] for j in range(i, end_idx)
         ] if embeddings is not None and len(embeddings) >= end_idx else None
 
+        allowed = set(get_documents_for_mode("normal"))
+        if any(os.path.basename(doc.metadata.get("source", "")) not in allowed for doc in batch_docs):
+            raise RuntimeError("Migration stopped because a document is not registered in Normal mode.")
         target_store.add_documents(batch_docs, ids=batch_ids, embeddings=batch_embs)
         migrated_count += len(batch_ids)
         logger.info(f"Progress: [{migrated_count}/{total}] chunks migrated ({(migrated_count/total)*100:.1f}%)")

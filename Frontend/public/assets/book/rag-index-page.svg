@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1920" viewBox="0 0 1400 1920" role="img"><title>Documents to knowledge — RAG indexing</title><desc>Document ingestion, extraction, chunking, embedding and storage with source metadata.</desc><defs><marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L11 6 L1 11" fill="none" stroke="#E10600" stroke-width="2"/></marker><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#2A2A2A" stroke-opacity=".08" stroke-width="1"/></pattern></defs>
+<rect x="0" y="0" width="1400" height="1920" rx="0" fill="#C0C0C0" stroke="none" stroke-width="2"/>
+<rect x="34" y="34" width="1332" height="1852" rx="0" fill="none" stroke="#2A2A2A" stroke-width="2"/>
+<rect x="50" y="50" width="1300" height="1820" rx="0" fill="url(#grid)" stroke="none" stroke-width="2"/>
+<text x="85" y="112" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" letter-spacing="3">DOCUMIND  /  THE RAG ATLAS</text>
+<text x="1130" y="112" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" letter-spacing="0">PLATE 01</text>
+<path d="M85 145H1315" fill="none" stroke="#2A2A2A" stroke-width="3" stroke-linejoin="round"/>
+<rect x="85" y="176" width="9" height="27" rx="0" fill="#E10600" stroke="none" stroke-width="2"/>
+<text x="111" y="199" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" letter-spacing="2">RETRIEVAL-AUGMENTED GENERATION</text>
+<path d="M85 1820H1315" fill="none" stroke="#2A2A2A" stroke-width="2" stroke-linejoin="round"/>
+<text x="85" y="1860" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="1">SOURCE  →  CONTEXT  →  INTELLIGENCE</text>
+<text x="1205" y="1860" fill="#E10600" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" letter-spacing="0">01</text>
+<text x="85" y="292" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="77" font-weight="700" letter-spacing="-3">FROM DOCUMENTS</text>
+<text x="85" y="380" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="77" font-weight="700" letter-spacing="-3">TO KNOWLEDGE.</text>
+<text x="88" y="433" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="400" letter-spacing="0">A traceable path from source files to a searchable index.</text>
+<text x="85" y="504" fill="#E10600" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="2">THE INDEXING PIPELINE</text>
+<rect x="85" y="550" width="720" height="146" rx="0" fill="#2A2A2A" stroke="#2A2A2A" stroke-width="2"/>
+<text x="113" y="593" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="3">01</text>
+<text x="180" y="611" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="39" font-weight="700" letter-spacing="0">INGEST &amp; EXTRACT</text>
+<text x="180" y="659" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" letter-spacing="0">PDF · text · tables · diagrams</text>
+<path d="M445 701V793" fill="none" stroke="#E10600" stroke-width="5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="85" y="808" width="720" height="146" rx="0" fill="#2A2A2A" stroke="#2A2A2A" stroke-width="2"/>
+<text x="113" y="851" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="3">02</text>
+<text x="180" y="869" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="39" font-weight="700" letter-spacing="0">SPLIT INTO CHUNKS</text>
+<text x="180" y="917" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" letter-spacing="0">Preserve context and overlap</text>
+<path d="M445 959V1051" fill="none" stroke="#E10600" stroke-width="5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="85" y="1066" width="720" height="146" rx="0" fill="#2A2A2A" stroke="#2A2A2A" stroke-width="2"/>
+<text x="113" y="1109" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="3">03</text>
+<text x="180" y="1127" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="39" font-weight="700" letter-spacing="0">CREATE EMBEDDINGS</text>
+<text x="180" y="1175" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" letter-spacing="0">Encode meaning as vectors</text>
+<path d="M445 1217V1309" fill="none" stroke="#E10600" stroke-width="5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="85" y="1324" width="720" height="146" rx="0" fill="#2A2A2A" stroke="#2A2A2A" stroke-width="2"/>
+<text x="113" y="1367" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="3">04</text>
+<text x="180" y="1385" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="39" font-weight="700" letter-spacing="0">STORE &amp; INDEX</text>
+<text x="180" y="1433" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" letter-spacing="0">Vectors + text + source metadata</text>
+<text x="878" y="573" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="2">SOURCE FILES</text>
+<rect x="879" y="596" width="102" height="107" rx="0" fill="none" stroke="#2A2A2A" stroke-width="2"/>
+<path d="M948 596V626H981" fill="none" stroke="#2A2A2A" stroke-width="2" stroke-linejoin="round"/>
+<text x="894" y="675" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="0">PDF</text>
+<rect x="1001" y="596" width="102" height="107" rx="0" fill="none" stroke="#2A2A2A" stroke-width="2"/>
+<path d="M1070 596V626H1103" fill="none" stroke="#2A2A2A" stroke-width="2" stroke-linejoin="round"/>
+<text x="1016" y="675" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="0">TXT</text>
+<rect x="1123" y="596" width="102" height="107" rx="0" fill="none" stroke="#2A2A2A" stroke-width="2"/>
+<path d="M1192 596V626H1225" fill="none" stroke="#2A2A2A" stroke-width="2" stroke-linejoin="round"/>
+<text x="1138" y="675" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="0">IMG</text>
+<path d="M805 623H850" fill="none" stroke="#E10600" stroke-width="3" stroke-linejoin="round"/>
+<text x="878" y="820" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="1">CONTEXT WINDOWS</text>
+<rect x="878" y="848" width="320" height="22" rx="0" fill="#2A2A2A" stroke="none" stroke-width="2"/>
+<rect x="1133" y="848" width="65" height="22" rx="0" fill="#E10600" stroke="none" stroke-width="2"/>
+<rect x="878" y="884" width="260" height="22" rx="0" fill="#2A2A2A" stroke="none" stroke-width="2"/>
+<rect x="1073" y="884" width="65" height="22" rx="0" fill="#E10600" stroke="none" stroke-width="2"/>
+<rect x="878" y="920" width="300" height="22" rx="0" fill="#2A2A2A" stroke="none" stroke-width="2"/>
+<rect x="1113" y="920" width="65" height="22" rx="0" fill="#E10600" stroke="none" stroke-width="2"/>
+<text x="878" y="988" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" letter-spacing="0">Shared overlap</text>
+<path d="M805 881H850" fill="none" stroke="#E10600" stroke-width="3" stroke-linejoin="round"/>
+<text x="878" y="1089" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="2">VECTOR SPACE</text>
+<path d="M894 1241V1128M894 1241H1249" fill="none" stroke="#2A2A2A" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="915" cy="1141" r="9" fill="#E10600" opacity="0.9"/>
+<circle cx="988" cy="1178" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1061" cy="1215" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1134" cy="1166" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1207" cy="1203" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="977" cy="1154" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1050" cy="1191" r="9" fill="#E10600" opacity="0.9"/>
+<circle cx="1123" cy="1142" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1196" cy="1179" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="966" cy="1216" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1039" cy="1167" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1112" cy="1204" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1185" cy="1155" r="9" fill="#E10600" opacity="0.9"/>
+<circle cx="955" cy="1192" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1028" cy="1143" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1101" cy="1180" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1174" cy="1217" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="944" cy="1168" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1017" cy="1205" r="9" fill="#E10600" opacity="0.9"/>
+<circle cx="1090" cy="1156" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1163" cy="1193" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="933" cy="1144" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1006" cy="1181" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1079" cy="1218" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1152" cy="1169" r="9" fill="#E10600" opacity="0.9"/>
+<circle cx="922" cy="1206" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="995" cy="1157" r="6" fill="#2A2A2A" opacity="0.5"/>
+<circle cx="1068" cy="1194" r="6" fill="#2A2A2A" opacity="0.5"/>
+<path d="M805 1139H850" fill="none" stroke="#E10600" stroke-width="3" stroke-linejoin="round"/>
+<text x="878" y="1346" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="2">PROVENANCE</text>
+<text x="878" y="1398" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" letter-spacing="0">document_id</text>
+<text x="878" y="1443" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" letter-spacing="0">page / section</text>
+<text x="878" y="1488" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" letter-spacing="0">source_chunk</text>
+<path d="M805 1397H850" fill="none" stroke="#E10600" stroke-width="3" stroke-linejoin="round"/>
+<path d="M85 1559H1315" fill="none" stroke="#2A2A2A" stroke-width="2" stroke-linejoin="round"/>
+<text x="85" y="1620" fill="#E10600" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="2">THE KNOWLEDGE INDEX</text>
+<text x="85" y="1684" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="49" font-weight="700" letter-spacing="0">Find meaning.</text>
+<text x="85" y="1745" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="49" font-weight="700" letter-spacing="0">Keep the source.</text>
+<rect x="858" y="1622" width="420" height="126" rx="0" fill="none" stroke="#2A2A2A" stroke-width="3"/>
+<text x="885" y="1673" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700" letter-spacing="0">DENSE VECTORS</text>
+<text x="885" y="1717" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700" letter-spacing="0">+ LEXICAL INDEX</text>
+</svg>

@@ -8,9 +8,9 @@ import asyncio
 import json
 import logging
 import os
-import re
 import uuid
-from typing import AsyncGenerator, Dict, List, Optional
+from anyio import to_thread
+from typing import AsyncGenerator, Dict, List
 
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -18,7 +18,6 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from backend.config import (
     CHUNK_SIZE,
     CHUNK_OVERLAP,
-    DATA_DIR,
     ENABLE_DIAGRAM_ANALYSIS,
     ENABLE_TABLE_RETRIEVAL,
     ENABLE_VISUAL_RETRIEVAL,
@@ -48,6 +47,7 @@ async def process_document(
     file_path: str,
     filename: str,
     upload_lock: asyncio.Lock,
+    store_batch=db_manager.add_documents,
 ) -> AsyncGenerator[str, None]:
     """
     Main document processing pipeline.
@@ -64,23 +64,23 @@ async def process_document(
 
         if ext == ".pdf":
             async for event in _process_pdf_multimodal(
-                file_path, filename, document_id, upload_lock
+                file_path, filename, document_id, upload_lock, store_batch
             ):
                 yield event
 
         elif ext in [".png", ".jpg", ".jpeg", ".webp"]:
             async for event in _process_image(
-                file_path, filename, document_id, upload_lock
+                file_path, filename, document_id, upload_lock, store_batch
             ):
                 yield event
 
         elif ext in [".docx", ".xlsx", ".pptx"]:
-            async for event in _process_office_file(file_path, filename, upload_lock):
+            async for event in _process_office_file(file_path, filename, upload_lock, store_batch):
                 yield event
 
         else:
             async for event in _process_text_file(
-                file_path, filename, ext, upload_lock
+                file_path, filename, ext, upload_lock, store_batch
             ):
                 yield event
 
@@ -89,19 +89,21 @@ async def process_document(
         yield sse({"type": "error", "message": f"Failed to process document: {str(exc)}"})
 
 
-async def _process_office_file(file_path: str, filename: str, upload_lock: asyncio.Lock):
+async def _process_office_file(file_path: str, filename: str, upload_lock: asyncio.Lock, store_batch):
     docs = await asyncio.to_thread(process_office_document, file_path, filename)
     if not docs:
         yield sse({"type": "error", "message": "No extractable text or tables found in the Office document."})
         return
     splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
     chunks = await asyncio.to_thread(splitter.split_documents, docs)
+    for index, chunk in enumerate(chunks):
+        chunk.metadata["chunk_index"] = index
     total = len(chunks)
     for start in range(0, total, 5):
         batch = chunks[start:start + 5]
         ids = [str(uuid.uuid4()) for _ in batch]
         async with upload_lock:
-            await asyncio.to_thread(db_manager.add_documents, batch, ids)
+            await to_thread.run_sync(store_batch, batch, ids)
         yield sse({"type": "progress", "phase": "indexing", "percent": min(99, int(100 * (start + len(batch)) / total))})
     yield sse({"type": "done", "filename": filename, "chunks_added": total})
 
@@ -111,6 +113,7 @@ async def _process_pdf_multimodal(
     filename: str,
     document_id: str,
     upload_lock: asyncio.Lock,
+    store_batch=db_manager.add_documents,
 ) -> AsyncGenerator[str, None]:
     """
     Full multimodal PDF processing pipeline:
@@ -237,7 +240,10 @@ async def _process_pdf_multimodal(
     text_splits = await asyncio.to_thread(text_splitter.split_documents, text_docs)
 
     # Combine all chunks
-    all_docs = text_splits + table_docs + figure_docs + visual_docs
+    other_splits = text_splitter.split_documents(table_docs + figure_docs + visual_docs)
+    all_docs = text_splits + other_splits
+    for index, chunk in enumerate(all_docs):
+        chunk.metadata["chunk_index"] = index
 
     if not all_docs:
         yield sse({"type": "error", "message": "No extractable content found in PDF."})
@@ -257,7 +263,7 @@ async def _process_pdf_multimodal(
         batch = all_docs[i: i + batch_size]
         ids = [str(uuid.uuid4()) for _ in batch]
         async with upload_lock:
-            await asyncio.to_thread(db_manager.add_documents, batch, ids)
+            await to_thread.run_sync(store_batch, batch, ids)
         percent = 65 + int(35 * (i + len(batch)) / total)
         yield sse({
             "type": "progress",
@@ -275,9 +281,9 @@ async def _process_pdf_multimodal(
             "figures": doc_metadata["total_figures"],
             "images": doc_metadata["total_images"],
             "text_chunks": len(text_splits),
-            "table_chunks": len(table_docs),
-            "figure_chunks": len(figure_docs),
-            "visual_chunks": len(visual_docs),
+            "table_chunks": sum(d.metadata["chunk_type"] == "table" for d in other_splits),
+            "figure_chunks": sum(d.metadata["chunk_type"] == "figure" for d in other_splits),
+            "visual_chunks": sum(d.metadata["chunk_type"] == "visual_page" for d in other_splits),
         },
     })
 
@@ -397,9 +403,18 @@ async def _process_image(
     filename: str,
     document_id: str,
     upload_lock: asyncio.Lock,
+    store_batch=db_manager.add_documents,
 ) -> AsyncGenerator[str, None]:
     """Process a standalone image file (preserves original behavior)."""
     description = await asyncio.to_thread(describe_image, file_path)
+
+    from backend.config import is_private_mode
+    if is_private_mode():
+        from backend.ingestion.pdf_processor import recognize_text
+        transcription = await asyncio.to_thread(recognize_text, file_path)
+        if transcription:
+            caption = description if description and description != "Failed to generate description." else ""
+            description = f"Extracted text:\n{transcription}\n\n{caption}".strip()
 
     if not description or description.startswith("Error") or description == "Failed to generate description.":
         yield sse({"type": "error", "message": "Failed to process image with vision model."})
@@ -429,7 +444,7 @@ async def _process_image(
         batch = splits[i: i + batch_size]
         ids = [str(uuid.uuid4()) for _ in batch]
         async with upload_lock:
-            await asyncio.to_thread(db_manager.add_documents, batch, ids)
+            await to_thread.run_sync(store_batch, batch, ids)
         percent = 25 + int(75 * (i + len(batch)) / total)
         yield sse({"type": "progress", "phase": "embedding", "percent": min(percent, 100)})
 
@@ -441,6 +456,7 @@ async def _process_text_file(
     filename: str,
     ext: str,
     upload_lock: asyncio.Lock,
+    store_batch=db_manager.add_documents,
 ) -> AsyncGenerator[str, None]:
     """Process text-based files (MD, TXT, CSV) — preserves original behavior."""
     if ext == ".pdf":
@@ -463,6 +479,14 @@ async def _process_text_file(
     )
     splits = await asyncio.to_thread(text_splitter.split_documents, docs)
 
+    for index, chunk in enumerate(splits):
+        row = chunk.metadata.get("row")
+        chunk.metadata.update(
+            document_name=filename, file_type=ext.lstrip("."), page=-1, chunk_index=index,
+            chunk_type="table" if ext == ".csv" else "text",
+            source_anchor=f"Data row {row + 1}" if row is not None else f"Passage {index + 1}",
+        )
+
     if not splits:
         yield sse({"type": "error", "message": "No extractable text found."})
         return
@@ -473,7 +497,7 @@ async def _process_text_file(
         batch = splits[i: i + batch_size]
         ids = [str(uuid.uuid4()) for _ in batch]
         async with upload_lock:
-            await asyncio.to_thread(db_manager.add_documents, batch, ids)
+            await to_thread.run_sync(store_batch, batch, ids)
         percent = 25 + int(75 * (i + len(batch)) / total)
         yield sse({"type": "progress", "phase": "embedding", "percent": min(percent, 100)})
 

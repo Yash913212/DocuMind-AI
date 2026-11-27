@@ -17,6 +17,8 @@ import logging
 import re
 from typing import Any, Dict, List, Optional
 
+from backend.config import get_privacy_mode
+from backend.privacy_manager import is_document_allowed_in_current_mode
 from backend.database import db_manager
 from backend.llm import create_llm_instance
 
@@ -29,7 +31,7 @@ _GRAPH_CACHE: Dict[str, Dict] = {}
 def clear_knowledge_graph_cache():
     """Clear cached graphs on document modification."""
     global _GRAPH_CACHE
-    _GRAPH_CACHE.clear()
+    _GRAPH_CACHE = {}
 
 
 def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
@@ -61,7 +63,13 @@ def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
 
     # Regex patterns
     comp_pat = re.compile(
-        r'\b(?:Motor|Pump|Valve|Sensor|Relay|Inverter|Controller|Actuator|Switch|Transmitter|Filter|Fan|Heater|Cylinder|Turbine|Generator)\s+[A-Za-z0-9\-\.]+',
+        r'\b(?:(?:Primary|Secondary|Auxiliary|Drive|Hydraulic|Relief|Centrifugal|Induction|Variable\s+Displacement)?\s*'
+        r'(?:Motor|Pump|Valve|Sensor|Relay|Inverter|Controller|Actuator|Switch|Transmitter|Filter|Fan|Heater|Cylinder|Turbine|Generator|Compressor|Transformer|Condenser|Exchanger|Breaker)\s+[A-Za-z0-9\-\.]+'
+        r'|[A-Z]{1,3}-\d{2,4}[A-Z]?)\b',
+        re.IGNORECASE
+    )
+    standards_pat = re.compile(
+        r'\b(ASME(?:\s+[A-Za-z0-9\s]+)?|ASTM\s+[A-Z0-9]+|ISO\s+\d+|IEC\s+\d+|API\s+\d+|IEEE\s+\d+|SOP-\d+)\b',
         re.IGNORECASE
     )
     spec_pat = re.compile(
@@ -98,6 +106,21 @@ def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
                 continue
             cid = f"comp-{re.sub(r'[^a-zA-Z0-9]', '-', comp_name.lower())}"
             add_node(cid, comp_name, "component", page, doc, f"Technical component referenced on Page {page}")
+            if cid not in current_comps:
+                current_comps.append(cid)
+
+        # Co-occurrence connection between components in the same chunk
+        if len(current_comps) >= 2:
+            for idx_c in range(len(current_comps) - 1):
+                add_edge(current_comps[idx_c], current_comps[idx_c + 1], "CONNECTS_TO", "System Loop")
+
+        # Find engineering standards
+        for m in standards_pat.finditer(content):
+            std_name = m.group(0).strip()
+            sid = f"std-{re.sub(r'[^a-zA-Z0-9]', '-', std_name.lower())}"
+            add_node(sid, std_name, "standard", page, doc, f"Regulatory engineering standard: {std_name}")
+            for cid in current_comps:
+                add_edge(cid, sid, "GOVERNED_BY", "Compliance Standard")
             current_comps.append(cid)
 
         # If table, add table figure/spec node
@@ -152,9 +175,12 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
     Generate or retrieve knowledge graph for a specific document or entire library.
     Caches graph for low-latency visual interaction.
     """
-    cache_key = document_name or "__global__"
-    if cache_key in _GRAPH_CACHE:
-        return _GRAPH_CACHE[cache_key]
+    if document_name and not is_document_allowed_in_current_mode(document_name):
+        return {"nodes": [], "edges": []}
+    cache = _GRAPH_CACHE
+    cache_key = (get_privacy_mode(), document_name)
+    if cache_key in cache:
+        return cache[cache_key]
 
     # Retrieve chunks
     if document_name:
@@ -173,7 +199,6 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
     # No indexed content — return an empty graph instead of placeholder data.
     if not chunks:
         empty_graph = {"nodes": [], "edges": []}
-        _GRAPH_CACHE[cache_key] = empty_graph
         return empty_graph
 
     # Step 1: Heuristic extraction
@@ -231,5 +256,5 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
     if not graph.get("nodes"):
         graph = {"nodes": [], "edges": []}
 
-    _GRAPH_CACHE[cache_key] = graph
+    cache[cache_key] = graph
     return graph

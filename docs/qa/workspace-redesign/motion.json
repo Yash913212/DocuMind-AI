@@ -1,0 +1,12 @@
+{
+  "checks": [
+    "Scan animation changes over time",
+    "Tool cards respond to hover",
+    "Paused reload leaves content visible without entrance animations",
+    "Paused decorative background is hidden",
+    "Tablet has no horizontal overflow",
+    "Dark appearance renders",
+    "Operating-system reduced motion hides decorative effects"
+  ],
+  "errors": []
+}

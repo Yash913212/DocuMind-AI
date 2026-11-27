@@ -8,6 +8,7 @@ __pycache__/
 *$py.class
 *.so
 .Python
+.pytest_cache/
 venv/
 env/
 ENV/
@@ -41,6 +42,8 @@ pnpm-debug.log*
 Frontend/dist/
 Frontend/dist-ssr/
 Frontend/node_modules/
+Frontend/.next/
+*.tsbuildinfo
 
 # OS Files
 .DS_Store
@@ -50,3 +53,8 @@ Frontend/node_modules/
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Agent & Tooling Artifacts
+.agents/
+.superpowers/
+skills-lock.json

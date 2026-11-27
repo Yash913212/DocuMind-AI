@@ -8,12 +8,13 @@ const commandPalette = readFileSync(
   "utf8",
 );
 const landing = readFileSync(new URL("../src/pages/Landing.jsx", import.meta.url), "utf8");
+const library = readFileSync(new URL("../src/pages/Library.jsx", import.meta.url), "utf8");
 
 test("keeps the light theme free of blue accent tokens", () => {
   const lightTheme = css.match(/:root\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/)?.[1] || "";
 
   assert.doesNotMatch(lightTheme, /#(?:2563eb|7c3aed)/i);
-  assert.match(lightTheme, /--theme-bg:\s*#f5f5f2/);
+  assert.match(lightTheme, /--theme-bg:\s*var\(--brand-silver\)/);
   assert.match(lightTheme, /--accent-cyan:\s*var\(--accent-silver\)/);
   assert.match(lightTheme, /--accent-violet:\s*var\(--accent-silver\)/);
 });
@@ -26,4 +27,9 @@ test("keeps the landing hero background free of red ambient washes", () => {
   assert.doesNotMatch(landing, /bg-brass\/\[(?:0\.07|0\.04)\]/);
   assert.doesNotMatch(landing, /bg-brass\/10 blur-\[130px\]/);
   assert.match(landing, /bg-silver\/\[0\.05\] blur-\[130px\]/);
+});
+
+test("uses StudioDialog for modal overlays in library instead of unencapsulated dialog elements", () => {
+  assert.match(library, /<StudioDialog/);
+  assert.doesNotMatch(library, /<dialog\s+ref=/);
 });

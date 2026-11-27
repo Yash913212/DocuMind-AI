@@ -12,6 +12,7 @@ from langchain_core.documents import Document
 
 from backend.config import (
     ENABLE_CROSS_ENCODER,
+    is_private_mode,
     CROSS_ENCODER_MODEL,
     CROSS_ENCODER_TOP_N,
 )
@@ -60,7 +61,7 @@ class CrossEncoderReranker:
             from sentence_transformers import CrossEncoder
 
             logger.info(f"Loading Cross-Encoder model '{self.model_name}' on CPU...")
-            self._model = CrossEncoder(self.model_name, device="cpu")
+            self._model = CrossEncoder(self.model_name, device="cpu", local_files_only=is_private_mode())
             logger.info(f"Cross-Encoder model '{self.model_name}' loaded successfully.")
             return self._model
         except Exception as e:

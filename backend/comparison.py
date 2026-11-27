@@ -11,7 +11,7 @@ Compares two revisions of a technical manual and identifies:
 import json
 import logging
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 from backend.database import db_manager
 from backend.llm import create_llm_instance
@@ -36,8 +36,34 @@ def _extract_numerical_specs(text: str) -> Dict[str, str]:
     return specs
 
 
+def _compute_chunk_similarity(ca: Dict, cb: Dict) -> float:
+    """Compute lexical and page-proximity similarity between two candidate chunks."""
+    content_a = ca.get("content", "").lower()
+    content_b = cb.get("content", "").lower()
+    if not content_a or not content_b:
+        return 0.0
+
+    # Token overlap (Jaccard similarity on significant terms)
+    words_a = set(re.findall(r"\b\w{3,}\b", content_a))
+    words_b = set(re.findall(r"\b\w{3,}\b", content_b))
+    if not words_a or not words_b:
+        return 0.0
+
+    intersection = len(words_a.intersection(words_b))
+    union = len(words_a.union(words_b))
+    jaccard = intersection / max(1, union)
+
+    # Page proximity factor
+    page_a = ca.get("metadata", {}).get("page", 0)
+    page_b = cb.get("metadata", {}).get("page", 0)
+    page_diff = abs(page_a - page_b) if isinstance(page_a, int) and isinstance(page_b, int) else 0
+    page_factor = 1.0 / (1.0 + 0.1 * page_diff)
+
+    return 0.75 * jaccard + 0.25 * page_factor
+
+
 def _align_chunks(chunks_a: List[Dict], chunks_b: List[Dict]) -> List[Tuple[Dict, Dict]]:
-    """Align chunks between two document versions by section, table title, or page proximity."""
+    """Align chunks between two document versions by section, table title, or semantic bipartite matching."""
     pairs = []
     used_b = set()
 
@@ -88,14 +114,29 @@ def _align_chunks(chunks_a: List[Dict], chunks_b: List[Dict]) -> List[Tuple[Dict
             pairs.append((ca, chunks_b[best_b]))
             used_b.add(best_b)
 
-    # 3. Match remaining by sequential page order
+    # 3. Match remaining by maximum semantic similarity (bipartite alignment)
     remaining_a = [c for c in chunks_a if not any(c["id"] == p[0]["id"] for p in pairs)]
     remaining_b = [chunks_b[i] for i in range(len(chunks_b)) if i not in used_b]
 
-    for ca, cb in zip(remaining_a, remaining_b):
-        pairs.append((ca, cb))
+    for ca in remaining_a:
+        best_sim = -1.0
+        best_idx = None
+        for i, cb in enumerate(remaining_b):
+            if i in used_b:
+                continue
+            sim = _compute_chunk_similarity(ca, cb)
+            if sim > best_sim:
+                best_sim = sim
+                best_idx = i
 
-    # If document has chunks in only one or very few, pair first chunk to first chunk
+        if best_idx is not None and best_sim >= 0.15:
+            pairs.append((ca, remaining_b[best_idx]))
+            used_b.add(best_idx)
+        elif best_idx is not None and not pairs and len(remaining_a) == 1 and len(remaining_b) == 1:
+            pairs.append((ca, remaining_b[best_idx]))
+            used_b.add(best_idx)
+
+    # Fallback if both documents have chunks but zero pairs met thresholds
     if not pairs and chunks_a and chunks_b:
         pairs.append((chunks_a[0], chunks_b[0]))
 

@@ -1,0 +1,30 @@
+.citation-trace {
+  margin: 0;
+  padding: 14px clamp(8px, 3%, 24px);
+  border-radius: 5px;
+  background-color: #2a2a2a;
+  background-image: radial-gradient(#c0c0c029 .8px, transparent .9px);
+  background-size: 12px 12px;
+}
+.citation-trace svg { display: block; width: 100%; max-width: 420px; margin: auto; }
+.citation-trace text { font: 9px ui-monospace, monospace; letter-spacing: .04em; }
+.citation-trace .trace-value { font: 600 23px/1 sans-serif; letter-spacing: -.045em; }
+.overview-proof { min-width: 0; border: 1px solid #c0c0c046; border-radius: 6px; padding: 14px; background: #232323; color: #c0c0c0; }
+.overview-proof h3 { margin: 0 0 10px; font-size: 15px; font-weight: 500; line-height: 1.4; }
+.proof-selector { display: flex; gap: 2px; margin-top: 10px; }
+.proof-selector button { flex: 1; min-height: 42px; border-bottom: 2px solid transparent; font-size: 12px; }
+.proof-selector button[aria-pressed=true] { border-color: #e10600; color: #fff; background: #c0c0c013; }
+.proof-selector button:focus-visible { outline: 2px solid #c0c0c0; outline-offset: -2px; }
+.evidence-demo .citation-trace { max-width: 370px; margin: 16px 0 0; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.landing:not(.motion-paused), .workspace-shell:not(.workspace-motion-paused)) .trace-ink {
+    stroke-dasharray: 1; animation: trace-route .65s .12s backwards ease-in-out;
+  }
+  :is(.landing:not(.motion-paused), .workspace-shell:not(.workspace-motion-paused)) .trace-receipt {
+    animation: trace-arrival .48s .48s backwards ease-out;
+  }
+  .landing:not(.motion-paused) .source-paper .source-highlight { animation: trace-highlight .8s ease-out; }
+  @keyframes trace-route { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes trace-arrival { from { opacity: .35; transform: translateX(-9px); } }
+  @keyframes trace-highlight { from { box-shadow: inset 5px 0 #e10600; background-color: #e106002b; } }
+}

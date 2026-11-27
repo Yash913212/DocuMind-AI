@@ -7,8 +7,8 @@ Supports:
 - ChromaDB (Local filesystem fallback)
 """
 
-import json
 import logging
+import json
 import os
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
@@ -18,15 +18,16 @@ from langchain_core.documents import Document
 from langchain_huggingface import HuggingFaceEmbeddings
 
 from backend.config import (
+    DATA_DIR,
     EMBEDDING_MODEL,
     CHROMA_DB_DIR,
     VECTOR_STORE_BACKEND,
     SUPABASE_URL,
     SUPABASE_KEY,
+    is_private_mode,
 )
 from backend.vectorstore.pgvector_store import PGVectorStore
 from backend.vectorstore.supabase_store import SupabaseVectorStore
-from backend.config import is_private_mode
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,7 @@ class DatabaseManager:
         self.embedding = None
         self.active_backend: str = "chroma"
         self._initialized = False
+        self._normal_store_attempted = False
 
     def initialize(self):
         """Initialize embedding model and the active vector store."""
@@ -53,9 +55,24 @@ class DatabaseManager:
         logger.info(f"Initializing embedding model: {EMBEDDING_MODEL} (device: cpu)...")
         self.embedding = HuggingFaceEmbeddings(
             model_name=EMBEDDING_MODEL,
-            model_kwargs={'device': 'cpu'},
+            model_kwargs={'device': 'cpu', 'local_files_only': is_private_mode()},
         )
 
+        if not is_private_mode():
+            self._initialize_normal_store()
+
+        # Always initialize ChromaDB as local persistent backup
+        logger.info(f"Connecting to ChromaDB store at {CHROMA_DB_DIR}...")
+        self.vectorstore = Chroma(
+            collection_name="documents",
+            embedding_function=self.embedding,
+            persist_directory=CHROMA_DB_DIR,
+        )
+
+        self._initialized = True
+        logger.info(f"Vector Database Manager ready (Backend: {self.active_backend.upper()}).")
+
+    def _initialize_normal_store(self):
         connected = False
 
         # 1. Prioritize Supabase pgvector if credentials are configured
@@ -81,16 +98,7 @@ class DatabaseManager:
             self.active_backend = "chroma"
             logger.info(">>> Active Vector Engine: ChromaDB (Local fallback) <<<")
 
-        # Always initialize ChromaDB as local persistent backup
-        logger.info(f"Connecting to ChromaDB store at {CHROMA_DB_DIR}...")
-        self.vectorstore = Chroma(
-            collection_name="documents",
-            embedding_function=self.embedding,
-            persist_directory=CHROMA_DB_DIR,
-        )
-
-        self._initialized = True
-        logger.info(f"Vector Database Manager ready (Backend: {self.active_backend.upper()}).")
+        self._normal_store_attempted = True
 
     def _ensure_initialized(self):
         if not self._initialized:
@@ -102,6 +110,8 @@ class DatabaseManager:
         # The privacy manifest controls visibility; this check controls egress.
         if is_private_mode():
             return None
+        if not self._normal_store_attempted:
+            self._initialize_normal_store()
         if self.active_backend == "supabase" and self.supabase and self.supabase.is_connected:
             return self.supabase
         if self.active_backend == "pgvector" and self.pgvector and self.pgvector.is_connected:
@@ -115,6 +125,8 @@ class DatabaseManager:
                 raise RuntimeError("Supabase is configured but unavailable; switch the document to Private Mode after the remote store reconnects.")
         remote_store = self.supabase if self.active_backend == "supabase" else self.pgvector if self.active_backend == "pgvector" else None
         if not remote_store or not remote_store.is_connected:
+            if target_mode == "private" and VECTOR_STORE_BACKEND == "pgvector":
+                raise RuntimeError("The remote index is unavailable. Its deletion must be confirmed before changing privacy.")
             return
         if target_mode == "private":
             if self.active_backend == "supabase":
@@ -129,7 +141,7 @@ class DatabaseManager:
         metadatas = []
         contents = []
         for i, meta in enumerate(result.get("metadatas", [])):
-            if meta and (meta.get("document_name") == document_name or meta.get("source", "").endswith(document_name)):
+            if meta and (meta.get("document_name") == document_name or os.path.basename(meta.get("source", "")) == document_name):
                 ids.append(result["ids"][i])
                 contents.append(result["documents"][i])
                 metadatas.append(meta)
@@ -144,6 +156,14 @@ class DatabaseManager:
         metadata = metadata or {}
         return is_document_allowed_in_current_mode(os.path.basename(metadata.get("source", "")))
 
+    @staticmethod
+    def _local_metadata(metadata):
+        """Chroma's native store accepts scalar values. Omit absent fields."""
+        return {
+            key: json.dumps(value, ensure_ascii=False) if isinstance(value, (list, dict)) else value
+            for key, value in metadata.items() if value is not None
+        }
+
     def add_documents(self, documents: List[Document], ids: Optional[List[str]] = None) -> List[str]:
         """Add documents to the vectorstore with embeddings."""
         if ids is None:
@@ -157,8 +177,44 @@ class DatabaseManager:
                 logger.warning(f"Writing to {self.active_backend} failed: {e}. Writing to ChromaDB fallback.")
 
         # ChromaDB is the mandatory local store and the only store in Private Mode.
-        self.vectorstore.add_documents(documents, ids=ids)
+        local_docs = [Document(page_content=d.page_content, metadata=self._local_metadata(d.metadata)) for d in documents]
+        self.vectorstore.add_documents(local_docs, ids=ids)
         return ids
+
+    def stage_private_batch(self, spool, source, documents, ids):
+        """Embed locally while parsing. The searchable collection is untouched until publication."""
+        texts = [doc.page_content for doc in documents]
+        record = dict(ids=ids, documents=texts, embeddings=self.embedding.embed_documents(texts),
+                      metadatas=[self._local_metadata({**doc.metadata, "source": source}) for doc in documents])
+        spool.write(json.dumps(record) + "\n")
+
+    def publish_private_upload(self, spool, staged_path, destination):
+        old_ids = [c["id"] for c in self.get_document_chunks(os.path.basename(destination))]
+        collection = self.vectorstore._collection
+        # A hard link keeps the old file available for rollback without copying a large PDF.
+        backup = staged_path + ".previous"
+        if os.path.exists(destination):
+            os.link(destination, backup)
+        added = []
+        replaced = False
+        spool.seek(0)
+        try:
+            for line in spool:
+                batch = json.loads(line)
+                added.extend(batch["ids"])
+                collection.add(**batch)
+            os.replace(staged_path, destination)
+            replaced = True
+            if old_ids:
+                collection.delete(ids=old_ids)
+        except Exception:
+            if replaced and os.path.exists(backup):
+                os.replace(backup, destination)
+            elif replaced:
+                os.remove(destination)
+            if added:
+                collection.delete(ids=added)
+            raise
 
     def similarity_search(
         self,
@@ -175,6 +231,24 @@ class DatabaseManager:
                     return [(doc, score) for doc, score in results if self._visible_metadata(doc.metadata)]
             except Exception as e:
                 logger.warning(f"{self.active_backend} search error: {e}. Falling back to ChromaDB.")
+
+        if is_private_mode():
+            from backend.privacy_manager import get_documents_for_mode
+            allowed = get_documents_for_mode("private")
+            criteria = dict(filter_dict or {})
+            selected = criteria.pop("source", None)
+            if selected:
+                allowed = [name for name in allowed if name == os.path.basename(selected)]
+            if not allowed:
+                return []
+            # Older plain-text records have only a source path. Match both formats
+            # before nearest-neighbor ranking so other workspaces cannot crowd out hits.
+            paths = set()
+            for name in allowed:
+                path = os.path.join(DATA_DIR, name)
+                paths.update((path, os.path.normpath(path), os.path.abspath(path), name))
+            scope = {"$or": [{"document_name": {"$in": allowed}}, {"source": {"$in": sorted(paths)}}]}
+            filter_dict = {"$and": [scope, criteria]} if criteria else scope
 
         kwargs = {"k": k}
         if filter_dict:
@@ -211,7 +285,7 @@ class DatabaseManager:
             ids = results.get("ids", [])
 
             for i, meta in enumerate(metadatas):
-                if meta and (meta.get("source", "").endswith(document_name) or meta.get("document_name") == document_name):
+                if meta and (os.path.basename(meta.get("source", "")) == document_name or meta.get("document_name") == document_name):
                     chunks.append({
                         "id": ids[i],
                         "content": documents[i] if documents else "",
@@ -303,7 +377,7 @@ class DatabaseManager:
             ids = results.get("ids", [])
 
             for i, meta in enumerate(metadatas):
-                if meta and (meta.get("source", "").endswith(document_name) or meta.get("document_name") == document_name):
+                if meta and (os.path.basename(meta.get("source", "")) == document_name or meta.get("document_name") == document_name):
                     ids_to_delete.append(ids[i])
 
             if ids_to_delete:

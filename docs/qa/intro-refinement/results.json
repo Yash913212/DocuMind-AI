@@ -1,0 +1,13 @@
+{
+  "checks": [
+    "Pause freezes the scene clock, caption fades and chapter progress together",
+    "Keyboard focus wraps within intro controls",
+    "Full playback retains one canvas, fits the changing viewport and does not restart the homepage heading",
+    "Replay, Escape, scroll restoration and return-visit bypass work",
+    "Mobile full playback, controls and handoff fit without horizontal overflow",
+    "Reduced motion uses a static cover without loading the 3D scene",
+    "Failed artwork gracefully reveals the website",
+    "Unavailable WebGL falls back without trapping the visitor"
+  ],
+  "errors": []
+}

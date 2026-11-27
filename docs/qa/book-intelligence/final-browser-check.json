@@ -1,0 +1,11 @@
+{
+  "checks": [
+    "Reduced motion uses static artwork; no mobile overflow",
+    "Mobile WebGL, pause, skip, replay and Escape",
+    "Unavailable WebGL uses static artwork",
+    "Missing page image exits introduction safely",
+    "Generated question submits exactly once with its document and fresh history (fixture response)"
+  ],
+  "errors": [],
+  "fixtureOnlyForQuestionHandoff": true
+}

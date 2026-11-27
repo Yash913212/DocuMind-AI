@@ -9,10 +9,9 @@ Supports:
 - Automatic schema creation and connection pooling
 """
 
-import json
 import logging
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from langchain_core.documents import Document
 
@@ -27,7 +26,6 @@ except ImportError:
 from backend.config import (
     PGVECTOR_URL,
     PGVECTOR_TABLE,
-    VECTOR_STORE_BACKEND,
 )
 
 logger = logging.getLogger(__name__)
@@ -77,7 +75,7 @@ class PGVectorStore:
             return False
 
         try:
-            logger.info(f"Connecting to pgvector database at {self.connection_url}...")
+            logger.info("Connecting to pgvector database")
             self.engine = create_engine(
                 self.connection_url,
                 pool_pre_ping=True,
@@ -235,8 +233,7 @@ class PGVectorStore:
         session = self.SessionLocal()
         try:
             rows = session.query(DocumentModel).filter(
-                (DocumentModel.document_name == document_name) |
-                (DocumentModel.source.like(f"%{document_name}"))
+                DocumentModel.document_name == document_name
             ).order_by(DocumentModel.page.asc()).all()
 
             return [
@@ -317,8 +314,7 @@ class PGVectorStore:
         session = self.SessionLocal()
         try:
             deleted = session.query(DocumentModel).filter(
-                (DocumentModel.document_name == document_name) |
-                (DocumentModel.source.like(f"%{document_name}"))
+                DocumentModel.document_name == document_name
             ).delete(synchronize_session=False)
             session.commit()
             return deleted
@@ -336,8 +332,7 @@ class PGVectorStore:
         session = self.SessionLocal()
         try:
             deleted = session.query(DocumentModel).filter(
-                (DocumentModel.document_name == document_name) |
-                (DocumentModel.source.like(f"%{document_name}"))
+                DocumentModel.document_name == document_name
             ).delete(synchronize_session=False)
             session.commit()
             return deleted

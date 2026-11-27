@@ -20,15 +20,20 @@ import logging
 import os
 import re
 import time
-import uuid
+import tempfile
+from anyio import to_thread
+from functools import partial
 from contextlib import asynccontextmanager
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
-from duckduckgo_search import DDGS
+try:
+    from ddgs import DDGS
+except ImportError:
+    from duckduckgo_search import DDGS
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from langchain_core.documents import Document
 
 from backend.config import (
@@ -41,6 +46,7 @@ from backend.config import (
     EMBEDDING_MODEL,
     get_privacy_mode,
     set_privacy_mode,
+    set_request_privacy_mode,
     is_private_mode,
 )
 from backend.database import db_manager
@@ -56,6 +62,7 @@ from backend.conversation_manager import (
     save_document_conversation,
     get_document_conversation_stats,
 )
+from backend.catalog import inventory_question, indexed_names, catalog_events
 from backend.llm import (
     create_qa_chain,
     create_llm_instance,
@@ -63,18 +70,16 @@ from backend.llm import (
     format_context_for_technical_prompt,
     format_context_for_summary_prompt,
     is_summary_query,
+    verified_summary_points,
 )
 from backend.models import (
     ChatRequest,
-    ChatMessage,
     QuizRequest,
-    TechnicalQueryRequest,
     ModeRequest,
     CompareRequest,
-    CompareResult,
     NLPAnalyzeRequest,
-    NLPAnalyzeResponse,
 )
+from backend.ingestion.pdf_processor import artifact_prefix, document_page_png
 from backend.ingestion.processor import process_document, sse
 from backend.retrieval.hybrid import hybrid_retriever
 from backend.comparison import compare_documents
@@ -94,6 +99,7 @@ qa_chain_technical = None
 qa_chain_summary = None
 llm_instance = None
 upload_lock = asyncio.Lock()
+active_uploads = set()
 
 
 def resolve_target_document(
@@ -133,46 +139,17 @@ def resolve_target_document(
     except Exception:
         available = []
 
-    # 1. Direct match in query
-    for doc in available:
-        clean_name = re.sub(r'\.[^.]+$', '', doc.lower()).replace("_", " ").replace("-", " ")
-        # Specific match for Kalam / Wings of Fire
-        if ("wings of fire" in clean_name or "kalam" in clean_name) and (
-            "wings of fire" in q_lower or "kalam" in q_lower or "abdul kalam" in q_lower or "fire" in q_lower or "book" in q_lower
-        ):
-            return doc
-        # Specific match for DocLens
-        if "doclens" in clean_name and ("doclens" in q_lower or "specification" in q_lower):
-            return doc
-        # Substring match on tokens
-        base_tokens = [t for t in clean_name.split() if len(t) > 3]
-        if base_tokens and all(t in q_lower for t in base_tokens[:2]):
-            return doc
+    # Only infer a file from its complete name; common words such as "report"
+    # should not select one of several unrelated files.
+    def mentions_file(text, name):
+        stem = os.path.splitext(name)[0].lower()
+        pattern = r"[ _-]+".join(re.escape(word) for word in re.split(r"[ _-]+", stem))
+        return bool(re.search(r"(?<!\w)" + pattern + r"(?!\w)", text))
 
-    # 2. Match in conversation history (e.g. if file upload greeting or previous message named it)
-    if hist_text:
-        for doc in available:
-            clean_name = doc.lower().replace(".pdf", "").replace("_", " ").replace("-", " ")
-            if ("wings of fire" in clean_name or "kalam" in clean_name) and (
-                "wings of fire" in hist_text or "kalam" in hist_text or "abdul kalam" in hist_text
-            ):
-                return doc
-            if doc.lower() in hist_text or clean_name in hist_text:
-                return doc
-            base_tokens = [t for t in clean_name.split() if len(t) > 3]
-            if base_tokens and all(t in hist_text for t in base_tokens[:2]):
-                return doc
-
-    # 3. If asking for summary/takeaways/overview, default to latest uploaded doc
-    summary_triggers = [
-        "summary", "summarize", "summarie", "book", "takeaway", "takeaways",
-        "key takeaways", "overview", "main points", "highlights", "lesson", "lessons"
-    ]
-    if any(trig in q_lower for trig in summary_triggers) and available:
-        for doc in available:
-            if "kalam" in doc.lower() or "wings" in doc.lower():
-                return doc
-        return available[0]
+    for text in (q_lower, hist_text):
+        matches = [doc for doc in available if mentions_file(text, doc)]
+        if len(matches) == 1:
+            return matches[0]
 
     return None
 
@@ -218,12 +195,30 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def check_browser_origin(request, call_next):
+    origin = request.headers.get("origin")
+    if origin and origin not in CORS_ORIGINS:
+        return JSONResponse({"detail": "Unrecognized workspace origin."}, status_code=403)
+    return await call_next(request)
+
+
 # ── Utility Functions ──
 
 def secure_filename(name: str) -> str:
     name = os.path.basename(name.replace("\\", "/"))
     name = re.sub(r"[^\w\-. ]", "_", name)
     return name.strip() or "upload.pdf"
+
+
+UPLOAD_EXTENSIONS = {".pdf", ".md", ".txt", ".csv", ".jpg", ".jpeg", ".png", ".webp", ".docx", ".xlsx", ".pptx"}
+
+
+def registered_document(name):
+    if (name != secure_filename(name) or os.path.splitext(name)[1].lower() not in UPLOAD_EXTENSIONS
+            or name not in get_documents_for_mode(get_privacy_mode())):
+        raise HTTPException(status_code=404, detail="Document not found in the active workspace.")
+    return name
 
 
 async def ensure_rag_ready():
@@ -290,13 +285,31 @@ async def chat(request: ChatRequest):
     global qa_chain, qa_chain_technical, qa_chain_summary, llm_instance
     await ensure_rag_ready()
 
+    active_mode = get_privacy_mode()
+    if request.privacy_mode is not None and request.privacy_mode != active_mode:
+        raise HTTPException(status_code=409, detail="Workspace mode changed. Refresh before asking again.")
+    set_request_privacy_mode(active_mode)
+    answer_llm = llm_instance
+    summary_chain = qa_chain_summary
+
     # Resolve target document if mentioned in query, selected, or referenced in conversation history
     target_document = resolve_target_document(request.query, request.document, request.history)
     is_summary = is_summary_query(request.query)
     use_technical = request.technical_mode or ENABLE_TECHNICAL_MODE
 
+    if request.document and request.document != "ALL":
+        registered_document(request.document)
+    inventory = inventory_question(request.query)
+    plural_summary = bool(re.search(r"\b(?:all|my|our|these|the|both|each|uploaded)\s+(?:of the )?(?:documents|files)\b", request.query, re.I))
+    generic_summary = bool(re.fullmatch(
+        r"(?:(?:please|can you|could you|give me|show me|provide|what is|what's)\s+)*"
+        r"(?:a |the |brief |short |overall )*(?:summary|summari[sz]e|recap|overview)"
+        r"(?: (?:them|it|everything|please|for me|of them|of it))*[?!. ]*", request.query.strip(), re.I))
+    if inventory or (is_summary and (plural_summary or (generic_summary and not target_document))):
+        names = await asyncio.to_thread(indexed_names)
+        return StreamingResponse(catalog_events(names, is_summary, answer_llm), media_type="text/event-stream")
+
     # ── Private Mode Security & Isolation ──
-    active_mode = get_privacy_mode()
     if active_mode == "private":
         if request.document and request.document != "ALL" and not is_document_allowed_in_current_mode(request.document, "private"):
             async def private_blocked_stream():
@@ -323,17 +336,17 @@ async def chat(request: ChatRequest):
     query_type = "factual"
     if is_summary:
         query_type = "summary"
-        chain = qa_chain_summary
+        chain = summary_chain
     else:
         chain = qa_chain_technical if use_technical else qa_chain
         if use_technical:
             try:
                 query_type = await asyncio.to_thread(
-                    classify_query_type, request.query, llm_instance
+                    classify_query_type, request.query, answer_llm
                 )
                 logger.info(f"Query classified as: {query_type}")
                 if query_type == "summary":
-                    chain = qa_chain_summary
+                    chain = summary_chain
             except Exception as e:
                 logger.warning(f"Query classification failed: {e}")
 
@@ -357,7 +370,7 @@ async def chat(request: ChatRequest):
         search_kwargs = {"k": RETRIEVAL_K}
         if target_document:
             doc_path = os.path.join(DATA_DIR, secure_filename(target_document))
-            search_kwargs["filter"] = {"source": doc_path}
+            search_kwargs["filter_dict"] = {"source": doc_path}
 
         docs_with_scores = await asyncio.to_thread(
             db_manager.similarity_search,
@@ -404,16 +417,18 @@ async def chat(request: ChatRequest):
     sources = []
     for idx, doc in enumerate(context_docs):
         source_metadata = doc.metadata
-        page = source_metadata.get("page", 0)
+        page = source_metadata.get("page", -1)
         source_name = source_metadata.get("source", "Unknown")
         filename_src = os.path.basename(source_name)
         chunk_type = source_metadata.get("chunk_type", "text")
 
         # Enhanced page string with type info
-        if page >= 0 if isinstance(page, int) else False:
+        if source_metadata.get("source_anchor"):
+            page_str = source_metadata["source_anchor"]
+        elif isinstance(page, int) and page >= 0:
             page_str = f"Page {page + 1} ({filename_src})"
         else:
-            page_str = source_metadata.get("source_anchor") or source_name
+            page_str = filename_src
 
         raw_score = score_map.get(doc.page_content, 0.0)
         confidence = max(0.0, min(1.0, float(raw_score)))
@@ -449,7 +464,15 @@ async def chat(request: ChatRequest):
         sources.append(source_entry)
 
     # ── Step 5: Format context for prompt ──
-    if query_type == "summary":
+    if active_mode == "private":
+        # Bound older, unsplit table and vision records as well as new passages.
+        per_excerpt = min(2400, 14000 // max(len(sources), 1))
+        excerpts = [
+            f"[{source['id']}] {source['document']} · {source['page']}\n{doc.page_content[:per_excerpt]}"
+            for source, doc in zip(sources, context_docs)
+        ]
+        chain_context = [Document(page_content="\n\n".join(excerpts))]
+    elif query_type == "summary":
         formatted_context = format_context_for_summary_prompt(
             [(doc, score) for doc, score in docs_with_scores]
         )
@@ -473,6 +496,11 @@ async def chat(request: ChatRequest):
             "query_type": query_type if use_technical else None,
         })
 
+        if active_mode == "private" and not sources:
+            yield sse({"type": "content", "token": "I couldn't find an indexed passage for this question in your private documents."})
+            yield sse({"type": "end", "suggestions": []})
+            return
+
         history_tuples = []
         if request.history:
             for msg in request.history:
@@ -481,13 +509,20 @@ async def chat(request: ChatRequest):
                 if r and c:
                     history_tuples.append((r, c))
 
+        if active_mode == "private":
+            history_tuples = [(r, c[-700:]) for r, c in history_tuples[-4:] if r in {"assistant", "user"}]
+
         full_answer = ""
         try:
-            async for chunk in chain.astream(
-                {"input": request.query, "context": chain_context, "history": history_tuples}
-            ):
-                full_answer += chunk
-                yield sse({"type": "content", "token": chunk})
+            inputs = {"input": request.query, "context": chain_context, "history": history_tuples}
+            if active_mode == "private" and query_type == "summary":
+                selection = await chain.ainvoke(inputs)
+                full_answer = verified_summary_points(selection, [doc.page_content[:per_excerpt] for doc in context_docs])
+                yield sse({"type": "content", "token": full_answer})
+            else:
+                async for chunk in chain.astream(inputs):
+                    full_answer += chunk
+                    yield sse({"type": "content", "token": chunk})
         except Exception as llm_err:
             logger.error(f"LLM streaming error: {llm_err}", exc_info=True)
             error_msg = (
@@ -504,7 +539,7 @@ async def chat(request: ChatRequest):
                     "Please check your API keys and network connection."
                 )
             yield sse({"type": "content", "token": error_msg})
-            yield sse({"type": "end", "suggestions": [
+            yield sse({"type": "end", "status": "error", "error": "Language model unavailable. Check model connection and retry.", "suggestions": [
                 "Switch to Normal mode",
                 "How do I start Ollama?",
                 "Check system status",
@@ -526,7 +561,9 @@ async def chat(request: ChatRequest):
             loc for loc in cited_locations
             if loc.lower() not in available_locations
         ]
-        if unsupported_locations or (request.technical_mode and sources and not cited_locations):
+        cited_ids = [int(n) for n in re.findall(r"\[(\d+)\]", full_answer)] if active_mode == "private" else []
+        invalid_ids = any(n < 1 or n > len(sources) for n in cited_ids)
+        if invalid_ids or unsupported_locations or (active_mode != "private" and request.technical_mode and sources and not cited_locations):
             warning = (
                 "\n\n> Citation check: the answer omitted a source location or included a page/section reference "
                 "that could not be matched to retrieved evidence. Review the source cards before relying on it."
@@ -540,7 +577,7 @@ async def chat(request: ChatRequest):
                 f"Based on the following conversation and answer, suggest 3 short follow-up questions the user could ask. "
                 f"Return ONLY a JSON array of strings.\n\nAnswer: {full_answer}\n\nQuestions:"
             )
-            sug_result = await asyncio.to_thread(llm_instance.invoke, suggestion_prompt)
+            sug_result = await asyncio.to_thread(answer_llm.invoke, suggestion_prompt)
             sug_text = sug_result.content if hasattr(sug_result, "content") else str(sug_result)
             match = re.search(r"\[.*\]", sug_text, re.DOTALL)
             suggestions = (
@@ -580,53 +617,71 @@ async def chat(request: ChatRequest):
 
 
 @app.post("/upload")
-async def upload_file(file: UploadFile = File(...)):
+async def upload_file(file: UploadFile = File(...), privacy_mode: Optional[str] = None):
     """Upload and process a document with multimodal extraction."""
     await ensure_rag_ready()
 
+    if privacy_mode is not None and privacy_mode != get_privacy_mode():
+        raise HTTPException(status_code=409, detail="Workspace mode changed. Refresh before uploading again.")
+    set_request_privacy_mode(get_privacy_mode())
     filename = secure_filename(file.filename or "")
     ext = os.path.splitext(filename)[1].lower()
 
-    if ext not in [".pdf", ".md", ".txt", ".csv", ".jpg", ".jpeg", ".png", ".webp", ".docx", ".xlsx", ".pptx"]:
+    if ext not in UPLOAD_EXTENSIONS:
         raise HTTPException(status_code=400, detail="Unsupported file format. Supported: PDF, DOCX, XLSX, PPTX, MD, TXT, CSV, JPG, PNG, WEBP.")
 
     file_path = os.path.join(DATA_DIR, filename)
 
+    if os.path.exists(file_path) and not is_document_allowed_in_current_mode(filename):
+        raise HTTPException(status_code=409, detail="This filename is already in use. Choose another filename.")
+
     async def upload_stream():
-        size = 0
+        if filename in active_uploads:
+            yield sse({"type": "error", "message": "An upload with this filename is already in progress."})
+            return
+        if os.path.exists(file_path) and not is_document_allowed_in_current_mode(filename):
+            yield sse({"type": "error", "message": "This filename is already in use."})
+            return
+        active_uploads.add(filename)
+        current_mode = get_privacy_mode()
+        existed = os.path.exists(file_path)
+        assigned = False
         try:
-            # Save file
-            with open(file_path, "wb") as buffer:
-                while True:
-                    chunk = await file.read(1 << 20)
-                    if not chunk:
-                        break
-                    size += len(chunk)
-                    if size > MAX_UPLOAD_MB * 1024 * 1024:
-                        raise HTTPException(
-                            status_code=413,
-                            detail=f"File exceeds {MAX_UPLOAD_MB}MB limit.",
-                        )
-                    buffer.write(chunk)
+            with tempfile.TemporaryDirectory(dir=DATA_DIR) as staging_dir:
+                staged_path = os.path.join(staging_dir, filename)
+                size = 0
+                with open(staged_path, "wb") as buffer:
+                    while block := await file.read(1 << 20):
+                        size += len(block)
+                        if size > MAX_UPLOAD_MB * 1024 * 1024:
+                            raise HTTPException(413, f"File exceeds {MAX_UPLOAD_MB}MB limit.")
+                        buffer.write(block)
 
-            # Process document through multimodal pipeline
-            current_mode = get_privacy_mode()
-            set_file_privacy(filename, current_mode)
-            async for event in process_document(file_path, filename, upload_lock):
-                yield event
-            invalidate_documents_cache()
-
+                if current_mode == "private":
+                    set_file_privacy(filename, current_mode)
+                    assigned = True
+                    with tempfile.TemporaryFile(mode="w+", encoding="utf-8", dir=staging_dir) as spool:
+                        writer = partial(db_manager.stage_private_batch, spool, file_path)
+                        async for event in process_document(staged_path, filename, upload_lock, writer):
+                            if json.loads(event[6:]).get("type") == "done":
+                                await to_thread.run_sync(db_manager.publish_private_upload, spool, staged_path, file_path)
+                                invalidate_documents_cache()
+                            yield event
+                else:
+                    set_file_privacy(filename, current_mode)
+                    os.replace(staged_path, file_path)
+                    async for event in process_document(file_path, filename, upload_lock):
+                        invalidate_documents_cache()
+                        yield event
         except HTTPException as exc:
-            if os.path.exists(file_path):
-                os.remove(file_path)
-            delete_file_privacy(filename)
             yield sse({"type": "error", "message": str(exc.detail)})
-        except Exception as exc:
-            logger.error(f"Upload error: {exc}", exc_info=True)
-            if os.path.exists(file_path):
-                os.remove(file_path)
-            delete_file_privacy(filename)
-            yield sse({"type": "error", "message": "Failed to process document."})
+        except Exception:
+            logger.exception("Upload failed for %s", filename)
+            yield sse({"type": "error", "message": "Failed to index this document."})
+        finally:
+            if assigned and not existed and not os.path.exists(file_path):
+                delete_file_privacy(filename)
+            active_uploads.discard(filename)
 
     return StreamingResponse(upload_stream(), media_type="text/event-stream")
 
@@ -642,29 +697,38 @@ _DOCUMENTS_CACHE_TTL = 4.0  # seconds
 def invalidate_documents_cache():
     global _DOCUMENTS_CACHE
     _DOCUMENTS_CACHE.clear()
+    clear_knowledge_graph_cache()
 
 
 @app.post("/documents/{name}/privacy")
 async def update_document_privacy(name: str, req: DocumentPrivacyUpdate):
-    safe_name = secure_filename(name)
+    safe_name = registered_document(name)
     if req.privacy_mode not in ("normal", "private"):
         raise HTTPException(status_code=400, detail="privacy_mode must be 'normal' or 'private'.")
     await ensure_rag_ready()
     old_mode = get_file_privacy(safe_name)
     if old_mode != get_privacy_mode():
         raise HTTPException(status_code=404, detail="Document not found in the active mode.")
-    if old_mode != req.privacy_mode:
-        await asyncio.to_thread(db_manager.prepare_document_privacy_change, safe_name, req.privacy_mode)
-    mode = set_file_privacy(safe_name, req.privacy_mode)
-    invalidate_documents_cache()
-    return {"name": safe_name, "privacy_mode": mode}
+    if safe_name in active_uploads:
+        raise HTTPException(409, "Wait for the document update to finish.")
+    active_uploads.add(safe_name)
+    try:
+        if old_mode != req.privacy_mode:
+            await to_thread.run_sync(db_manager.prepare_document_privacy_change, safe_name, req.privacy_mode)
+        mode = set_file_privacy(safe_name, req.privacy_mode)
+        invalidate_documents_cache()
+        return {"name": safe_name, "privacy_mode": mode}
+    finally:
+        active_uploads.discard(safe_name)
 
 
 @app.get("/documents")
 async def list_documents(mode: Optional[str] = None):
     """List documents with enhanced multimodal metadata, filtered by active privacy mode."""
     await ensure_rag_ready()
-    active_mode = mode or get_privacy_mode()
+    active_mode = get_privacy_mode()
+    if mode and mode != active_mode:
+        raise HTTPException(409, "Workspace mode changed. Refresh the document library.")
 
     # Check fast memory cache
     now = time.time()
@@ -726,7 +790,7 @@ async def list_documents(mode: Optional[str] = None):
         elif chunk_type == "visual_page":
             docs[name]["visual_pages"] += 1
 
-    conv_stats = get_document_conversation_stats()
+    conv_stats = get_document_conversation_stats(active_mode)
 
     # Enrich with file stats and processing status
     for name, info in docs.items():
@@ -760,7 +824,7 @@ async def list_documents(mode: Optional[str] = None):
 @app.get("/documents/{name}/conversations")
 async def get_document_conversations_endpoint(name: str):
     """Retrieve all past conversation sessions recorded for a specific document."""
-    safe_name = secure_filename(name)
+    safe_name = registered_document(name)
     mode = get_privacy_mode()
     if not is_document_allowed_in_current_mode(safe_name, mode):
         raise HTTPException(status_code=403, detail="Document not accessible in current mode.")
@@ -778,21 +842,25 @@ class ConversationSessionSave(BaseModel):
 @app.post("/documents/{name}/conversations")
 async def save_document_conversation_endpoint(name: str, session: ConversationSessionSave):
     """Save or update a conversation session tied to a specific document."""
-    safe_name = secure_filename(name)
-    save_document_conversation(safe_name, session.model_dump())
+    safe_name = registered_document(name)
+    if session.privacy_mode and session.privacy_mode != get_privacy_mode():
+        raise HTTPException(409, "Conversation mode changed.")
+    save_document_conversation(safe_name, {**session.model_dump(), "privacy_mode": get_privacy_mode()})
     return {"status": "saved", "document": safe_name, "id": session.id}
 
 
 @app.delete("/documents/{name}")
 async def delete_document(name: str):
     await ensure_rag_ready()
-    safe_name = secure_filename(name)
+    safe_name = registered_document(name)
     if not is_document_allowed_in_current_mode(safe_name):
         raise HTTPException(status_code=404, detail="Document not found in the active mode.")
+    if safe_name in active_uploads:
+        raise HTTPException(409, "Wait for the document update to finish.")
     file_path = os.path.join(DATA_DIR, safe_name)
 
     # Delete from database
-    deleted = db_manager.delete_document(name)
+    deleted = db_manager.delete_document(safe_name)
     delete_file_privacy(safe_name)
 
     # Delete file
@@ -802,7 +870,7 @@ async def delete_document(name: str):
     # Clean up page images and extracted images
     for subdir in [PAGE_IMAGES_DIR, os.path.join(DATA_DIR, "extracted_images")]:
         if os.path.isdir(subdir):
-            safe = re.sub(r'[^\w\-.]', '_', name)
+            safe = artifact_prefix(safe_name)
             for f in os.listdir(subdir):
                 if f.startswith(safe):
                     fp = os.path.join(subdir, f)
@@ -816,7 +884,7 @@ async def delete_document(name: str):
 
 @app.get("/files/{name}")
 async def get_file(name: str):
-    safe_name = secure_filename(name)
+    safe_name = registered_document(name)
     if not is_document_allowed_in_current_mode(safe_name):
         raise HTTPException(status_code=404, detail="File not found in the active mode.")
     file_path = os.path.join(DATA_DIR, safe_name)
@@ -903,6 +971,8 @@ async def get_knowledge_map():
     from sklearn.cluster import KMeans
     from sklearn.decomposition import PCA
 
+    set_request_privacy_mode(get_privacy_mode())
+    map_model = llm_instance
     data = db_manager.get_all_with_embeddings()
     embeddings = data["embeddings"]
 
@@ -945,7 +1015,7 @@ async def get_knowledge_map():
             f"Excerpts:\n{sample_text}\n\nTitle:"
         )
         try:
-            title_obj = await asyncio.to_thread(llm_instance.invoke, prompt)
+            title_obj = await asyncio.to_thread(map_model.invoke, prompt)
             title = title_obj.content if hasattr(title_obj, "content") else str(title_obj)
             clean_title = title.strip().replace('"', '').replace("'", "")
             if any(fluff in clean_title.lower() for fluff in ["please provide", "sure", "here is", "i cannot", "text to summarize"]) or len(clean_title) > 40:
@@ -988,31 +1058,24 @@ async def get_knowledge_map():
 @app.get("/documents/{name}/pages/{page_number}")
 async def get_page_image(name: str, page_number: int):
     """Serve a rendered page image for the PDF viewer."""
-    source_name = secure_filename(name)
+    source_name = registered_document(name)
     if not is_document_allowed_in_current_mode(source_name):
         raise HTTPException(status_code=404, detail="Page image not found in the active mode.")
-    safe_name = re.sub(r'[^\w\-.]', '_', source_name)
-    # page_number can be 1-based (from frontend) or 0-based
-    idx = page_number - 1 if page_number > 0 else 0
-    img_filename = f"{safe_name}_page_{idx}.png"
-    img_path = os.path.join(PAGE_IMAGES_DIR, img_filename)
+    if not source_name.lower().endswith(".pdf") or page_number < 0:
+        raise HTTPException(404, "Page not found.")
+    try:
+        png = await asyncio.to_thread(document_page_png, os.path.join(DATA_DIR, source_name), max(0, page_number - 1))
+    except (IndexError, FileNotFoundError, ValueError):
+        raise HTTPException(404, "Page not found.")
+    return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
-    if not os.path.exists(img_path):
-        # Fallback check if 0-based was directly provided
-        alt_path = os.path.join(PAGE_IMAGES_DIR, f"{safe_name}_page_{page_number}.png")
-        if os.path.exists(alt_path):
-            img_path = alt_path
-        else:
-            raise HTTPException(status_code=404, detail="Page image not found")
-
-    return FileResponse(img_path, media_type="image/png")
 
 
 @app.get("/documents/{name}/info")
 async def get_document_info(name: str):
     """Get detailed processing info for a document."""
     await ensure_rag_ready()
-    chunks = db_manager.get_document_chunks(name)
+    chunks = db_manager.get_document_chunks(registered_document(name))
 
     if not chunks:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -1059,24 +1122,30 @@ async def get_document_info(name: str):
 
 # ── Privacy Mode Endpoints ──
 
+def privacy_policy(mode):
+    """Report application routing controls, not host-level network isolation."""
+    private = mode == "private"
+    return {
+        "external_search_allowed": not private,
+        "cloud_inference_allowed": not private,
+        "model_downloads_allowed": not private,
+        "local_vector_store": private,
+        "host_network_isolation": False,
+        "scope": "server-wide",
+    }
+
+
 @app.get("/mode")
 async def get_mode():
     """Get the current privacy mode ('normal' or 'private')."""
     mode = get_privacy_mode()
-    return {"mode": mode, "message": f"System is operating in {mode} mode"}
+    return {"mode": mode, "policy": privacy_policy(mode), "message": f"System is operating in {mode} mode"}
 
 
 @app.post("/mode")
 async def set_mode(request: ModeRequest):
     """Set the privacy mode at runtime ('normal' or 'private')."""
     try:
-        if request.mode == "private":
-            from backend.llm import _is_ollama_available
-            if not _is_ollama_available():
-                raise HTTPException(
-                    status_code=503,
-                    detail="Private Mode requires local Ollama. Start Ollama and try again; no cloud fallback will be used.",
-                )
         global qa_chain, qa_chain_technical, qa_chain_summary, llm_instance
         previous_mode = get_privacy_mode()
         set_privacy_mode(request.mode)
@@ -1098,12 +1167,16 @@ async def set_mode(request: ModeRequest):
         from backend.llm import _is_ollama_available
         ollama_up = _is_ollama_available()
         
-        msg = f"Successfully switched to {request.mode} mode"
+        if request.mode == "private" and not ollama_up:
+            msg = "Switched to private mode (local document storage and local model routing). Ollama is currently offline."
+        else:
+            msg = f"Successfully switched to {request.mode} mode"
 
         return {
             "mode": request.mode,
             "message": msg,
             "ollama_available": ollama_up,
+            "policy": privacy_policy(request.mode),
         }
     except HTTPException:
         raise

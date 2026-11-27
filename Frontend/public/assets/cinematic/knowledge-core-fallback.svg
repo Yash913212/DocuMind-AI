@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 640" fill="none">
+<defs><linearGradient id="metal" x1="100" y1="110" x2="480" y2="480" gradientUnits="userSpaceOnUse"><stop stop-color="#e4e4e4"/><stop offset=".45" stop-color="#C0C0C0"/><stop offset=".7" stop-color="#737373"/><stop offset="1" stop-color="#C0C0C0"/></linearGradient></defs>
+<g stroke="#777" stroke-width="1">
+<path d="m100 380 220-95 190 105-220 95z" fill="url(#metal)"/><path d="M100 380v15l190 105 220-95v-15l-220 95z" fill="#2A2A2A"/>
+<path d="m100 338 220-95 190 105-220 95z" fill="url(#metal)"/><path d="M100 338v15l190 105 220-95v-15l-220 95z" fill="#2A2A2A"/>
+<path d="m100 296 220-95 190 105-220 95z" fill="#E10600" stroke="#E10600"/><path d="M100 296v12l190 105 220-95v-12l-220 95z" fill="#E10600" stroke="#E10600"/>
+<path d="m100 254 220-95 190 105-220 95z" fill="url(#metal)"/><path d="M100 254v15l190 105 220-95v-15l-220 95z" fill="#2A2A2A"/>
+<path d="m100 212 220-95 190 105-220 95z" fill="url(#metal)"/><path d="M100 212v15l190 105 220-95v-15l-220 95z" fill="#2A2A2A"/>
+<path d="m100 170 220-95 190 105-220 95z" fill="url(#metal)"/><path d="M100 170v15l190 105 220-95v-15l-220 95z" fill="#2A2A2A"/>
+</g><g stroke="#626262" transform="matrix(.85 -.37 .72 .40 300 175)"><circle r="105"/><circle r="85"/><circle r="57"/><circle r="30"/><path d="M-130 0h260M0-130v260" stroke-dasharray="4 5"/></g></svg>

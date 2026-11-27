@@ -1,0 +1,19 @@
+{
+  "checks": [
+    "Honest offline state with retry and library actions",
+    "Atlas renders only returned entities and edges; selection opens source dossier",
+    "Directed relationship navigation builds an exploration trail",
+    "Source inspector opens and closes",
+    "Search empty state, filter reset and zoom controls",
+    "Type filters remove unrelated edges; hidden selection can be restored",
+    "Global pause disables animated connection paths",
+    "Keyboard-friendly entity index retains selection",
+    "3D canvas loads only on activation",
+    "Embedding view and cluster controls remain available",
+    "Mobile atlas and source dossier fit without horizontal page overflow",
+    "Failed refresh clears stale graph, selection and trail",
+    "Private empty collection never shows previous graph"
+  ],
+  "errors": [],
+  "data": "Isolated browser fixtures, not product data or verified live model output"
+}

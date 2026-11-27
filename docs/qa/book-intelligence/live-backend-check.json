@@ -1,0 +1,85 @@
+{
+  "isolated_test_data": true,
+  "local_model_available": false,
+  "health": {
+    "status": "ok",
+    "rag_initialized": true,
+    "technical_mode_available": true,
+    "ollama_available": false,
+    "privacy_mode": "normal",
+    "version": "2.0.0"
+  },
+  "private_mode": {
+    "mode": "private",
+    "message": "Switched to private mode (local document storage and local model routing). Ollama is currently offline.",
+    "ollama_available": false,
+    "policy": {
+      "external_search_allowed": false,
+      "cloud_inference_allowed": false,
+      "model_downloads_allowed": false,
+      "local_vector_store": true,
+      "host_network_isolation": false,
+      "scope": "server-wide"
+    }
+  },
+  "upload_events": [
+    {
+      "type": "progress",
+      "phase": "upload",
+      "percent": 25
+    },
+    {
+      "type": "progress",
+      "phase": "embedding",
+      "percent": 100
+    },
+    {
+      "type": "done",
+      "filename": "intelligence-qa.md",
+      "chunks_added": 1
+    }
+  ],
+  "chat_events": [
+    {
+      "type": "sources",
+      "sources": [
+        {
+          "id": 1,
+          "text": "# QA fixture\nThis fictional document tests the DocuMind interface. The example motor has a coupling. The example inspection checklist mentions checking the coupling before startup. This is test content, not operational guidance.",
+          "page": "Page 1 (intelligence-qa.md)",
+          "score": 0.04918032786885246,
+          "chunk_type": "text",
+          "page_number": 1,
+          "document": "intelligence-qa.md",
+          "source_anchor": null,
+          "file_type": null,
+          "sheet_name": null,
+          "slide_number": null,
+          "row_start": null,
+          "row_end": null,
+          "paragraph_number": null
+        }
+      ],
+      "query_type": "factual"
+    },
+    {
+      "type": "content",
+      "token": "\n\n\u26a0\ufe0f **LLM Connection Error**: Could not reach the language model. Private mode is enabled but the local Ollama server is not running. Please **start Ollama** (`ollama serve`) or switch back to Normal mode."
+    },
+    {
+      "type": "end",
+      "status": "error",
+      "error": "Language model unavailable. Check model connection and retry.",
+      "suggestions": [
+        "Switch to Normal mode",
+        "How do I start Ollama?",
+        "Check system status"
+      ]
+    }
+  ],
+  "delete": {
+    "status": "success",
+    "deleted": "intelligence-qa.md",
+    "chunks_deleted": 1
+  }
+}

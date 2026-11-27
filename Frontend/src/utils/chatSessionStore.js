@@ -1,3 +1,4 @@
+import { navigateWorkspace } from "./workspaceRoutes";
 /**
  * chatSessionStore.js
  * Persistent multi-session conversation store for DocuMind AI.
@@ -13,14 +14,14 @@ const ACTIVE_SESSION_KEY = "documind_active_session_id_v1";
 /**
  * Generate a unique session ID
  */
-export function generateSessionId() {
+function generateSessionId() {
   return `session_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 }
 
 /**
  * Cleanly truncate text to a readable title
  */
-export function deriveSessionTitle(firstPrompt) {
+function deriveSessionTitle(firstPrompt) {
   if (!firstPrompt || typeof firstPrompt !== "string") return "Engineering Inquiry";
   const cleaned = firstPrompt.replace(/^#+\s*/, "").replace(/[\r\n]+/g, " ").trim();
   if (!cleaned) return "Engineering Inquiry";
@@ -181,11 +182,12 @@ export function updateSessionTitle(id, newTitle) {
 /**
  * Clear all stored sessions
  */
-export function clearAllSessions() {
+export function clearAllSessions(privacyMode) {
   try {
-    localStorage.removeItem(STORAGE_KEY);
-    const fresh = createNewSession();
-    return [fresh];
+    const kept = privacyMode ? getStoredSessions().filter(s => (s.privacyMode || "normal") !== privacyMode) : [];
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
+    createNewSession({ privacyMode });
+    return getStoredSessions();
   } catch (err) {
     console.error("Failed to clear sessions", err);
     return [];
@@ -354,7 +356,7 @@ export function findOrCreateDocumentSession(documentName, privacyMode = "normal"
       setActiveSessionId(general.id);
       return general;
     }
-    return createNewSession({ title: normMode === "private" ? "Air-Gapped Private Session" : "General Inquiry", document: "ALL", privacyMode: normMode });
+    return createNewSession({ title: normMode === "private" ? "Private conversation" : "General Inquiry", document: "ALL", privacyMode: normMode });
   }
 
   const sessions = getStoredSessions();
@@ -410,7 +412,7 @@ export async function openDocumentChat(documentName, privacyMode = "normal") {
     })
   );
 
-  window.location.hash = "chat";
+  navigateWorkspace("chat");
   const el = document.getElementById("chat");
   if (el) el.scrollIntoView({ behavior: "smooth" });
 

@@ -1,4 +1,6 @@
-import { useState, useEffect } from "react";
+import { navigateWorkspace } from "../utils/workspaceRoutes";
+import { WorkspaceEntrance } from "../components/WorkspaceEntrance";
+import { useState, useEffect, useRef } from "react";
 import {
   motion,
   useMotionValue,
@@ -9,10 +11,17 @@ import {
   Sparkles,
   Brain,
   Award,
+  Lock,
+  ArrowUpRight,
+  FileText,
+  ScanLine,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import toast from "react-hot-toast";
 import { API_BASE } from "../config";
+import { useWorkspaceMotion } from "../context/WorkspaceMotionContext";
+import { useUI } from "../context/UIContext";
+import { useScrollerRef } from "../context/ScrollContext";
 
 function Flashcard({ card, onSwipe }) {
   const [isFlipped, setIsFlipped] = useState(false);
@@ -38,6 +47,7 @@ function Flashcard({ card, onSwipe }) {
       onDragEnd={handleDragEnd}
       className="w-full max-w-md h-88 cursor-grab active:cursor-grabbing mx-auto relative select-none"
     >
+      <button className="absolute -top-9 right-0 text-xs underline" onClick={() => setIsFlipped(v => !v)} aria-label="Flip question card">Flip card ↻</button>
       <motion.div
         animate={{ rotateY: isFlipped ? 180 : 0 }}
         transition={{ type: "spring", stiffness: 260, damping: 20 }}
@@ -73,7 +83,7 @@ function Flashcard({ card, onSwipe }) {
         >
           <div className="flex items-center justify-between w-full">
             <span className="px-2.5 py-1 rounded-full bg-moss/20 text-moss text-[10px] font-data-mono uppercase tracking-wider border border-moss/30">
-              Verified Evidence
+              Source excerpt
             </span>
             <span className="text-xs font-data-mono text-fog">Click to Flip ↺</span>
           </div>
@@ -154,8 +164,13 @@ function ProgressDial({ current, total }) {
 }
 
 export function StudyMode() {
-  const [documents, setDocuments] = useState([]);
-  const [selectedDoc, setSelectedDoc] = useState("");
+  const { paused } = useWorkspaceMotion();
+  const [scrollerRef] = useScrollerRef();
+  const { privacyMode, documents: uiDocs, isDocsLoading, documentsError, beginActivity, updateActivity } = useUI();
+  const documents = uiDocs;
+  const [requestedDoc, setSelectedDoc] = useState("");
+  const selectedDoc = documents.some(d => d.name === requestedDoc) ? requestedDoc : documents[0]?.name || "";
+  const [questionCount, setQuestionCount] = useState(5);
   const [cards, setCards] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
@@ -163,35 +178,23 @@ export function StudyMode() {
   const [masteredCount, setMasteredCount] = useState(0);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    const fetchDocs = async () => {
-      try {
-        const res = await fetch(`${API_BASE}/documents`);
-        if (res.ok) {
-          const data = await res.json();
-          setDocuments(data);
-          if (data.length > 0) setSelectedDoc(data[0].name);
-        }
-      } catch (e) {
-        console.error("Failed to fetch documents", e);
-      }
-    };
-    fetchDocs();
-    window.addEventListener("documentUpdated", fetchDocs);
-    return () => window.removeEventListener("documentUpdated", fetchDocs);
-  }, []);
+  const requestRef = useRef(null);
+  useEffect(() => () => requestRef.current?.abort(), []);
 
   const generateDeck = async () => {
     if (!selectedDoc) return;
+    const controller = new AbortController(); requestRef.current = controller;
+    const operation = beginActivity("questions", "Generating questions from document…", { detail: selectedDoc });
     setIsLoading(true);
     setError(null);
     try {
       const res = await fetch(`${API_BASE}/quiz`, {
         method: "POST",
+        signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           document: selectedDoc,
-          count: 5,
+          count: questionCount,
           kind: "flashcards",
         }),
       });
@@ -203,12 +206,15 @@ export function StudyMode() {
       if (!Array.isArray(data) || data.length === 0) {
         throw new Error("The model returned an empty study deck.");
       }
+      if (data.some(card => typeof card.front !== "string" || typeof card.back !== "string")) throw new Error("The model returned an invalid card. Please try again.");
+      updateActivity(operation, { phase: "done", label: `${data.length} questions generated`, detail: selectedDoc });
       setCards(data.map((c, i) => ({ ...c, id: i })));
       setCurrentIndex(0);
       setMasteredCount(0);
       setIsStudying(true);
     } catch (e) {
       console.error("Failed to generate study deck:", e);
+      updateActivity(operation, { phase: "error", label: "Question generation failed", detail: e.message });
       setError(e.message || "Could not generate a study deck.");
       toast.error(e.message || "Could not generate a study deck.");
     } finally {
@@ -224,7 +230,7 @@ export function StudyMode() {
     setCurrentIndex(nextIndex);
 
     if (nextIndex >= cards.length) {
-      confetti({
+      if (!paused && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) confetti({
         particleCount: 80,
         spread: 60,
         origin: { y: 0.6 },
@@ -235,27 +241,17 @@ export function StudyMode() {
 
   if (!isStudying) {
     return (
-      <div className="h-full flex flex-col p-6 sm:p-10 max-w-5xl mx-auto overflow-y-auto relative">
+      <div
+        ref={scrollerRef}
+        data-lenis-scroll-container="true"
+        className="study-workspace studio-tool h-full flex flex-col p-6 sm:p-10 max-w-5xl mx-auto overflow-y-auto relative"
+      >
         {/* Ambient Atmospheric Glows */}
-        <div className="absolute top-0 right-1/4 w-[600px] h-[400px] bg-brass/[0.05] rounded-full blur-[180px] pointer-events-none" />
-        <div className="absolute bottom-10 left-10 w-[500px] h-[400px] bg-parchment/[0.03] rounded-full blur-[180px] pointer-events-none" />
 
-        <header className="mb-8 relative z-10">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-brass/15 text-brass text-xs font-data-mono border border-brass/30 uppercase tracking-widest">
-              Active Recall Trainer
-            </span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl text-parchment font-semibold tracking-tight">
-            Active Recall <span className="font-serif italic font-normal text-[#e10600]">Study Mode</span>
-          </h1>
-          <p className="font-body text-fog text-sm sm:text-base max-w-xl mt-1 leading-relaxed">
-            Generate context-grounded flashcards directly from indexed manuals and specifications. Test retention of safety tolerances and operational guidelines.
-          </p>
-        </header>
+<div className="tool-entrance"><WorkspaceEntrance number="06" eyebrow="Active recall" title="Make the knowledge yours." description="Generate flashcards from your indexed sources. Revisit the details and test your understanding.">{privacyMode === "private" && <span className="workspace-kicker"><Lock size={13} />Private workspace</span>}</WorkspaceEntrance></div>
 
-        <div className="flex-1 flex flex-col items-center justify-center pb-20">
-          <div className="w-full max-w-md glass-card p-7 rounded-3xl border border-brass/25 shadow-2xl flex flex-col gap-5">
+        <div className="study-setup">
+          <div className="study-generator flex flex-col gap-5">
             <div className="flex items-center gap-3">
               <div className="p-3 rounded-2xl bg-brass/10 border border-brass/30 text-brass">
                 <Brain size={24} />
@@ -271,12 +267,13 @@ export function StudyMode() {
                 Target Document
               </label>
               <select
+                aria-label="Study document"
                 value={selectedDoc}
                 onChange={(e) => setSelectedDoc(e.target.value)}
                 className="w-full bg-ink/80 border border-fog/20 rounded-xl p-3 font-data-mono text-xs text-parchment focus:outline-none focus:border-brass cursor-pointer"
               >
                 {documents.length === 0 && (
-                  <option value="">No documents available</option>
+                  <option value="">{isDocsLoading ? "Loading documents…" : documentsError ? "Library unavailable" : "No documents available"}</option>
                 )}
                 {documents.map((d) => (
                   <option key={d.name} value={d.name}>
@@ -286,6 +283,7 @@ export function StudyMode() {
               </select>
             </div>
 
+            <label className="text-xs">Number of questions<select aria-label="Number of questions" value={questionCount} onChange={e => setQuestionCount(Number(e.target.value))} className="ml-3 bg-ink p-2 border border-fog/20">{[3,5,10].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
             <button
               onClick={generateDeck}
               disabled={!selectedDoc || isLoading}
@@ -301,13 +299,19 @@ export function StudyMode() {
               </p>
             )}
           </div>
+          <aside className="study-explainer signal-panel"><span className="instrument-label">KNOWLEDGE, PUT TO WORK</span><h2>Learn it.<br />Question it.<br /><span>Make it yours.</span></h2><ol>{[[FileText,'Choose your source','Start with an indexed document.'],[ScanLine,'Generate a focused deck','Questions are generated from its content.'],[Sparkles,'Follow the evidence','Send any card into a document-scoped conversation.']].map(([Icon,title,text],i)=><li key={title}><Icon size={19}/><div><strong>{title}</strong><p>{text}</p></div><span>0{i+1}</span></li>)}</ol></aside>
         </div>
+        {!isDocsLoading && !documents.length && <div className="workspace-recovery"><FileText size={25}/><div><h3>{documentsError ? "Your library is unavailable." : "Add your first source."}</h3><p>{documentsError ? "Open the library to check the connection and try again." : "Add a document to the library before generating questions."}</p></div><button className="studio-button" onClick={()=>{navigateWorkspace("library");}}>Open library <ArrowUpRight size={15}/></button></div>}
       </div>
     );
   }
 
   return (
-    <div className="h-full flex flex-col p-6 sm:p-10 max-w-4xl mx-auto overflow-y-auto">
+    <div
+      ref={scrollerRef}
+      data-lenis-scroll-container="true"
+      className="study-workspace studio-tool h-full flex flex-col p-6 sm:p-10 max-w-4xl mx-auto overflow-y-auto"
+    >
       <header className="mb-6 flex justify-between items-center pb-4 border-b border-fog/10">
         <div>
           <h1 className="font-hero text-2xl sm:text-3xl text-parchment">
@@ -339,6 +343,10 @@ export function StudyMode() {
               className="w-full"
             >
               <Flashcard card={cards[currentIndex]} onSwipe={handleSwipe} />
+              <button className="block mx-auto mt-6 px-5 py-3 border border-brass/40 text-sm" onClick={() => {
+                sessionStorage.setItem('documind-pending-question', JSON.stringify({ question: cards[currentIndex].front, document: selectedDoc, privacyMode }));
+                navigateWorkspace("chat");
+              }}>Ask this question with document evidence ↗</button>
             </motion.div>
           ) : (
             <motion.div

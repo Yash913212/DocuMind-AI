@@ -10,10 +10,6 @@ import {
   Search,
   Sparkles,
   Clock,
-  ChevronRight,
-  Database,
-  Calendar,
-  AlertCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
 

@@ -8,13 +8,18 @@ from document listings, searches, retrievals, and RAG groundings.
 import json
 import logging
 import os
+import tempfile
+import threading
 from typing import Dict, List, Optional
 
-from backend.config import DATA_DIR, get_privacy_mode, is_private_mode
+from backend.config import DATA_DIR, get_privacy_mode
 
 logger = logging.getLogger(__name__)
 
 PRIVACY_MANIFEST_FILE = os.path.join(DATA_DIR, ".file_privacy.json")
+
+
+_manifest_lock = threading.RLock()
 
 
 def _load_manifest() -> Dict[str, str]:
@@ -23,41 +28,35 @@ def _load_manifest() -> Dict[str, str]:
         try:
             with open(PRIVACY_MANIFEST_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                if isinstance(data, dict):
+                if isinstance(data, dict) and all(mode in ("private", "normal") for mode in data.values()):
                     return data
-        except Exception as e:
-            logger.warning(f"Error reading privacy manifest: {e}")
+                raise ValueError("Invalid document classifications")
+        except (OSError, ValueError) as exc:
+            raise RuntimeError("Document classifications could not be read safely.") from exc
 
-    # Initialize manifest with existing files as 'normal' (public)
-    manifest = {}
-    try:
-        if os.path.exists(DATA_DIR):
-            for fname in os.listdir(DATA_DIR):
-                if fname.startswith("."):
-                    continue
-                if fname.lower().endswith((".pdf", ".docx", ".xlsx", ".pptx", ".md", ".txt", ".csv", ".jpg", ".jpeg", ".png", ".webp")):
-                    manifest[fname] = "normal"
-            _save_manifest(manifest)
-    except Exception as e:
-        logger.warning(f"Error initializing privacy manifest: {e}")
-
-    return manifest
+    # A missing registry cannot prove that existing originals were public.
+    # Unregistered records stay hidden until restored from a trusted backup.
+    return {}
 
 
 def _save_manifest(manifest: Dict[str, str]) -> None:
     """Save the file-to-privacy-mode mapping."""
-    try:
-        with open(PRIVACY_MANIFEST_FILE, "w", encoding="utf-8") as f:
-            json.dump(manifest, f, indent=2)
-    except Exception as e:
-        logger.error(f"Error saving privacy manifest: {e}")
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=DATA_DIR, delete=False) as tmp:
+        try:
+            json.dump(manifest, tmp, indent=2)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            os.replace(tmp.name, PRIVACY_MANIFEST_FILE)
+        finally:
+            if os.path.exists(tmp.name):
+                os.unlink(tmp.name)
 
 
 def get_file_privacy(filename: str) -> str:
     """Get the privacy mode of a document ('private' or 'normal')."""
     base_name = os.path.basename(filename)
     manifest = _load_manifest()
-    return manifest.get(base_name, "normal")
+    return manifest.get(base_name, "unknown")
 
 
 def set_file_privacy(filename: str, mode: str) -> str:
@@ -65,9 +64,10 @@ def set_file_privacy(filename: str, mode: str) -> str:
     if mode not in ("private", "normal"):
         mode = "normal"
     base_name = os.path.basename(filename)
-    manifest = _load_manifest()
-    manifest[base_name] = mode
-    _save_manifest(manifest)
+    with _manifest_lock:
+        manifest = _load_manifest()
+        manifest[base_name] = mode
+        _save_manifest(manifest)
     logger.info(f"Assigned privacy mode '{mode}' to document '{base_name}'")
     return mode
 
@@ -75,10 +75,11 @@ def set_file_privacy(filename: str, mode: str) -> str:
 def delete_file_privacy(filename: str) -> None:
     """Remove a document from the privacy manifest."""
     base_name = os.path.basename(filename)
-    manifest = _load_manifest()
-    if base_name in manifest:
-        del manifest[base_name]
-        _save_manifest(manifest)
+    with _manifest_lock:
+        manifest = _load_manifest()
+        if base_name in manifest:
+            del manifest[base_name]
+            _save_manifest(manifest)
 
 
 def get_documents_for_mode(mode: Optional[str] = None) -> List[str]:

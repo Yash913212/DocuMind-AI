@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from "react";
+import { navigateWorkspace } from "../utils/workspaceRoutes";
+import { WorkspaceEntrance } from "../components/WorkspaceEntrance";
+import React, { useState } from "react";
 import { motion } from "framer-motion";
 import {
   GitCompare,
@@ -12,32 +14,38 @@ import {
   CheckCircle2,
   ExternalLink,
   RefreshCw,
+  Lock,
 } from "lucide-react";
 import { useUI } from "../context/UIContext";
+import { useScrollerRef } from "../context/ScrollContext";
 import { API_BASE } from "../config";
 
-export function Compare() {
-  const { openInspector, documents } = useUI();
-  const [docA, setDocA] = useState("");
-  const [docB, setDocB] = useState("");
+export function Compare({ baseline = "" }) {
+  const [scrollerRef] = useScrollerRef();
+  const { openInspector, documents, isDocsLoading, privacyMode } = useUI();
+  const [chosenA, setDocA] = useState(baseline);
+  const [chosenB, setDocB] = useState(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [activeFilter, setActiveFilter] = useState("all");
 
-  useEffect(() => {
-    if (documents.length >= 2 && !docA && !docB) {
-      setDocA(documents[0].name);
-      setDocB(documents[1].name);
-    } else if (documents.length === 1 && !docA) {
-      setDocA(documents[0].name);
-      setDocB(documents[0].name);
-    }
-  }, [documents, docA, docB]);
+  const awaitingDocuments = isDocsLoading && documents.length === 0;
+  const hasFile = name => documents.some(doc => doc.name === name);
+  const docA = !documents.length || hasFile(chosenA) ? chosenA : documents[0].name;
+  const docB = chosenB === null
+    ? (baseline ? "" : documents.find(doc => doc.name !== docA)?.name || "")
+    : !documents.length || hasFile(chosenB) ? chosenB : "";
+  const changeSelection = (setter, value) => {
+    setter(value);
+    setResult(null);
+    setError(null);
+    setActiveFilter("all");
+  };
 
   const handleCompare = async () => {
-    if (!docA || !docB) {
-      setError("Please select two documents to compare.");
+    if (!docA || !docB || docA === docB) {
+      setError("Select two different indexed documents to compare.");
       return;
     }
 
@@ -113,46 +121,34 @@ export function Compare() {
   };
 
   return (
-    <div className="h-full flex flex-col py-4 sm:py-8 px-4 sm:px-8 relative w-full overflow-y-auto">
+    <div
+      ref={scrollerRef}
+      data-lenis-scroll-container="true"
+      className="compare-workspace studio-tool h-full flex flex-col py-4 sm:py-8 px-4 sm:px-8 relative w-full overflow-y-auto"
+    >
       {/* Cinematic Ambient Atmosphere */}
-      <div className="absolute top-0 right-1/4 w-[600px] h-[400px] bg-brass/[0.06] rounded-full blur-[180px] pointer-events-none" />
-      <div className="absolute bottom-10 left-10 w-[500px] h-[400px] bg-parchment/[0.03] rounded-full blur-[180px] pointer-events-none" />
 
-      <header className="mb-6 shrink-0 max-w-5xl mx-auto w-full relative z-10">
-        <div>
-          <div className="flex items-center gap-2.5 mb-2">
-            <span className="p-2 rounded-xl bg-gradient-to-br from-brass/30 to-indigo border border-brass/50 text-brass shadow-lg shadow-brass/20">
-              <GitCompare size={20} />
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-data-mono uppercase tracking-widest bg-brass/15 text-brass border border-brass/30">
-              Revision Comparator
-            </span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl text-parchment tracking-tight font-semibold">
-            Document Version <span className="font-serif italic font-normal text-[#e10600]">Comparison</span>
-          </h1>
-          <p className="font-body text-fog text-sm sm:text-base max-w-2xl mt-1.5 leading-relaxed">
-            Compare two revisions of technical manuals to identify numerical drift,
-            safety warnings, and table changes with coordinate-level citations.
-          </p>
-        </div>
-      </header>
+<div className="tool-entrance"><WorkspaceEntrance number="04" eyebrow="Revision intelligence" title="Every change. In context." description="Compare two document revisions. Inspect changed specifications, numerical values, and their source references.">{privacyMode === "private" && <span className="workspace-kicker"><Lock size={13} />Private workspace</span>}</WorkspaceEntrance></div>
 
       <main className="flex-1 max-w-5xl mx-auto w-full space-y-6 pb-12 relative z-10">
         {/* Document Selection Card */}
-        <div className="bg-indigo/30 p-5 rounded-2xl border border-brass/20 shadow-xl backdrop-blur-sm">
+        <div className="compare-select-panel">
+          <div className="compare-panel-label"><span className="instrument-label">CHOOSE TWO REVISIONS</span><GitCompare size={22}/></div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
             {/* Revision A */}
             <div className="space-y-2">
               <label className="block font-ui-label text-xs uppercase tracking-wider text-fog">
                 Revision A (Baseline / Older)
               </label>
-              {documents.length > 0 ? (
+              {awaitingDocuments || documents.length > 0 ? (
                 <select
-                  value={docA}
-                  onChange={(e) => setDocA(e.target.value)}
+                  aria-label="Baseline revision"
+                  value={awaitingDocuments ? "" : docA}
+                  disabled={loading || awaitingDocuments}
+                  onChange={(e) => changeSelection(setDocA, e.target.value)}
                   className="w-full bg-ink border border-fog/20 rounded-xl px-4 py-2.5 text-sm text-parchment focus:outline-none focus:border-brass transition-colors"
                 >
+                  {awaitingDocuments && <option value="">Loading documents…</option>}
                   {documents.map((d) => (
                     <option key={`a-${d.name}`} value={d.name}>
                       {d.name} ({d.chunks} chunks)
@@ -163,8 +159,10 @@ export function Compare() {
                 <input
                   type="text"
                   placeholder="e.g., Manual_Rev_A.pdf"
+                  aria-label="Baseline revision"
                   value={docA}
-                  onChange={(e) => setDocA(e.target.value)}
+                  disabled={loading}
+                  onChange={(e) => changeSelection(setDocA, e.target.value)}
                   className="w-full bg-ink border border-fog/20 rounded-xl px-4 py-2.5 text-sm text-parchment focus:outline-none focus:border-brass"
                 />
               )}
@@ -175,12 +173,15 @@ export function Compare() {
               <label className="block font-ui-label text-xs uppercase tracking-wider text-fog">
                 Revision B (Target / Newer)
               </label>
-              {documents.length > 0 ? (
+              {awaitingDocuments || documents.length > 0 ? (
                 <select
-                  value={docB}
-                  onChange={(e) => setDocB(e.target.value)}
+                  aria-label="Target revision"
+                  value={awaitingDocuments ? "" : docB}
+                  disabled={loading || awaitingDocuments}
+                  onChange={(e) => changeSelection(setDocB, e.target.value)}
                   className="w-full bg-ink border border-fog/20 rounded-xl px-4 py-2.5 text-sm text-parchment focus:outline-none focus:border-brass transition-colors"
                 >
+                  <option value="" disabled>{awaitingDocuments ? "Loading documents…" : "Select a target revision"}</option>
                   {documents.map((d) => (
                     <option key={`b-${d.name}`} value={d.name}>
                       {d.name} ({d.chunks} chunks)
@@ -191,18 +192,21 @@ export function Compare() {
                 <input
                   type="text"
                   placeholder="e.g., Manual_Rev_B.pdf"
+                  aria-label="Target revision"
                   value={docB}
-                  onChange={(e) => setDocB(e.target.value)}
+                  disabled={loading}
+                  onChange={(e) => changeSelection(setDocB, e.target.value)}
                   className="w-full bg-ink border border-fog/20 rounded-xl px-4 py-2.5 text-sm text-parchment focus:outline-none focus:border-brass"
                 />
               )}
             </div>
           </div>
 
-          <div className="mt-5 flex justify-end">
+          <div className="compare-submit mt-5 flex flex-wrap items-center justify-end gap-3">
+            {(!docA || !docB || docA === docB) && <small>Select two different revisions to compare.</small>}
             <button
               onClick={handleCompare}
-              disabled={loading || !docA || !docB}
+              disabled={loading || !docA || !docB || docA === docB}
               className={`px-6 py-2.5 rounded-xl font-ui-label text-sm uppercase tracking-wider flex items-center gap-2 transition-all shadow-md ${
                 loading
                   ? "bg-fog/20 text-fog cursor-not-allowed"
@@ -223,6 +227,8 @@ export function Compare() {
             </button>
           </div>
         </div>
+
+        {!result && <section className="compare-explainer signal-panel"><span className="instrument-label">EVERY REVISION TELLS A STORY</span><h2>See what changed.<br />Understand what matters.</h2><div className="compare-capabilities">{[[Hash, 'Specifications', 'Spot numerical and unit changes.'],[ShieldAlert, 'Warnings', 'Review changed safety language.'],[TableIcon, 'Tables & labels', 'Follow changes to their source.']].map(([Icon,title,copy])=><div key={title}><Icon size={23} strokeWidth={1.3}/><h3>{title}</h3><p>{copy}</p></div>)}</div>{documents.length<2&&<button className="studio-button" onClick={()=>{navigateWorkspace("library");}}>Add document revisions <ArrowRight size={15}/></button>}</section>}
 
         {error && (
           <div className="p-4 rounded-xl bg-rust/20 border border-rust/40 text-rust flex items-center gap-3">

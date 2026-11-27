@@ -1,3 +1,4 @@
+import { BrandIdentity } from "../components/BrandIdentity";
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence, useReducedMotion, useScroll, useSpring } from "framer-motion";
 import {
@@ -27,9 +28,9 @@ import {
   MessageSquare,
   Map,
 } from "lucide-react";
-import { API_BASE } from "../config";
 import { useUI } from "../context/UIContext";
 import { useTheme } from "../context/ThemeContext";
+import { useScrollEngine } from "../context/ScrollContext";
 import { ParticleNeuralGlobe } from "../components/ParticleNeuralGlobe";
 import { InteractiveRAGSimulator } from "../components/InteractiveRAGSimulator";
 import { InteractiveRevisionDiffPreview } from "../components/InteractiveRevisionDiffPreview";
@@ -75,6 +76,7 @@ const Marquee = () => {
 
 export function Landing({ onNavigate, onOpenCommandPalette }) {
   const containerRef = useRef(null);
+  const { registerScroller } = useScrollEngine();
   const reduceMotion = useReducedMotion();
   const { scrollYProgress } = useScroll({ container: containerRef });
   const smoothProgress = useSpring(scrollYProgress, {
@@ -108,6 +110,13 @@ export function Landing({ onNavigate, onOpenCommandPalette }) {
     }
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, [workspaceMenuOpen]);
+
+  // Register Lenis + GSAP Scroll Engine on main container
+  useEffect(() => {
+    if (containerRef.current) {
+      registerScroller(containerRef.current);
+    }
+  }, [registerScroller]);
 
   // Track active section as user scrolls
   useEffect(() => {
@@ -223,7 +232,11 @@ export function Landing({ onNavigate, onOpenCommandPalette }) {
   ];
 
   return (
-    <div ref={containerRef} className="h-full flex flex-col overflow-y-auto bg-ink text-parchment relative scroll-smooth">
+    <div
+      ref={containerRef}
+      data-lenis-scroll-container="true"
+      className="h-full flex flex-col overflow-y-auto bg-ink text-parchment relative scroll-smooth"
+    >
       {/* Background Radial Glow Accents — Neutral Silver Atmosphere */}
       <div className="absolute top-[30%] right-0 w-[550px] h-[550px] bg-silver/[0.04] rounded-full blur-[180px] pointer-events-none" />
       <div className="absolute bottom-[20%] left-0 w-[700px] h-[500px] bg-silver/[0.08] rounded-full blur-[200px] pointer-events-none" />
@@ -623,6 +636,7 @@ export function Landing({ onNavigate, onOpenCommandPalette }) {
 
       {/* Main Hero Container */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-6 sm:px-12 lg:px-16 pt-10 sm:pt-14 pb-16 space-y-16 sm:space-y-24">
+        <BrandIdentity />
         {/* Top Hero Section */}
         <div id="overview" className="flex flex-col lg:flex-row items-center gap-10 sm:gap-14 relative scroll-mt-24">
           <motion.div
@@ -732,7 +746,7 @@ export function Landing({ onNavigate, onOpenCommandPalette }) {
               </div>
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 size={14} className="text-brass" />
-                <span>Local & Cloud Dual Mode</span>
+                <span>{privacyMode === "private" ? "Local-only Private Mode" : "Local & Cloud Dual Mode"}</span>
               </div>
             </motion.div>
           </motion.div>

@@ -1,30 +1,35 @@
-import { useState, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { readEventStream } from "../utils/readEventStream";
+import { useState, useRef, useEffect } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   FileText,
   Trash2,
   UploadCloud,
-  FileJson,
   Info,
   X,
-  Layers,
   Search,
   MessageSquare,
   GitCompare,
-  Database,
   Plus,
   ShieldCheck,
   Globe,
   Lock,
   Unlock,
   History,
+  ArrowUpRight,
+  ArrowRight,
+  RefreshCw,
+  Sparkles,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { API_BASE } from "../config";
 import { useUI } from "../context/UIContext";
+import { useScrollerRef } from "../context/ScrollContext";
 import { openDocumentChat } from "../utils/chatSessionStore";
-import { CountUp, Reveal } from "../components/CinematicFX";
-import { WorkspaceEmptyState } from "../components/WorkspaceEmptyState";
+import { Reveal } from "../components/CinematicFX";
+import { WorkspaceEntrance } from "../components/WorkspaceEntrance";
+import { StudioDialog } from "../components/StudioDialog";
+import { workspaceMotion } from "../utils/workspaceMotion";
 
 function formatBytes(bytes, decimals = 1) {
   if (!+bytes) return "0 Bytes";
@@ -35,163 +40,33 @@ function formatBytes(bytes, decimals = 1) {
   return `${(bytes / Math.pow(k, i)).toFixed(dm)} ${sizes[i]}`;
 }
 
-function FileCard({ file, onDelete, onInfo, onTogglePrivacy, activeMode }) {
-  const isPDF = file.type === ".pdf";
+function FileCard({ file, index, onDelete, onInfo, onTogglePrivacy, onCompare, activeMode }) {
   const isPrivate = file.privacy_mode === "private";
-
-  const handleCardClick = () => {
-    openDocumentChat(file.name, file.privacy_mode || activeMode);
-  };
-
-  const navigateToCompare = (e) => {
-    e.stopPropagation();
-    window.location.hash = "compare";
-    const el = document.getElementById("compare");
-    if (el) el.scrollIntoView({ behavior: "smooth" });
-  };
-
-  return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{
-        opacity: 0,
-        scale: 0.9,
-        y: 15,
-        transition: { duration: 0.25 },
-      }}
-      onClick={handleCardClick}
-      className="holo-card relative group p-5 rounded-2xl glass-card hover:border-brass/50 transition-all duration-300 flex flex-col justify-between h-64 overflow-hidden shadow-lg hover:shadow-2xl hover:shadow-brass/10 hover:-translate-y-1 cursor-pointer"
-    >
-      {/* Corner Glow Accent */}
-      <div className={`absolute top-0 right-0 w-28 h-28 rounded-full blur-2xl -mr-8 -mt-8 pointer-events-none transition-all ${
-        isPrivate ? "bg-emerald-500/10 group-hover:bg-emerald-500/20" : "bg-brass/10 group-hover:bg-brass/20"
-      }`} />
-
-      <div>
-        <div className="mb-3 flex justify-between items-start">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-ink/70 border border-fog/15 text-brass">
-              {isPDF ? <FileText size={18} /> : <FileJson size={18} className="text-moss" />}
-            </div>
-            {isPrivate ? (
-              <span className="text-[10px] font-data-mono uppercase tracking-wider text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30 flex items-center gap-1">
-                <Lock size={10} /> Private
-              </span>
-            ) : (
-              <span className="text-[10px] font-data-mono uppercase tracking-wider text-fog/80 bg-ink/60 px-2 py-0.5 rounded-full border border-fog/15 flex items-center gap-1">
-                <Globe size={10} /> Public
-              </span>
-            )}
-          </div>
-
-          {file.multimodal_ready && (
-            <span className="text-[10px] font-data-mono uppercase tracking-wider text-brass bg-brass/15 px-2.5 py-0.5 rounded-full border border-brass/30">
-              Multimodal
-            </span>
-          )}
-        </div>
-
-        <h3
-          className="font-ui font-medium text-parchment line-clamp-2 text-sm mb-2 group-hover:text-brass transition-colors"
-          title={file.name}
-        >
-          {file.name}
-        </h3>
-
-        <div className="flex flex-wrap gap-1.5 text-[11px] text-fog font-ui-label mb-2">
-          {file.pages > 0 && (
-            <span className="px-1.5 py-0.5 rounded bg-ink/50 border border-fog/10">
-              📄 {file.pages} {file.pages === 1 ? "page" : "pages"}
-            </span>
-          )}
-          {file.tables > 0 && (
-            <span className="px-1.5 py-0.5 rounded bg-ink/50 border border-fog/10">
-              📊 {file.tables} tables
-            </span>
-          )}
-          {file.figures > 0 && (
-            <span className="px-1.5 py-0.5 rounded bg-ink/50 border border-fog/10">
-              🖼️ {file.figures} figures
-            </span>
-          )}
-        </div>
-
-        {/* Conversation Activity Pill */}
-        <div className="mt-1">
-          {file.total_queries > 0 ? (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-brass/15 border border-brass/30 text-brass text-[10px] font-data-mono font-medium">
-              <MessageSquare size={10} />
-              {file.total_queries} {file.total_queries === 1 ? "query" : "queries"} asked
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-ink/40 border border-fog/10 text-fog/60 text-[10px] font-data-mono">
-              <MessageSquare size={10} />
-              Click to start chat
-            </span>
-          )}
-        </div>
-      </div>
-
-      <div className="pt-3 border-t border-fog/10 flex items-center justify-between mt-2">
-        <span className="font-data-mono text-fog text-[11px]">
-          {formatBytes(file.size)} &middot; {file.chunks} {file.chunks === 1 ? "chunk" : "chunks"}
-        </span>
-
-        <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-          <button
-            onClick={() => openDocumentChat(file.name, file.privacy_mode || activeMode)}
-            className="p-1.5 rounded-lg bg-ink/60 hover:bg-brass/20 text-fog hover:text-brass transition-colors"
-            title="Open conversation for this document"
-          >
-            <MessageSquare size={14} />
-          </button>
-          <button
-            onClick={() => onTogglePrivacy(file.name, isPrivate ? "normal" : "private")}
-            className={`p-1.5 rounded-lg bg-ink/60 transition-colors ${
-              isPrivate
-                ? "hover:bg-emerald-500/20 text-emerald-400 hover:text-emerald-300"
-                : "hover:bg-fog/20 text-fog hover:text-parchment"
-            }`}
-            title={isPrivate ? "Move to Public Repository" : "Move to Private Air-Gapped Vault"}
-          >
-            {isPrivate ? <Lock size={14} /> : <Unlock size={14} />}
-          </button>
-          <button
-            onClick={navigateToCompare}
-            className="p-1.5 rounded-lg bg-ink/60 hover:bg-cyan/20 text-fog hover:text-cyan transition-colors"
-            title="Compare revisions"
-          >
-            <GitCompare size={14} />
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onInfo(file.name);
-            }}
-            className="p-1.5 rounded-lg bg-ink/60 hover:bg-indigo text-fog hover:text-parchment transition-colors"
-            title="Inspect Metadata & Past Questions"
-          >
-            <Info size={14} />
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete(file.name);
-            }}
-            className="p-1.5 rounded-lg bg-ink/60 hover:bg-rust/20 text-fog hover:text-rust transition-colors"
-            title="Delete Document"
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
-      </div>
-    </motion.div>
-  );
+  const reduced = useReducedMotion();
+  return <motion.article className="document-row" layout={!reduced}
+    initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+    transition={{ duration: workspaceMotion.interface, delay: Math.min(index, 5) * workspaceMotion.stagger }}>
+    <span className="document-row-index">{String(index + 1).padStart(2, "0")}</span>
+    <div className="document-format"><FileText size={20} strokeWidth={1.3} /><span>{file.type?.replace(".", "").toUpperCase() || "FILE"}</span></div>
+    <button className="document-open" onClick={() => openDocumentChat(file.name, file.privacy_mode || activeMode)}>
+      <span>{file.name}</span><small>{file.pages || 0} pages <i>·</i> {file.chunks || 0} chunks <i>·</i> {formatBytes(file.size)}</small>
+    </button>
+    <span className="document-state">{isPrivate ? <Lock size={12} /> : <Globe size={12} />}{isPrivate ? "Private mode" : "Normal mode"}<small>{file.multimodal_ready ? "Multimodal" : "Text indexed"}</small></span>
+    <div className="document-actions">
+      <button onClick={() => openDocumentChat(file.name, file.privacy_mode || activeMode)} aria-label={`Chat with ${file.name}`} title="Open conversation"><MessageSquare size={16} /></button>
+      <button onClick={() => onInfo(file.name)} aria-label={`Inspect ${file.name}`} title="Metadata & past questions"><Info size={16} /></button>
+      <button onClick={() => onTogglePrivacy(file.name, isPrivate ? "normal" : "private")} aria-label={`Move ${file.name} to ${isPrivate ? "normal mode" : "private mode"}`} title="Change document privacy">{isPrivate ? <Lock size={16} /> : <Unlock size={16} />}</button>
+      <button onClick={() => onCompare(file.name)} aria-label={`Compare revisions of ${file.name}`} title="Compare revisions"><GitCompare size={16} /></button>
+      <button onClick={() => onDelete(file.name)} aria-label={`Delete ${file.name}`} title="Delete document"><Trash2 size={16} /></button>
+    </div>
+  </motion.article>;
 }
 
-export function Library() {
+export function Library({ onCompare }) {
+  const { beginActivity, updateActivity } = useUI();
+  const uploadRequest = useRef(null);
+  useEffect(() => () => uploadRequest.current?.abort(), []);
+  const [scrollerRef] = useScrollerRef();
   const [isDragging, setIsDragging] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(null);
   const [selectedDocInfo, setSelectedDocInfo] = useState(null);
@@ -199,9 +74,46 @@ export function Library() {
   const [, setIsInfoLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
-  const { privacyMode, setPrivacyMode, documents: files, refreshDocuments } = useUI();
+  const { privacyMode, setPrivacyMode, isModeLoading, documents: files, refreshDocuments, isDocsLoading, documentsError, refreshAppHealth, appHealth, isHealthLoading } = useUI();
 
+  const offline = appHealth?.tone === "unavailable";
+  const uploadDisabled = offline || isModeLoading || !!uploadProgress;
+  const retryConnection = () => Promise.all([refreshDocuments(privacyMode), refreshAppHealth()]);
   const fileInputRef = useRef(null);
+
+  const handleLoadDemoDocument = async () => {
+    if (uploadDisabled) return;
+    const demoContent = `# Centrifugal Pump Model CP-200 Technical Manual
+Document ID: DOC-ENG-2026-CP200
+Revision: 3.2
+Classification: Standard Engineering
+
+## 1. Operating Conditions and Specifications
+The CP-200 centrifugal pump assembly is rated for a maximum operating pressure of 16 bar at a reference temperature of 20°C.
+When operating above 60°C, apply the temperature derating curve specified in Table 4.1.
+- Maximum Operating Pressure: 16 bar
+- Reference Operating Temperature: 20°C
+- Maximum Continuous Liquid Temperature: 95°C
+- Rotor Nominal Speed: 2950 RPM
+- Recommended Inspection Interval: Every 6 months or 2,500 run hours
+
+## 2. Pre-Start Checklist and Startup Procedures
+Before powering or priming the assembly, confirm the following steps in sequence:
+1. Confirm the suction inlet valve is completely open.
+2. Prime the pump casing and ensure zero air locks in the suction line.
+3. Verify that the impeller shaft rotates freely by manual turn without binding.
+4. Check that mechanical seal barrier fluid is pressurized to 1.5 bar above suction pressure.
+
+## 3. Maintenance Precautions and Electrical Isolation
+Before opening the pump casing or conducting mechanical inspections:
+- Lock out and tag out (LOTO) the 415V electrical supply.
+- Isolate the suction and discharge isolation valves.
+- Depressurize residual hydraulic pressure and verify the local pressure gauge reads 0.0 bar.
+`;
+    const demoFile = new File([demoContent], "CP-200_Pump_Manual.md", { type: "text/markdown" });
+    toast.loading("Indexing sample engineering manual…", { id: "demo-upload", duration: 1500 });
+    await processFile(demoFile);
+  };
 
   const handleInfo = async (name) => {
     setIsInfoLoading(true);
@@ -241,8 +153,8 @@ export function Library() {
       if (res.ok) {
         toast.success(
           newPrivacy === "private"
-            ? `🔒 "${filename}" moved to Private Vault`
-            : `🌐 "${filename}" moved to Public Repository`
+            ? `🔒 "${filename}" moved to Private mode`
+            : `🌐 "${filename}" moved to Normal mode`
         );
         refreshDocuments(privacyMode);
         window.dispatchEvent(new Event("documentUpdated"));
@@ -263,6 +175,7 @@ export function Library() {
         method: "DELETE",
       });
       if (res.ok) {
+        beginActivity("delete", "Document removed", { phase: "done", detail: filename });
         toast.success(`Deleted ${filename}`);
         refreshDocuments(privacyMode);
         window.dispatchEvent(new Event("documentUpdated"));
@@ -276,15 +189,19 @@ export function Library() {
   };
 
   const processFile = async (file) => {
+    if (uploadDisabled) return;
     const formData = new FormData();
     formData.append("file", file);
 
-    setUploadProgress({ phase: "uploading", percent: 15 });
+    const controller = new AbortController(); uploadRequest.current = controller;
+    const operation = beginActivity("upload", "Sending document…", { detail: file.name });
+    setUploadProgress({ phase: "uploading", percent: 0 });
 
     try {
-      const response = await fetch(`${API_BASE}/upload`, {
+      const response = await fetch(`${API_BASE}/upload?privacy_mode=${privacyMode}`, {
         method: "POST",
         body: formData,
+        signal: controller.signal,
       });
 
       if (!response.ok) {
@@ -292,45 +209,27 @@ export function Library() {
         throw new Error(err.detail || "Upload failed");
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-
-      let done = false;
-      while (!done) {
-        const { value, done: readerDone } = await reader.read();
-        done = readerDone;
-        if (value) {
-          const textChunk = decoder.decode(value, { stream: true });
-          const lines = textChunk.split("\n");
-          for (const line of lines) {
-            if (line.startsWith("data: ")) {
-              try {
-                const data = JSON.parse(line.substring(6));
-                if (data.type === "progress") {
-                  setUploadProgress({
-                    phase: data.phase,
-                    percent: data.percent,
-                    detail: data.detail,
-                  });
-                } else if (data.type === "done") {
-                  setUploadProgress(null);
-                  toast.success(`Indexed ${data.filename} (${data.chunks_added} chunks) in ${privacyMode === "private" ? "Private Vault" : "Public Repository"}`);
-                  refreshDocuments(privacyMode);
-                  window.dispatchEvent(new Event("documentUpdated"));
-                } else if (data.type === "error") {
-                  setUploadProgress(null);
-                  toast.error(data.message);
-                }
-              } catch (e) {
-                console.error("Parse error", e);
-              }
-            }
-          }
+      let completed = false;
+      for await (const data of readEventStream(response.body)) {
+        if (data.type === "progress") {
+          setUploadProgress({ phase: data.phase, percent: data.percent, detail: data.detail });
+          updateActivity(operation, { phase: "indexing", backendPhase: data.phase, percent: data.percent, label: data.phase, detail: data.detail || file.name });
+        } else if (data.type === "done") {
+          completed = true;
+          updateActivity(operation, { phase: "done", label: "Document indexed", detail: `${data.chunks_added} chunks stored` });
+          toast.success(`Indexed ${data.filename} (${data.chunks_added} chunks) in ${privacyMode === "private" ? "Private mode" : "Normal mode"}`);
+          await refreshDocuments(privacyMode);
+          window.dispatchEvent(new Event("documentUpdated"));
+        } else if (data.type === "error") {
+          throw new Error(data.message || "Document indexing failed.");
         }
       }
+      if (!completed) throw new Error("The upload connection ended before indexing completed. Check your library before retrying.");
+      setUploadProgress(null);
     } catch (err) {
       console.error(err);
       setUploadProgress(null);
+      updateActivity(operation, { phase: "error", label: "Upload not confirmed", detail: err.message });
       toast.error(err.message || "Failed to upload document");
     }
 
@@ -349,7 +248,7 @@ export function Library() {
 
   const handleDragEnter = (e) => {
     e.preventDefault();
-    setIsDragging(true);
+    setIsDragging(!uploadDisabled);
   };
 
   const handleDragLeave = (e) => {
@@ -380,7 +279,9 @@ export function Library() {
 
   return (
     <div
-      className="h-full p-6 sm:p-10 overflow-y-auto relative max-w-7xl mx-auto"
+      ref={scrollerRef}
+      data-lenis-scroll-container="true"
+      className="library-workspace h-full overflow-y-auto relative"
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
@@ -392,7 +293,7 @@ export function Library() {
             <UploadCloud size={64} className="animate-bounce" />
             <h2 className="font-hero text-2xl">Drop document to ingest</h2>
             <p className="font-ui-label text-sm text-fog">
-              Ingesting to {isPrivate ? "Private Air-Gapped Vault" : "Public Knowledge Repository"}
+              Ingesting to {isPrivate ? "Private mode" : "Normal mode"}
             </p>
           </div>
         </div>
@@ -410,432 +311,214 @@ export function Library() {
         </div>
       )}
 
-      {/* Atmospheric Ambient Glows */}
-      <div className={`absolute top-0 right-1/4 w-[600px] h-[400px] rounded-full blur-[180px] pointer-events-none transition-colors duration-500 ${
-        isPrivate ? "bg-emerald-500/[0.06]" : "bg-brass/[0.05]"
-      }`} />
-      <div className="absolute bottom-10 left-10 w-[500px] h-[400px] bg-parchment/[0.03] rounded-full blur-[180px] pointer-events-none" />
+      <WorkspaceEntrance number="03" eyebrow="Your source material" title={<>Your source <span className="heading-silver">of truth.</span></>}
+        description="Collect your manuals, drawings and notes. Search, inspect and build on what you know.">
+        <button className="studio-button studio-button-primary" disabled={uploadDisabled} onClick={() => fileInputRef.current?.click()}><Plus size={17} /> Add document <ArrowUpRight size={18} /></button>
+      </WorkspaceEntrance>
+      <input type="file" ref={fileInputRef} onChange={e => { if (e.target.files?.[0]) processFile(e.target.files[0]); }} accept=".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv,.jpg,.jpeg,.png,.webp" className="hidden" />
 
-      {/* Mode Isolation Tabs Header */}
-      <Reveal>
-        <div className="mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-ink/70 p-2 sm:p-2.5 rounded-2xl border border-fog/15 backdrop-blur-xl">
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
-              onClick={() => setPrivacyMode("normal")}
-              className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-ui-label transition-all cursor-pointer ${
-                !isPrivate
-                  ? "bg-brass text-white font-semibold shadow-lg shadow-brass/30"
-                  : "text-fog hover:text-parchment hover:bg-ink/40"
-              }`}
-            >
-              <Globe size={16} />
-              <span>🌐 Public Repository</span>
-              {!isPrivate && (
-                <span className="ml-1 px-1.5 py-0.2 rounded-full bg-white/20 text-[10px]">
-                  {files.length}
-                </span>
-              )}
-            </button>
-            <button
-              onClick={() => setPrivacyMode("private")}
-              className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-ui-label transition-all cursor-pointer ${
-                isPrivate
-                  ? "bg-emerald-600 text-white font-semibold shadow-lg shadow-emerald-600/30"
-                  : "text-fog hover:text-parchment hover:bg-ink/40"
-              }`}
-            >
-              <ShieldCheck size={16} />
-              <span>🔒 Private Vault (Air-Gapped)</span>
-              {isPrivate && (
-                <span className="ml-1 px-1.5 py-0.2 rounded-full bg-white/20 text-[10px]">
-                  {files.length}
-                </span>
-              )}
-            </button>
-          </div>
-
-          <div className="text-[11px] font-data-mono text-fog px-2">
-            Mode: <span className={isPrivate ? "text-emerald-400 font-bold" : "text-brass font-bold"}>
-              {isPrivate ? "Air-Gapped Local" : "Public Multimodal"}
-            </span>
-          </div>
-        </div>
-      </Reveal>
-
-      {/* Air-Gapped Mode Security Notice */}
-      {isPrivate && (
-        <Reveal>
-          <div className="mb-6 p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/40 text-emerald-200 flex items-start gap-3.5 shadow-xl">
-            <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 shrink-0">
-              <ShieldCheck size={22} />
-            </div>
-            <div>
-              <h4 className="font-hero text-sm text-emerald-300 font-semibold mb-0.5">
-                Isolated Private Document Vault Active
-              </h4>
-              <p className="font-ui-label text-xs text-emerald-300/80 leading-relaxed">
-                Documents in this vault are strictly air-gapped. Public documents are completely excluded from indexing, vector search, and Ollama LLM context. No questions or chunks leave your local device.
-              </p>
-            </div>
-          </div>
-        </Reveal>
-      )}
-
-      {/* Main Header */}
-      <Reveal>
-        <header className="mb-8 flex flex-col sm:flex-row justify-between sm:items-end gap-4 pb-6 border-b border-fog/10 relative z-10">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className={`px-2.5 py-0.5 rounded-full text-xs font-data-mono border uppercase tracking-widest ${
-                isPrivate
-                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                  : "bg-brass/15 text-brass border-brass/30"
-              }`}>
-                {isPrivate ? "Air-Gapped Vault" : "Knowledge Repository"}
-              </span>
-            </div>
-            <h1 className="text-3xl sm:text-4xl text-parchment font-semibold tracking-tight">
-              {isPrivate ? "Private Document" : "Engineering Document"}{" "}
-              <span className={`font-serif italic font-normal ${isPrivate ? "text-emerald-400" : "text-[#e10600]"}`}>
-                {isPrivate ? "Vault" : "Library"}
-              </span>
-            </h1>
-            <p className="font-body text-fog text-sm sm:text-base max-w-xl mt-1 leading-relaxed">
-              {isPrivate
-                ? "Confidential blueprints and air-gapped documents processed locally with table and coordinate extraction."
-                : "Multimodal document indexing with table preservation, page coordinate mapping, and past conversation memory."}
-            </p>
-          </div>
-
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-ui-label text-white shadow-lg cursor-pointer self-start sm:self-auto hover:scale-[1.02] active:scale-[0.98] transition-all ${
-              isPrivate
-                ? "bg-emerald-600 shadow-emerald-600/30 hover:bg-emerald-500"
-                : "btn-signal shadow-brass/25"
-            }`}
-          >
-            <Plus size={18} />
-            <span>Add {isPrivate ? "Private" : "Public"} Document</span>
-          </button>
-
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={(e) => {
-              if (e.target.files && e.target.files.length > 0) {
-                processFile(e.target.files[0]);
-              }
-            }}
-            accept=".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv,.jpg,.jpeg,.png,.webp"
-            className="hidden"
-          />
-        </header>
-      </Reveal>
-
-      {/* Metrics Banner */}
-      <Reveal delay={0.05}>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-8 relative z-10">
-          {[
-            { label: isPrivate ? "Private Docs" : "Total Documents", value: files.length, icon: Database, color: isPrivate ? "text-emerald-400" : "text-[#e10600]" },
-            { label: "Total Pages", value: totalPages, icon: FileText, color: "text-[#c0c0c0]" },
-            { label: "Vector Chunks", value: totalChunks, icon: Layers, color: "text-[#c0c0c0]" },
-            { label: "Questions Asked", value: totalQueries, icon: MessageSquare, color: isPrivate ? "text-emerald-400" : "text-[#e10600]" },
-          ].map((stat, i) => {
-            const IconC = stat.icon;
-            return (
-              <div key={i} className="holo-card p-4 rounded-xl glass-card flex items-center justify-between border border-fog/15 hover:border-brass/40 transition-all duration-300">
-                <div>
-                  <div className="font-data-mono text-2xl font-bold text-parchment">
-                    <CountUp value={stat.value} />
-                  </div>
-                  <div className="font-ui-label text-xs text-fog uppercase tracking-wider mt-0.5">
-                    {stat.label}
-                  </div>
-                </div>
-                <div className={`p-2.5 rounded-xl bg-ink/70 border border-fog/15 ${stat.color} shadow-sm`}>
-                  <IconC size={20} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Reveal>
-
-      {/* Search and Filters Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
-        <div className="relative w-full sm:w-72">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fog" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search documents by name..."
-            className="w-full bg-indigo/30 border border-fog/20 rounded-xl pl-10 pr-4 py-2 text-xs font-ui-label text-parchment placeholder:text-fog/70 focus:outline-none focus:border-brass transition-colors"
-          />
-        </div>
-
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          {[
-            { id: "all", label: "All Formats" },
-            { id: "pdf", label: "PDFs" },
-            { id: "md", label: "Markdown" },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setTypeFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-ui-label transition-colors cursor-pointer ${
-                typeFilter === tab.id
-                  ? isPrivate
-                    ? "bg-emerald-600 text-white font-semibold shadow-md shadow-emerald-600/25"
-                    : "bg-brass text-white font-semibold shadow-md shadow-brass/25"
-                  : "bg-indigo/30 text-fog hover:text-parchment border border-fog/15"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+      <div className="library-mode-bar" role="group" aria-label="Document privacy mode">
+        <div>{[{ mode: "normal", label: "Normal mode", icon: Globe }, { mode: "private", label: "Private mode", icon: Lock }].map(({ mode, label, icon: Icon }) => <button key={mode} disabled={uploadDisabled} aria-pressed={privacyMode === mode} onClick={() => setPrivacyMode(mode)}><Icon size={14} />{label}{privacyMode === mode && <span className="mode-marker" />}</button>)}</div>
+        <span>{isPrivate ? "LOCAL RETRIEVAL / PRIVATE SOURCES" : "YOUR DOCUMENTS / CONNECTED CONTEXT"}</span>
       </div>
+      {isPrivate && <p className="private-notice"><ShieldCheck size={17} />Private mode keeps this library separate from normal-mode sources and uses your configured local services.</p>}
 
-      {/* Document Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-        <AnimatePresence>
-          {filteredFiles.map((file) => (
-            <FileCard
-              key={file.name}
-              file={file}
-              onDelete={handleDelete}
-              onInfo={handleInfo}
-              onTogglePrivacy={handleTogglePrivacy}
-              activeMode={privacyMode}
-            />
-          ))}
-        </AnimatePresence>
+      <Reveal className="library-composition">
+        {offline ? <section className="library-feature signal-panel offline-feature" aria-label="Library connection">
+          <span className="instrument-label">DOCUMENT LIBRARY</span>
+          <h2>Reconnect your library.</h2>
+          <p>Start the document service, then retry to see your sources and resume uploads.</p>
+          <button className="studio-button" disabled={isHealthLoading || isDocsLoading} onClick={retryConnection}><RefreshCw size={16} />{isHealthLoading || isDocsLoading ? "Checking connection…" : "Retry connection"}</button>
+        </section> : <section className="library-feature signal-panel" aria-label={files.length ? "Featured document" : "Start your library"}>
+          <div className="feature-topline"><span>{files.length ? "IN FOCUS / SOURCE 01" : "YOUR NEXT DISCOVERY"}</span><ArrowUpRight size={20} /></div>
+          <img className="library-source-art" src="/assets/book/rag-index-page.svg" alt="" aria-hidden="true" />
+          <div className="feature-copy"><span className="workspace-kicker">{files.length ? "Continue investigating" : "From document to understanding"}</span><h2>{files.length ? files[0].name : "Great questions start with a source."}</h2><p>{files.length ? `${files[0].pages || 0} pages · ${files[0].tables || 0} tables · ${files[0].figures || 0} figures` : "Add a manual, drawing, spreadsheet or note. Give your next question something to build on."}</p>
+          <button className="studio-text-button" disabled={isDocsLoading || !!uploadProgress} onClick={() => files.length ? openDocumentChat(files[0].name, files[0].privacy_mode || privacyMode) : fileInputRef.current?.click()}>{files.length ? "Open conversation" : "Bring your first source"}<ArrowRight size={17} /></button></div>
+        </section>}
+        <aside className="library-side">
+          <section className="library-ledger" aria-label="Library totals"><div className="workspace-kicker">At a glance <span>/ LIVE LIBRARY</span></div><dl>{[["Documents", files.length], ["Pages indexed", totalPages], ["Vector chunks", totalChunks], ["Questions asked", totalQueries]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{isDocsLoading || documentsError ? "—" : value.toLocaleString()}</dd></div>)}</dl></section>
 
-        {/* Dropzone Card */}
-        <div
-          onClick={() => fileInputRef.current?.click()}
-          className="suggestion-card p-5 rounded-2xl border-2 border-dashed border-fog/20 hover:border-brass/50 bg-indigo/15 hover:bg-indigo/30 transition-all flex flex-col items-center justify-center text-center h-64 cursor-pointer group"
-        >
-          <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-3 group-hover:scale-110 transition-transform ${
-            isPrivate ? "bg-emerald-500/10 border border-emerald-500/20 text-emerald-400" : "bg-brass/10 border border-brass/20 text-brass"
-          }`}>
-            <UploadCloud size={24} />
-          </div>
-          <span className="font-ui font-semibold text-sm text-parchment mb-1 group-hover:text-brass transition-colors">
-            Upload to {isPrivate ? "Private Vault" : "Public Library"}
-          </span>
-          <span className="font-ui-label text-xs text-fog max-w-[20ch]">
-            Drop files here or click to browse
-          </span>
-          <div className="mt-3 flex gap-1 text-[10px] font-data-mono text-fog/70">
-            <span>PDF</span> &middot; <span>MD</span> &middot; <span>CSV</span> &middot; <span>IMG</span>
-          </div>
+        </aside>
+      </Reveal>
+
+      <section className="library-collection" aria-label="Document collection" aria-busy={isDocsLoading}>
+        <div className="collection-title"><h2>The collection<span>{isDocsLoading || documentsError ? "—" : String(files.length).padStart(2, "0")}</span></h2><span>SEARCH. INSPECT. CONNECT.</span></div>
+        <div className="collection-toolbar"><label className="collection-search"><Search size={17} /><span className="sr-only">Search documents by name</span><input type="search" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Find a document…" /></label>
+          <div className="collection-filters" role="group" aria-label="Filter by document format">{[{ id: "all", label: "All formats" }, { id: "pdf", label: "PDF" }, { id: "md", label: "Markdown" }].map(tab => <button key={tab.id} onClick={() => setTypeFilter(tab.id)} aria-pressed={typeFilter === tab.id}>{tab.label}</button>)}</div>
         </div>
-      </div>
-
-      {files.length === 0 && (
-        <WorkspaceEmptyState
-          className="mt-6"
-          isPrivate={isPrivate}
-          title={isPrivate ? "Your private vault is ready for its first source" : "Build an evidence library before you investigate"}
-          description={
-            isPrivate
-              ? "Add a confidential manual, drawing, or workbook. It will remain isolated from normal-mode documents."
-              : "Upload a technical source to index its text, tables, figures, and page-level evidence for grounded chat."
-          }
-          actionLabel={isPrivate ? "Upload private document" : "Add first document"}
-          onAction={() => fileInputRef.current?.click()}
-        />
-      )}
-
-      {files.length > 0 && filteredFiles.length === 0 && (
-        <div className="mt-6 rounded-2xl border border-fog/15 bg-indigo/20 p-5 text-center">
-          <p className="font-ui text-sm font-semibold text-parchment">No documents match this view</p>
-          <p className="mt-1 text-xs text-fog">Try a different name or reset the format filter.</p>
-          <button
-            type="button"
-            onClick={() => {
-              setSearchQuery("");
-              setTypeFilter("all");
-            }}
-            className="mt-3 rounded-lg border border-fog/20 px-3 py-1.5 text-xs font-ui-label text-fog transition-colors hover:border-brass/40 hover:text-parchment"
-          >
-            Reset filters
-          </button>
-        </div>
-      )}
+        {isDocsLoading ? <div className="library-skeleton" role="status"><span className="sr-only">Loading your document library</span>{[0,1,2].map(i => <div key={i}><span /><span /><span /></div>)}</div>
+        : documentsError ? <div className="collection-empty" role="alert"><Info size={24} /><h3>Your library is out of reach.</h3><p>{documentsError}</p><button className="studio-button" onClick={retryConnection}><RefreshCw size={15} />Try again</button></div>
+        : filteredFiles.length ? <div className="document-list"><AnimatePresence initial={false}>{filteredFiles.map((file, index) => <FileCard key={file.name} file={file} index={index} onDelete={handleDelete} onInfo={handleInfo} onTogglePrivacy={handleTogglePrivacy} onCompare={onCompare} activeMode={privacyMode} />)}</AnimatePresence></div>
+        : <div className="collection-empty"><FileText size={24} /><h3>{files.length ? "No matching sources." : "Your collection starts here."}</h3><p>{files.length ? "Try another name or format to find what you need." : "Upload your first document or load a sample technical manual to test the intelligence pipeline."}</p><div className="flex flex-wrap items-center justify-center gap-3 mt-4"><button className="studio-button studio-button-primary" disabled={!files.length && uploadDisabled} onClick={() => { if (files.length) { setSearchQuery(""); setTypeFilter("all"); } else fileInputRef.current?.click(); }}>{files.length ? "Reset filters" : "Add first document"}<ArrowUpRight size={16} /></button>{!files.length && <button className="studio-button" disabled={uploadDisabled} onClick={handleLoadDemoDocument}><Sparkles size={14} className="text-[var(--brand-red)]" />Load demo manual</button>}</div></div>}
+        <div className="collection-footer"><span>{isDocsLoading ? "Loading sources…" : documentsError ? "Connection unavailable" : `${filteredFiles.length} of ${files.length} sources`}</span><span>PDF · DOCX · XLSX · PPTX · MD · TXT · CSV · IMAGES</span></div>
+      </section>
 
       {/* Document Info & Conversation History Modal */}
-      <AnimatePresence>
+      <StudioDialog
+        open={Boolean(selectedDocInfo)}
+        onClose={() => setSelectedDocInfo(null)}
+        labelledBy="document-inspector-title"
+        className="document-dialog"
+      >
         {selectedDocInfo && (
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/80 backdrop-blur-md p-4"
-            onClick={() => setSelectedDocInfo(null)}
+            initial={{ opacity: 0, scale: 0.95, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 16 }}
+            className="bg-[var(--theme-surface)] border border-[var(--theme-border-strong)] p-6 sm:p-8 rounded-lg max-w-2xl w-full max-h-[85vh] overflow-y-auto relative shadow-2xl text-[var(--theme-text)]"
           >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-indigo border border-brass/30 p-6 sm:p-8 rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto relative shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
+            <button
+              aria-label="Close document inspector"
+              onClick={() => setSelectedDocInfo(null)}
+              className="absolute top-5 right-5 text-[var(--theme-muted)] hover:text-[var(--brand-red)] transition-colors cursor-pointer"
             >
+              <X size={20} />
+            </button>
+
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 rounded text-[10px] font-data-mono bg-[var(--theme-surface-hover)] text-[var(--brand-silver)] border border-[var(--theme-border)]">
+                Document Intelligence Inspector
+              </span>
+              {selectedDocInfo.privacy_mode === "private" ? (
+                <span className="px-2 py-0.5 rounded text-[10px] font-data-mono bg-[var(--theme-surface-hover)] text-[var(--brand-silver)] border border-[var(--theme-border)] flex items-center gap-1">
+                  <Lock size={10} /> Private mode
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded text-[10px] font-data-mono bg-[var(--theme-bg)] text-[var(--theme-muted)] border border-[var(--theme-border)] flex items-center gap-1">
+                  <Globe size={10} /> Normal mode
+                </span>
+              )}
+            </div>
+
+            <h2 id="document-inspector-title" className="font-hero text-2xl text-[var(--theme-text)] mb-6 pr-8 truncate" title={selectedDocInfo.name}>
+              {selectedDocInfo.name}
+            </h2>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-6">
+              <div className="bg-[var(--theme-bg)] p-3.5 rounded-lg border border-[var(--theme-border)] flex flex-col items-center justify-center">
+                <span className="font-data-mono text-xl font-bold text-[var(--brand-silver)]">{selectedDocInfo.pages || 0}</span>
+                <span className="font-ui-label text-[10px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Pages</span>
+              </div>
+              <div className="bg-[var(--theme-bg)] p-3.5 rounded-lg border border-[var(--theme-border)] flex flex-col items-center justify-center">
+                <span className="font-data-mono text-xl font-bold text-[var(--theme-text)]">{selectedDocInfo.chunks || 0}</span>
+                <span className="font-ui-label text-[10px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Chunks</span>
+              </div>
+              <div className="bg-[var(--theme-bg)] p-3.5 rounded-lg border border-[var(--theme-border)] flex flex-col items-center justify-center">
+                <span className="font-data-mono text-xl font-bold text-[var(--brand-silver)]">{selectedDocInfo.tables || 0}</span>
+                <span className="font-ui-label text-[10px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Tables</span>
+              </div>
+              <div className="bg-[var(--theme-bg)] p-3.5 rounded-lg border border-[var(--theme-border)] flex flex-col items-center justify-center">
+                <span className="font-data-mono text-xl font-bold text-[var(--brand-red)]">{selectedDocInfo.figures || 0}</span>
+                <span className="font-ui-label text-[10px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Figures</span>
+              </div>
+            </div>
+
+            {/* Past Inquiries & Questions Section */}
+            <div className="mb-6 p-4 rounded-lg bg-[var(--theme-bg)] border border-[var(--theme-border)]">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <History size={16} className="text-[var(--brand-red)]" />
+                  <h3 className="font-ui font-semibold text-sm text-[var(--theme-text)]">
+                    Past Questions & Conversation Memory
+                  </h3>
+                </div>
+                <span className="font-data-mono text-xs text-[var(--brand-silver)]">
+                  {selectedDocInfo.total_queries || 0} query(s) recorded
+                </span>
+              </div>
+
+              {docConversations && docConversations.length > 0 && docConversations[0]?.messages?.length > 0 ? (
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  {docConversations[0].messages
+                    .filter((m) => m.role === "user")
+                    .map((m, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2.5 rounded-lg bg-[var(--theme-surface)] border border-[var(--theme-border)] text-xs text-[var(--theme-text)] flex items-start gap-2"
+                      >
+                        <span className="text-[var(--brand-red)] font-bold">Q{idx + 1}:</span>
+                        <span className="line-clamp-2">{m.content}</span>
+                      </div>
+                    ))}
+                </div>
+              ) : selectedDocInfo.last_query ? (
+                <div className="p-2.5 rounded-lg bg-[var(--theme-surface)] border border-[var(--theme-border)] text-xs text-[var(--theme-text)] flex items-start gap-2">
+                  <span className="text-[var(--brand-red)] font-bold">Latest:</span>
+                  <span>"{selectedDocInfo.last_query}"</span>
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--theme-muted)] italic py-2">
+                  No questions have been asked for this document yet. Click below to start inquiring.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2.5 bg-[var(--theme-bg)] p-4 rounded-lg border border-[var(--theme-border)] text-xs font-data-mono text-[var(--theme-muted)]">
+              <div className="flex justify-between">
+                <span>File Size:</span>
+                <span className="text-[var(--theme-text)]">{formatBytes(selectedDocInfo.size)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Multimodal Status:</span>
+                <span className="text-[var(--brand-silver)]">
+                  {selectedDocInfo.multimodal_ready ? "Ready (Page-Aware Extracted)" : "Standard Text"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Privacy Tier:</span>
+                <span className={selectedDocInfo.privacy_mode === "private" ? "text-[var(--brand-silver)]" : "text-[var(--theme-text)]"}>
+                  {selectedDocInfo.privacy_mode === "private" ? "Private mode" : "Normal mode"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Uploaded At:</span>
+                <span className="text-[var(--theme-text)]">
+                  {selectedDocInfo.uploaded_at ? new Date(selectedDocInfo.uploaded_at).toLocaleString() : "Pre-indexed"}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap justify-between items-center gap-3">
               <button
-                onClick={() => setSelectedDocInfo(null)}
-                className="absolute top-5 right-5 text-fog hover:text-brass transition-colors cursor-pointer"
+                onClick={() => {
+                  handleTogglePrivacy(
+                    selectedDocInfo.name,
+                    selectedDocInfo.privacy_mode === "private" ? "normal" : "private"
+                  );
+                  setSelectedDocInfo((prev) => ({
+                    ...prev,
+                    privacy_mode: prev.privacy_mode === "private" ? "normal" : "private",
+                  }));
+                }}
+                className="px-4 py-2 rounded-lg border border-[var(--theme-border)] text-[var(--theme-muted)] hover:text-[var(--theme-text)] text-xs font-ui-label cursor-pointer transition-colors"
               >
-                <X size={22} />
+                {selectedDocInfo.privacy_mode === "private" ? "Move to normal mode" : "Move to private mode"}
               </button>
 
-              <div className="flex items-center gap-2 mb-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-data-mono bg-brass/15 text-brass border border-brass/30">
-                  Document Intelligence Inspector
-                </span>
-                {selectedDocInfo.privacy_mode === "private" ? (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-data-mono bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                    <Lock size={10} /> Private Mode
-                  </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-data-mono bg-ink/50 text-fog border border-fog/20 flex items-center gap-1">
-                    <Globe size={10} /> Public Mode
-                  </span>
-                )}
-              </div>
-
-              <h2 className="font-hero text-2xl text-parchment mb-6 pr-8 truncate" title={selectedDocInfo.name}>
-                {selectedDocInfo.name}
-              </h2>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-6">
-                <div className="bg-ink/50 p-3.5 rounded-xl border border-fog/10 flex flex-col items-center justify-center">
-                  <span className="font-data-mono text-xl font-bold text-brass">{selectedDocInfo.pages || 0}</span>
-                  <span className="font-ui-label text-[10px] text-fog uppercase tracking-wider mt-1">Pages</span>
-                </div>
-                <div className="bg-ink/50 p-3.5 rounded-xl border border-fog/10 flex flex-col items-center justify-center">
-                  <span className="font-data-mono text-xl font-bold text-parchment">{selectedDocInfo.chunks || 0}</span>
-                  <span className="font-ui-label text-[10px] text-fog uppercase tracking-wider mt-1">Chunks</span>
-                </div>
-                <div className="bg-ink/50 p-3.5 rounded-xl border border-fog/10 flex flex-col items-center justify-center">
-                  <span className="font-data-mono text-xl font-bold text-cyan">{selectedDocInfo.tables || 0}</span>
-                  <span className="font-ui-label text-[10px] text-fog uppercase tracking-wider mt-1">Tables</span>
-                </div>
-                <div className="bg-ink/50 p-3.5 rounded-xl border border-fog/10 flex flex-col items-center justify-center">
-                  <span className="font-data-mono text-xl font-bold text-moss">{selectedDocInfo.figures || 0}</span>
-                  <span className="font-ui-label text-[10px] text-fog uppercase tracking-wider mt-1">Figures</span>
-                </div>
-              </div>
-
-              {/* Past Inquiries & Questions Section */}
-              <div className="mb-6 p-4 rounded-xl bg-ink/60 border border-fog/15">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <History size={16} className="text-brass" />
-                    <h3 className="font-ui font-semibold text-sm text-parchment">
-                      Past Questions & Conversation Memory
-                    </h3>
-                  </div>
-                  <span className="font-data-mono text-xs text-brass">
-                    {selectedDocInfo.total_queries || 0} query(s) recorded
-                  </span>
-                </div>
-
-                {docConversations && docConversations.length > 0 && docConversations[0]?.messages?.length > 0 ? (
-                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                    {docConversations[0].messages
-                      .filter((m) => m.role === "user")
-                      .map((m, idx) => (
-                        <div
-                          key={idx}
-                          className="p-2.5 rounded-lg bg-indigo/40 border border-fog/10 text-xs text-parchment flex items-start gap-2"
-                        >
-                          <span className="text-brass font-bold">Q{idx + 1}:</span>
-                          <span className="line-clamp-2">{m.content}</span>
-                        </div>
-                      ))}
-                  </div>
-                ) : selectedDocInfo.last_query ? (
-                  <div className="p-2.5 rounded-lg bg-indigo/40 border border-fog/10 text-xs text-parchment flex items-start gap-2">
-                    <span className="text-brass font-bold">Latest:</span>
-                    <span>"{selectedDocInfo.last_query}"</span>
-                  </div>
-                ) : (
-                  <p className="text-xs text-fog italic py-2">
-                    No questions have been asked for this document yet. Click below to start inquiring.
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-2.5 bg-ink/40 p-4 rounded-xl border border-fog/10 text-xs font-data-mono text-fog">
-                <div className="flex justify-between">
-                  <span>File Size:</span>
-                  <span className="text-parchment">{formatBytes(selectedDocInfo.size)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Multimodal Status:</span>
-                  <span className="text-brass">
-                    {selectedDocInfo.multimodal_ready ? "Ready (Page-Aware Extracted)" : "Standard Text"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Privacy Tier:</span>
-                  <span className={selectedDocInfo.privacy_mode === "private" ? "text-emerald-400" : "text-parchment"}>
-                    {selectedDocInfo.privacy_mode === "private" ? "Air-Gapped Private Vault" : "Public Knowledge Repository"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Uploaded At:</span>
-                  <span className="text-parchment">
-                    {selectedDocInfo.uploaded_at ? new Date(selectedDocInfo.uploaded_at).toLocaleString() : "Pre-indexed"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-6 flex flex-wrap justify-between items-center gap-3">
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setSelectedDocInfo(null)}
+                  className="px-4 py-2 rounded-lg text-[var(--theme-muted)] hover:text-[var(--theme-text)] text-xs font-ui-label cursor-pointer"
+                >
+                  Close
+                </button>
                 <button
                   onClick={() => {
-                    handleTogglePrivacy(
-                      selectedDocInfo.name,
-                      selectedDocInfo.privacy_mode === "private" ? "normal" : "private"
-                    );
-                    setSelectedDocInfo((prev) => ({
-                      ...prev,
-                      privacy_mode: prev.privacy_mode === "private" ? "normal" : "private",
-                    }));
+                    const docName = selectedDocInfo.name;
+                    const mode = selectedDocInfo.privacy_mode || privacyMode;
+                    setSelectedDocInfo(null);
+                    openDocumentChat(docName, mode);
                   }}
-                  className="px-4 py-2 rounded-xl border border-fog/20 text-fog hover:text-parchment text-xs font-ui-label cursor-pointer transition-colors"
+                  className="studio-button studio-button-primary px-5 py-2 text-xs font-ui-label transition-colors cursor-pointer flex items-center gap-1.5"
                 >
-                  {selectedDocInfo.privacy_mode === "private" ? "Move to Public" : "Move to Private"}
+                  <MessageSquare size={14} />
+                  <span>Open Past Conversation</span>
                 </button>
-
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setSelectedDocInfo(null)}
-                    className="px-4 py-2 rounded-xl text-fog hover:text-parchment text-xs font-ui-label cursor-pointer"
-                  >
-                    Close
-                  </button>
-                  <button
-                    onClick={() => {
-                      const docName = selectedDocInfo.name;
-                      const mode = selectedDocInfo.privacy_mode || privacyMode;
-                      setSelectedDocInfo(null);
-                      openDocumentChat(docName, mode);
-                    }}
-                    className="btn-signal px-5 py-2 text-white font-semibold rounded-xl text-xs font-ui-label transition-colors cursor-pointer flex items-center gap-1.5"
-                  >
-                    <MessageSquare size={14} />
-                    <span>Open Past Conversation</span>
-                  </button>
-                </div>
               </div>
-            </motion.div>
+            </div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </StudioDialog>
     </div>
   );
 }

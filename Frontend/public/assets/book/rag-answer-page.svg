@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1920" viewBox="0 0 1400 1920" role="img"><title>Questions to evidence — RAG retrieval</title><desc>A question searches semantic and lexical indexes. Fusion and reranking select context for a language model, which generates an answer with source citations.</desc><defs><marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L11 6 L1 11" fill="none" stroke="#E10600" stroke-width="2"/></marker><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#2A2A2A" stroke-opacity=".08" stroke-width="1"/></pattern></defs>
+<rect x="0" y="0" width="1400" height="1920" rx="0" fill="#C0C0C0" stroke="none" stroke-width="2"/>
+<rect x="34" y="34" width="1332" height="1852" rx="0" fill="none" stroke="#2A2A2A" stroke-width="2"/>
+<rect x="50" y="50" width="1300" height="1820" rx="0" fill="url(#grid)" stroke="none" stroke-width="2"/>
+<text x="85" y="112" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" letter-spacing="3">DOCUMIND  /  THE RAG ATLAS</text>
+<text x="1130" y="112" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" letter-spacing="0">PLATE 02</text>
+<path d="M85 145H1315" fill="none" stroke="#2A2A2A" stroke-width="3" stroke-linejoin="round"/>
+<rect x="85" y="176" width="9" height="27" rx="0" fill="#E10600" stroke="none" stroke-width="2"/>
+<text x="111" y="199" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" letter-spacing="2">RETRIEVAL-AUGMENTED GENERATION</text>
+<path d="M85 1820H1315" fill="none" stroke="#2A2A2A" stroke-width="2" stroke-linejoin="round"/>
+<text x="85" y="1860" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="1">SOURCE  →  CONTEXT  →  INTELLIGENCE</text>
+<text x="1205" y="1860" fill="#E10600" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" letter-spacing="0">02</text>
+<text x="85" y="292" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="77" font-weight="700" letter-spacing="-3">FROM QUESTIONS</text>
+<text x="85" y="380" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="77" font-weight="700" letter-spacing="-3">TO EVIDENCE.</text>
+<text x="88" y="433" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="400" letter-spacing="0">Retrieve relevant context. Generate with source references.</text>
+<text x="85" y="504" fill="#E10600" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="2">THE ANSWERING PIPELINE</text>
+<rect x="265" y="548" width="870" height="125" rx="0" fill="#2A2A2A" stroke="#2A2A2A" stroke-width="2"/>
+<text x="308" y="600" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="39" font-weight="700" letter-spacing="0">USER QUESTION</text>
+<text x="308" y="644" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="400" letter-spacing="0">Query + selected document scope</text>
+<path d="M700 676V718H370V765" fill="none" stroke="#E10600" stroke-width="5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M700 718H1030V765" fill="none" stroke="#E10600" stroke-width="5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="85" y="789" width="570" height="181" rx="0" fill="none" stroke="#2A2A2A" stroke-width="3"/>
+<text x="112" y="839" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700" letter-spacing="0">SEMANTIC SEARCH</text>
+<text x="112" y="893" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="400" letter-spacing="0">Embed the question</text>
+<text x="112" y="936" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="400" letter-spacing="0">Retrieve similar vectors</text>
+<rect x="745" y="789" width="570" height="181" rx="0" fill="none" stroke="#2A2A2A" stroke-width="3"/>
+<text x="772" y="839" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700" letter-spacing="0">LEXICAL SEARCH</text>
+<text x="772" y="893" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="400" letter-spacing="0">Match query terms</text>
+<text x="772" y="936" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="400" letter-spacing="0">Retrieve relevant passages</text>
+<path d="M370 975V1010H700V1047" fill="none" stroke="#E10600" stroke-width="5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M1030 975V1010H700" fill="none" stroke="#E10600" stroke-width="5" stroke-linejoin="round"/>
+<rect x="175" y="1073" width="1050" height="146" rx="0" fill="#2A2A2A" stroke="#2A2A2A" stroke-width="2"/>
+<text x="203" y="1116" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="3">01</text>
+<text x="270" y="1134" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="39" font-weight="700" letter-spacing="0">FUSE &amp; RERANK</text>
+<text x="270" y="1182" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" letter-spacing="0">Combine results · order by relevance</text>
+<path d="M700 1224V1271" fill="none" stroke="#E10600" stroke-width="5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="175" y="1292" width="1050" height="146" rx="0" fill="#2A2A2A" stroke="#2A2A2A" stroke-width="2"/>
+<text x="203" y="1335" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="3">02</text>
+<text x="270" y="1353" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="39" font-weight="700" letter-spacing="0">BUILD CONTEXT</text>
+<text x="270" y="1401" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" letter-spacing="0">Selected passages + source references</text>
+<path d="M700 1443V1490" fill="none" stroke="#E10600" stroke-width="5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="175" y="1511" width="1050" height="146" rx="0" fill="#2A2A2A" stroke="#2A2A2A" stroke-width="2"/>
+<text x="203" y="1554" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="3">03</text>
+<text x="270" y="1572" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="39" font-weight="700" letter-spacing="0">GENERATE ANSWER</text>
+<text x="270" y="1620" fill="#C0C0C0" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="400" letter-spacing="0">Language model + retrieved evidence</text>
+<path d="M700 1661V1702" fill="none" stroke="#E10600" stroke-width="5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="175" y="1727" width="1050" height="62" rx="0" fill="none" stroke="#E10600" stroke-width="3"/>
+<text x="204" y="1769" fill="#2A2A2A" font-family="Arial, Helvetica, sans-serif" font-size="29" font-weight="700" letter-spacing="0">GROUNDED ANSWER</text>
+<text x="823" y="1769" fill="#E10600" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700" letter-spacing="0">CITATIONS [1] [2]</text>
+</svg>

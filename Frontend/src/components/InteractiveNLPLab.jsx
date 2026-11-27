@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { motion } from "framer-motion";
 import {
   Brain,
@@ -65,7 +65,7 @@ export function InteractiveNLPLab({ onLaunchChat }) {
     return PRESET_QUERIES;
   }, [documents]);
 
-  const runAnalysis = async (textToAnalyze) => {
+  const runAnalysis = useCallback(async (textToAnalyze) => {
     const text = textToAnalyze || inputText;
     if (!text.trim()) return;
     setLoading(true);
@@ -93,11 +93,14 @@ export function InteractiveNLPLab({ onLaunchChat }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [inputText]);
 
   useEffect(() => {
-    runAnalysis(PRESET_QUERIES[0].text);
-  }, []);
+    const timer = setTimeout(() => {
+      runAnalysis(PRESET_QUERIES[0].text);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [runAnalysis]);
 
   const handleSelectPreset = (preset) => {
     setInputText(preset.text);

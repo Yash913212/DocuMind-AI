@@ -1,4 +1,4 @@
-export const APP_HEALTH_TIMEOUT_MS = 2600;
+const APP_HEALTH_TIMEOUT_MS = 2600;
 
 const unavailableState = {
   tone: "unavailable",
@@ -7,6 +7,9 @@ const unavailableState = {
 };
 
 export function deriveHealthState(payload) {
+  if (payload?.status === "degraded" && payload.rag_initialized === false) {
+    return { tone: "degraded", label: "Document search unavailable", detail: "The backend is online, but document search is not ready." };
+  }
   if (!payload || typeof payload !== "object" || payload.status !== "ok") {
     return unavailableState;
   }
@@ -24,14 +27,15 @@ export function deriveHealthState(payload) {
   }
 
   const modelDetail = payload.ollama_available === true
-    ? "Local model available"
+    ? "Ollama online"
     : payload.ollama_available === false
-      ? "Local model unavailable"
-      : "Model availability unverified";
+      ? "Ollama offline"
+      : "Ollama status unknown";
 
   return {
     tone: "ready",
     label: "Workspace ready",
+    ollamaOnline: typeof payload.ollama_available === "boolean" ? payload.ollama_available : null,
     detail: `Grounded retrieval is online · ${modelDetail}`,
   };
 }

@@ -1,0 +1,100 @@
+.chat-workspace {
+  --desk-ink: var(--theme-text);
+  --desk-line: color-mix(in srgb, var(--desk-ink) 24%, transparent);
+  --desk-sheet: color-mix(in srgb, var(--theme-bg) 85%, white);
+}
+.desk-toolbar, .desk-tools, .question-actions, .desk-library-note,
+.desk-tools-dialog header, .desk-tools-dialog button { display: flex; align-items: center; }
+.desk-toolbar { flex: none; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--desk-line); }
+.desk-logo { flex: none; }
+.desk-source { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.desk-source > span, .question-paper label, .desk-prompts h2 {
+  font: 600 10px/1.5 ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase;
+}
+.desk-source select { min-width: 0; max-width: min(45vw, 330px); font: inherit; font-size: 14px; text-overflow: ellipsis; color: inherit; }
+.desk-source option { background: var(--theme-bg); color: var(--desk-ink); }
+.desk-tools { gap: 8px; margin-left: auto; }
+.desk-tools button, .desk-attach, .desk-send {
+  display: inline-flex; justify-content: center; align-items: center; gap: 7px; padding: 0 14px;
+  border: 1px solid var(--desk-line); border-radius: 22px; min-height: 40px; font-size: 13px; font-weight: 600;
+}
+.desk-tools button:last-child { color: #eee; background: #2a2a2a; }
+.question-desk, .desk-dock { width: min(100%, 860px); margin-inline: auto; }
+.question-desk { padding: clamp(18px, 4vh, 46px) 3px 12px; }
+.desk-cover {
+  position: relative; isolation: isolate; display: flex; align-items: center; overflow: hidden;
+  padding: clamp(26px, 4vw, 48px); min-height: clamp(160px, 23vh, 225px);
+  border-radius: 16px 16px 0 0; background: #2a2a2a; color: #dedede;
+}
+.desk-cover-copy { width: 65%; position: relative; z-index: 1; }
+.desk-cover h1 { margin: 0; max-width: 12ch; font-size: clamp(35px, 4.3vw, 64px); line-height: .99; letter-spacing: -.065em; font-weight: 500; }
+.desk-cover h1 em { display: block; font-family: Georgia, serif; font-weight: 400; letter-spacing: -.06em; }
+.desk-cover-copy p { max-width: 44ch; margin-top: 14px; font-size: 13px; line-height: 1.55; color: #c0c0c0; }
+.desk-folios {
+  position: absolute; right: 0; inset-block: 0; width: 37%;
+  background-image: linear-gradient(#c0c0c010 1px,transparent 1px),linear-gradient(90deg,#c0c0c010 1px, transparent 1px);
+  background-size: 24px 24px; perspective: 500px;
+}
+.desk-folios img { position: absolute; top: 18%; left: 10%; width: 44%; transform: rotate(-14deg); border: 2px solid #868686; box-shadow: 0 8px 12px #0005; }
+.desk-folios img:last-child { left: 36%; top: 27%; transform: rotate(9deg); border-color: #b5b5b5; }
+.question-paper { position: relative; padding: 18px 20px 13px; color: var(--desk-ink); background: var(--desk-sheet); border: 1px solid var(--desk-line); border-radius: 0 0 16px 16px; }
+.question-paper label { display: block; margin-bottom: 7px; }
+.question-paper textarea { display: block; width: 100%; resize: none; field-sizing: content; min-height: 3.1em; max-height: 8em; padding: 0; color: inherit; caret-color: currentColor; background: transparent; border: 0; border-radius: 0; font: inherit; font-size: 16px; line-height: 1.55; }
+.question-paper textarea::placeholder { color: var(--theme-muted); opacity: 1; }
+.workspace-shell .question-paper textarea:focus { outline: 0; border: 0; box-shadow: none; }
+.question-paper:has(textarea:focus) { border-color: var(--desk-ink); box-shadow: inset 0 0 0 1px var(--desk-ink); }
+.question-actions { gap: 8px; padding-top: 9px; }
+.desk-shortcut { margin-left: auto; font-size: 11px; color: var(--theme-muted); }
+.desk-send { background: #e10600; color: white; border-color: transparent; }
+.desk-send:disabled { background: color-mix(in srgb,var(--desk-ink) 9%,var(--desk-sheet)); color: var(--theme-muted); }
+.desk-attach:hover, .desk-tools button:first-child:hover { background: color-mix(in srgb,var(--desk-ink) 8%, transparent); }
+.desk-prompts { margin-top: clamp(20px,3vh,32px); }
+.desk-prompts h2 { margin-bottom: 10px; }
+.desk-prompts > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.desk-prompts button { display: flex; align-items: center; gap: 10px; min-height: 48px; text-align: left; padding: 9px 14px; border: 1px solid var(--desk-line); border-radius: 8px; font-size: 13px; }
+.desk-prompts button > svg { flex: none; }
+.desk-prompts button > svg:last-child { margin-left: auto; opacity: .65; }
+.desk-prompts button:is(:hover,:focus-visible) { background: var(--desk-sheet); border-color: var(--desk-ink); }
+.desk-library-note { flex-wrap: wrap; gap: 8px; font-size: 12px; margin-top: 12px; color: var(--theme-muted); }
+.desk-library-note button { min-height: 36px; color: var(--desk-ink); text-decoration: underline; text-underline-offset: 3px; }
+.desk-dock { padding: 8px 2px 2px; flex-shrink: 0; }
+.desk-dock .question-paper { border-radius: 15px; }
+.desk-tools-dialog.studio-dialog { padding: 18px; width: min(380px, calc(100% - 24px)); }
+.desk-tools-dialog header { justify-content: space-between; }
+.desk-tools-dialog h2 { font-size: 23px; letter-spacing: -.04em; }
+.desk-tools-dialog header button { width: 44px; justify-content: center; }
+.desk-tools-dialog > button { justify-content: flex-start; gap: 12px; width: 100%; padding: 8px; min-height: 50px; border-top: 1px solid var(--theme-border); font-size: 14px; }
+.desk-tools-dialog strong { margin-left: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-shell:not(.workspace-motion-paused) .desk-folios img:last-child { animation: question-folio .65s ease-out both; }
+  .workspace-shell:not(.workspace-motion-paused) .desk-prompts button svg:last-child { transition: transform .18s ease; }
+  .workspace-shell:not(.workspace-motion-paused) .desk-prompts button:is(:focus-visible,:hover) svg:last-child { transform: translate(-2px,-2px); }
+  @keyframes question-folio { from { transform: translate(-15px,8px) rotate(-5deg); } }
+}
+@media (max-width: 639px) {
+  .desk-toolbar { flex-wrap: wrap; gap: 6px 10px; padding-bottom: 9px; }
+  .desk-tools { gap: 5px; }
+  .desk-tools button, .desk-attach, .desk-send { min-height: 44px; padding-inline: 10px; font-size: 12px; }
+  .desk-source { flex: 1; }
+  .desk-source select { width: 100%; max-width: 170px; min-height: 32px; font-size: 12px; }
+  .question-desk { padding-top: 14px; }
+  .desk-cover { min-height: 148px; padding: 19px; }
+  .desk-cover-copy { width: 70%; }
+  .desk-cover-copy p { font-size: 12px; margin-top: 10px; }
+  .desk-folios { width: 29%; }
+  .desk-folios img { top: 32%; width: 68%; left: 2%; }
+  .desk-folios img:last-child { top: 43%; left: 25%; }
+  .question-paper { padding: 14px; }
+  .desk-shortcut { display: none; }
+  .desk-send { margin-left: auto; }
+  .desk-prompts { margin-top: 16px; }
+  .desk-prompts button { gap: 6px; font-size: 12px; padding-inline: 9px; }
+  .desk-prompts button > svg:last-child { display: none; }
+}
+@media (max-width: 360px) {
+  .desk-tools { width: 100%; }
+  .desk-tools button { flex: 1; }
+}
+@media (forced-colors: active) {
+  .question-paper:has(textarea:focus) { outline: 2px solid Highlight; }
+}

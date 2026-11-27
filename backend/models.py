@@ -18,6 +18,7 @@ class ChatRequest(BaseModel):
     document: Optional[str] = None
     history: Optional[List[ChatMessage]] = None
     technical_mode: bool = False
+    privacy_mode: Optional[str] = None
 
 
 # ── Quiz ──

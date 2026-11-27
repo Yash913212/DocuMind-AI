@@ -4,7 +4,8 @@ const ThemeContext = createContext();
 
 export function ThemeProvider({ children }) {
   const [themeMode, setThemeMode] = useState(() => {
-    return localStorage.getItem("themeMode") || "dark";
+    const storedMode = localStorage.getItem("themeMode");
+    return ["light", "dark"].includes(storedMode) ? storedMode : "light";
   });
 
   const [accent, setAccent] = useState(() => {

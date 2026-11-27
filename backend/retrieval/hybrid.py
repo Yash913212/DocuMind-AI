@@ -62,43 +62,20 @@ class HybridRetriever:
             chunks = await asyncio.to_thread(db_manager.get_document_chunks, document_name)
             if not chunks:
                 logger.warning(f"No chunks found for document: {document_name}")
-                return await self._text_retrieval(query, self.text_k, {})
+                return []
 
-            # Group chunks by page
-            from collections import defaultdict
-            chunks_by_page = defaultdict(list)
-            for c in chunks:
-                page = c.get("metadata", {}).get("page", 0)
-                chunks_by_page[page].append(c)
+            # Sample in reading order, including multiple passages on the same page.
+            def reading_order(metadata):
+                return (metadata.get("page", -1), metadata.get("chunk_index", 0),
+                        metadata.get("paragraph_number", 0), metadata.get("row", 0),
+                        metadata.get("row_start") or 0)
 
-            sorted_pages = sorted(chunks_by_page.keys())
-            total_pages = len(sorted_pages)
-
-            if total_pages == 1 and sorted_pages[0] == -1:
-                ordered_chunks = chunks
-                if len(ordered_chunks) <= target_chunk_count:
-                    selected_chunks = ordered_chunks
-                else:
-                    indices = [round(i * (len(ordered_chunks) - 1) / max(1, target_chunk_count - 1)) for i in range(target_chunk_count)]
-                    selected_chunks = [ordered_chunks[i] for i in indices]
-            else:
-                selected_chunks = []
-                if total_pages <= target_chunk_count:
-                    sample_indices = set(range(total_pages))
-                else:
-                    step = max(1, total_pages // target_chunk_count)
-                    sample_indices = set(range(0, total_pages, step))
-                    sample_indices.add(0)
-                    sample_indices.add(total_pages - 1)
-                seen_ids = set()
-                for idx in sorted(sample_indices):
-                    page = sorted_pages[idx]
-                    page_chunks = chunks_by_page[page]
-                    best_chunk = max(page_chunks, key=lambda x: len(x.get("content", "")))
-                    chunk_id = best_chunk.get("id", str(idx))
-                    if chunk_id not in seen_ids:
-                        seen_ids.add(chunk_id)
-                        selected_chunks.append(best_chunk)
+            chunks.sort(key=lambda c: reading_order(c["metadata"]))
+            count = min(len(chunks), target_chunk_count)
+            selected_chunks = [
+                chunks[round(i * (len(chunks) - 1) / max(1, count - 1))]
+                for i in range(count)
+            ]
 
             # Convert to (Document, score) format
             results = []
@@ -125,16 +102,11 @@ class HybridRetriever:
                     logger.debug(f"Query enhancement in summary retrieval skipped: {e}")
 
             # Sort chronologically by page number so the LLM reads through the document in order
-            def get_page_num(item):
-                p = item[0].metadata.get("page", 0)
-                return p if isinstance(p, int) else 0
-
-            results.sort(key=get_page_num)
-            logger.info(f"Retrieved {len(results)} stratified summary chunks across {total_pages} pages for {document_name}")
+            results.sort(key=lambda entry: reading_order(entry[0].metadata))
             return results
         except Exception as e:
             logger.error(f"Error in retrieve_document_summary: {e}", exc_info=True)
-            return await self._text_retrieval(query, self.text_k, {})
+            return []
 
     async def retrieve(
         self,
@@ -211,7 +183,7 @@ class HybridRetriever:
             ranked_lists.append(allowed)
             all_candidates.extend(allowed)
 
-        if not all_candidates and not is_private_mode():
+        if not all_candidates and not document and not is_private_mode():
             # Fallback: simple text retrieval without filters (only allowed in public mode)
             logger.warning("No results from hybrid retrieval, falling back to simple search.")
             all_candidates = await self._text_retrieval(query, self.text_k, {})
@@ -355,7 +327,7 @@ class HybridRetriever:
         expected_source = (filter_dict or {}).get("source")
         for chunk in chunks:
             meta = chunk.get("metadata") or {}
-            if expected_source and meta.get("source") != expected_source:
+            if expected_source and os.path.basename(meta.get("source", "")) != os.path.basename(expected_source):
                 continue
             if not is_document_allowed_in_current_mode(os.path.basename(meta.get("source", ""))):
                 continue

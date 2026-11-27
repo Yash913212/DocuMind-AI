@@ -1,6 +1,7 @@
+import { StudioDialog } from "./StudioDialog";
 import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Moon, Sun, Check, User, Database, Layers, Globe, Lock } from "lucide-react";
+import { motion } from "framer-motion";
+import { Moon, Sun, Check, User, Database, Layers, Globe, Lock, X } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { useUI } from "../context/UIContext";
 import { API_BASE } from "../config";
@@ -8,7 +9,7 @@ import { API_BASE } from "../config";
 export function ThemeSettings({ isOpen, onClose }) {
   const { themeMode, triggerThemeTransition, accent, setAccent } = useTheme();
   const { privacyMode, setPrivacyMode, isModeLoading, documents } = useUI();
-  const [vectorBackend, setVectorBackend] = useState("supabase");
+  const [vectorBackend, setVectorBackend] = useState(null);
 
   const stats = React.useMemo(() => ({
     docs: documents.length,
@@ -34,23 +35,16 @@ export function ThemeSettings({ isOpen, onClose }) {
   ];
 
   return (
-    <AnimatePresence>
+    <>
       {isOpen && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 z-40 bg-ink/20 backdrop-blur-sm"
-          />
+        <StudioDialog open={isOpen} onClose={onClose} label="Appearance and engine settings" className="studio-settings-dialog">
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="fixed bottom-24 left-4 sm:bottom-4 sm:left-20 z-50 w-72 bg-indigo text-parchment p-6 rounded-xl border border-brass/20 shadow-2xl"
+            className="relative bg-indigo text-parchment p-6"
           >
-            <h3 className="font-hero text-xl text-brass mb-4">Settings</h3>
+            <button className="settings-close" onClick={onClose} aria-label="Close settings"><X size={18} /></button><h3 className="font-hero text-xl text-parchment mb-4">Settings</h3>
 
             <div className="mb-5 bg-ink/50 p-4 rounded-xl border border-fog/10">
               <div className="flex items-center gap-3">
@@ -78,9 +72,9 @@ export function ThemeSettings({ isOpen, onClose }) {
                 <span className="text-fog flex items-center gap-1.5 font-ui-label text-[11px]">
                   <Database size={12} className="text-brass" /> Vector DB
                 </span>
-                <span className="font-data-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 font-semibold flex items-center gap-1.5 shadow-sm">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  {privacyMode === "private" ? "ChromaDB Local · Private" : vectorBackend === "supabase" ? "Supabase pgvector" : "ChromaDB Local"}
+                <span className="font-data-mono text-[10px] px-2 py-0.5 rounded bg-silver/10 text-silver border border-silver/25 font-semibold flex items-center gap-1.5 shadow-sm">
+                  <span className="w-1.5 h-1.5 rounded-full bg-silver animate-pulse" />
+                  {privacyMode === "private" ? "ChromaDB Local · Private" : vectorBackend === "supabase" ? "Supabase pgvector" : vectorBackend === "chroma" ? "ChromaDB Local" : vectorBackend || "Not confirmed"}
                 </span>
               </div>
             </div>
@@ -135,7 +129,7 @@ export function ThemeSettings({ isOpen, onClose }) {
               </div>
               <p className="text-[10px] text-fog/80 leading-relaxed">
                 {privacyMode === "private"
-                  ? "🔒 Local-first: prefers Ollama + local vector DB. Web search disabled; Groq fallback only if Ollama is unavailable."
+                  ? "Private sources use the configured local inference and retrieval services."
                   : "🌐 Normal: Multimodal RAG with cloud fallback chains & web augmentation."}
               </p>
             </div>
@@ -177,6 +171,8 @@ export function ThemeSettings({ isOpen, onClose }) {
                   <button
                     key={item.id}
                     onClick={() => setAccent(item.id)}
+                    aria-label={item.name}
+                    aria-pressed={accent === item.id}
                     className="group relative flex items-center justify-center w-10 h-10 rounded-full bg-ink hover:bg-ink/80 transition-colors border border-fog/15"
                     title={item.name}
                   >
@@ -192,8 +188,8 @@ export function ThemeSettings({ isOpen, onClose }) {
               </div>
             </div>
           </motion.div>
-        </>
+        </StudioDialog>
       )}
-    </AnimatePresence>
+    </>
   );
 }

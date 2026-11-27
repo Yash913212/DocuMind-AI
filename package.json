@@ -5,10 +5,14 @@
   "private": true,
   "scripts": {
     "dev:frontend": "cd Frontend && npm run dev",
-    "dev:backend": "venv/bin/uvicorn api:app --reload --host 0.0.0.0 --port 8000",
+    "dev:backend": "venv/bin/python -m uvicorn api:app --reload --host 127.0.0.1 --port 8000",
     "build:frontend": "cd Frontend && npm run build",
     "lint:frontend": "cd Frontend && npm run lint",
-    "start": "venv/bin/uvicorn api:app --host 0.0.0.0 --port 8000"
+    "test:backend": "venv/bin/python -m pytest tests",
+    "test:frontend": "cd Frontend && npm test",
+    "test": "venv/bin/python -m pytest tests && cd Frontend && npm test",
+    "eval": "venv/bin/python eval/evaluate_rag.py eval/golden_engineering_benchmark.jsonl",
+    "start": "venv/bin/python -m uvicorn api:app --host 127.0.0.1 --port 8000"
   },
   "keywords": [
     "multimodal-rag",

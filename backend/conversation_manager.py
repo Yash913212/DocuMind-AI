@@ -11,7 +11,7 @@ import logging
 import os
 from typing import Any, Dict, List, Optional
 
-from backend.config import DATA_DIR, get_privacy_mode
+from backend.config import DATA_DIR
 from backend.privacy_manager import get_file_privacy
 
 logger = logging.getLogger(__name__)
@@ -74,7 +74,7 @@ def save_document_conversation(
 
     # Check if session already exists
     existing_idx = next(
-        (i for i, s in enumerate(all_convs[base_name]) if s.get("id") == session_id),
+        (i for i, s in enumerate(all_convs[base_name]) if s.get("id") == session_id and (s.get("privacy_mode") or "normal") == (session.get("privacy_mode") or get_file_privacy(base_name))),
         None,
     )
     existing_session = all_convs[base_name][existing_idx] if existing_idx is not None else None
@@ -109,11 +109,12 @@ def save_document_conversation(
     logger.info(f"Saved conversation '{session_id}' for document '{base_name}' ({len(final_msgs)} messages)")
 
 
-def get_document_conversation_stats() -> Dict[str, Dict[str, Any]]:
+def get_document_conversation_stats(mode) -> Dict[str, Dict[str, Any]]:
     """Get conversation counts and latest query for all documents."""
     all_convs = _load_conversations()
     stats = {}
     for doc_name, sessions in all_convs.items():
+        sessions = [s for s in sessions if (s.get("privacy_mode") or "normal") == mode]
         total_queries = sum(s.get("user_query_count", 0) for s in sessions)
         latest_session = sessions[0] if sessions else None
         last_query = None

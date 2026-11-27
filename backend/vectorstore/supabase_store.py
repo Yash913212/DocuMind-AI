@@ -11,7 +11,7 @@ import json
 import logging
 import math
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from langchain_core.documents import Document
 
@@ -243,9 +243,7 @@ class SupabaseVectorStore:
         try:
             res = self.client.table("documents").select(
                 "id, content, metadata, page"
-            ).or_(
-                f"document_name.eq.{document_name},source.ilike.%{document_name}%"
-            ).order("page").execute()
+            ).eq("document_name", document_name).order("page").execute()
 
             return [
                 {
@@ -318,9 +316,7 @@ class SupabaseVectorStore:
             return 0
 
         try:
-            res = self.client.table("documents").delete().or_(
-                f"document_name.eq.{document_name},source.ilike.%{document_name}%"
-            ).execute()
+            res = self.client.table("documents").delete().eq("document_name", document_name).execute()
             return len(res.data or [])
         except Exception as e:
             logger.error(f"Error deleting document from Supabase: {e}")
@@ -330,9 +326,7 @@ class SupabaseVectorStore:
         """Delete a document's live rows and fail visibly if the purge cannot be confirmed."""
         if not self.is_connected or not self.client:
             raise RuntimeError("Supabase is configured but unavailable; cannot confirm privacy purge.")
-        response = self.client.table("documents").delete().or_(
-            f"document_name.eq.{document_name},source.ilike.%{document_name}%"
-        ).execute()
+        response = self.client.table("documents").delete().eq("document_name", document_name).execute()
         return len(response.data or [])
 
     def clear_all(self):

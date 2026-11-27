@@ -1,0 +1,16 @@
+{
+  "checks": [
+    "Overview displays actual fixture counts, not hardcoded metrics",
+    "Book opens on demand; Escape closes it and restores focus",
+    "Motion pause persists after reload",
+    "Revision selectors prevent same-document comparison; changes render",
+    "Question generation, card flip and single document-grounded chat handoff",
+    "Upload completion updates collection and chat only after indexing receipt",
+    "Knowledge map node selection and search",
+    "Interactive pipeline, backend configuration and language lab",
+    "Command palette navigation",
+    "Mobile composer and command launcher remain reachable without horizontal overflow"
+  ],
+  "errors": [],
+  "backendResponses": "Browser fixtures only; live backend/model unavailable"
+}

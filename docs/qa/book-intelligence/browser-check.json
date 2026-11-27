@@ -1,0 +1,39 @@
+{
+  "fixtureOnly": true,
+  "checks": [
+    "chat rendering and table",
+    "rejected privacy no shield",
+    "confirmed privacy shield",
+    "generated question document scope",
+    "graph node and relationship",
+    "3D camera focus and canvas",
+    "successful delete receipt",
+    "architecture receipt",
+    "successful upload receipt",
+    "failed upload no success",
+    "truncated answer error",
+    "mobile no overflow",
+    "reduced motion"
+  ],
+  "errors": [],
+  "chatBody": {
+    "query": "Test truncated stream",
+    "history": [
+      {
+        "role": "user",
+        "content": "What should be inspected before startup?"
+      },
+      {
+        "role": "assistant",
+        "content": "Inspect the coupling before startup. [1]\n\n| Check | Result |\n|---|---|\n| Coupling | Inspect |\n"
+      }
+    ],
+    "document": "engineering-fixture.pdf",
+    "technical_mode": true
+  },
+  "quizBody": {
+    "document": "engineering-fixture.pdf",
+    "count": 5,
+    "kind": "flashcards"
+  }
+}

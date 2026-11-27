@@ -1,0 +1,14 @@
+{
+  "checks": [
+    "All seven canonical routes support direct entry, refresh, matching titles and active navigation",
+    "Sidebar links use client navigation, retain the shared shell and support Back/Forward",
+    "Workspace entry, all seven old hash bookmarks and short-route aliases resolve correctly",
+    "Document actions open comparison and document chat using named routes without resetting the shell",
+    "Command palette navigates to the canonical Architecture page",
+    "Brand links return to the main site; public section anchors, privacy and terms remain valid",
+    "Unknown public, workspace and nested paths show a real 404 rather than an unrelated tool",
+    "Mobile navigation links and layout work with the named routes"
+  ],
+  "errors": [],
+  "backend": "Read-only browser fixtures; no backend data changed"
+}

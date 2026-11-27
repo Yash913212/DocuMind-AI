@@ -61,7 +61,7 @@ class AudioHaptics {
         osc2.start(now2);
         osc2.stop(now2 + 0.1);
       }, 50);
-    } catch (e) {
+    } catch {
       // Graceful silence if audio permissions are denied
     }
   }
@@ -88,7 +88,7 @@ class AudioHaptics {
 
       osc.start(now);
       osc.stop(now + 0.2);
-    } catch (e) {
+    } catch {
       // Graceful silence
     }
   }
