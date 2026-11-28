@@ -43,7 +43,7 @@ HF_TOKEN = os.environ.get("HF_TOKEN", "")
 EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 VISION_MODEL = os.environ.get("VISION_MODEL", "moondream:latest")
 VISUAL_EMBEDDING_MODEL = os.environ.get("VISUAL_EMBEDDING_MODEL", "clip-ViT-B-32")
-LLM_PRIMARY = os.environ.get("LLM_PRIMARY", "llama3.2:latest")
+LLM_PRIMARY = os.environ.get("LLM_PRIMARY", "llama3.2:3b")
 LLM_FALLBACK_1 = os.environ.get("LLM_FALLBACK_1", "openai/gpt-oss-120b")
 LLM_FALLBACK_2 = os.environ.get("LLM_FALLBACK_2", "openai/gpt-oss-20b")
 USE_ONLY_OLLAMA = os.environ.get("USE_ONLY_OLLAMA", "false").lower() == "true"
@@ -75,7 +75,6 @@ PGVECTOR_URL = os.environ.get(
 
 # ── ChromaDB Configuration ──
 CHROMA_DB_DIR = os.path.join(DATA_DIR, "chroma_db")
-os.makedirs(CHROMA_DB_DIR, exist_ok=True)
 
 # ── Model Keep Alive ──
 _keep_alive = os.environ.get("MODEL_KEEP_ALIVE", "0")

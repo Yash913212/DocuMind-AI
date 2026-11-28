@@ -362,7 +362,7 @@
   border: 1px solid #e10600;
 }
 .atlas-primary:hover {
-  background: #c50500;
+  background: var(--brand-red-hover);
 }
 .atlas-secondary {
   border: 1px solid #c0c0c040;
@@ -1081,6 +1081,16 @@
   }
 }
 @media (max-width: 539px) {
+  .atlas-view-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1;
+    overflow: visible;
+  }
+  .atlas-navigation .atlas-view-switch { gap: 0 12px; }
+  .atlas-navigation .atlas-view-switch button { min-height: 44px; white-space: normal; }
+  .atlas-navigation .atlas-refresh { min-width: 44px; min-height: 44px; }
+  .atlas-filter-list { flex-wrap: wrap; overflow: visible; }
   .knowledge-atlas {
     padding: 24px 16px 28px;
   }

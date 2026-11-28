@@ -9,25 +9,26 @@ The public website introduces the experience. The workspace contains seven conne
 | Page | Chapter |
 | --- | --- |
 | 03 | Public website, routes and visual identity |
-| 04 | Workspace, library and shared controls |
-| 05 | Conversations, citations and history |
-| 06 | Revision comparison and study questions |
-| 07 | Knowledge atlas and spatial exploration |
-| 08 | Architecture and retrieval pipeline |
-| 09 | Supported files and extraction boundaries |
-| 10 | Privacy, collections and storage |
-| 11 | Local installation and first run |
-| 12 | Configuration reference |
-| 13 | Backend API reference |
-| 14 | Codebase and verification |
-| 15 | Troubleshooting and operating limits |
-| 16 | Source index and glossary |
+| 04 | Horizontal AI journey map infographic |
+| 05 | Workspace, library and shared controls |
+| 06 | Conversations, citations and history |
+| 07 | Revision comparison and study questions |
+| 08 | Knowledge atlas and spatial exploration |
+| 09 | Architecture and retrieval pipeline |
+| 10 | Supported files and extraction boundaries |
+| 11 | Privacy, collections and storage |
+| 12 | Local installation and first run |
+| 13 | Configuration reference |
+| 14 | Backend API reference |
+| 15 | Codebase and verification |
+| 16 | Troubleshooting and operating limits |
+| 17 | Source index and glossary |
 
-**Edition:** 21 November 2026. Based on the current repository implementation. This is a project and user guide, not a promise of production certification, answer accuracy or availability.
+**Edition:** 28 November 2026. Based on the current repository implementation. This is a project and user guide, not a promise of production certification, answer accuracy or availability.
 <!-- page -->
 # Public website and identity
 ## Beyond the pages
-The main website at `/` presents DocuMind through a cinematic book introduction and a series of explanatory sections. The book materializes, opens, reveals its pages and transitions into the homepage. The introduction offers skip, pause, replay and optional sound. Reduced-motion and unavailable-WebGL paths use static artwork.
+The main website at `/` presents DocuMind through a cinematic book introduction, an interactive horizontal AI journey map, and sequential explanatory sections connected one by one. The book materializes, opens, reveals its pages and transitions into the homepage. The introduction offers skip, pause, replay and optional sound. Reduced-motion and unavailable-WebGL paths use static artwork.
 
 The homepage includes a project overview, evidence-oriented examples, architecture and workflow explanations, questions and a workspace entry point. Demonstration answers are illustrative; they are not live results from the user's documents. Privacy information and terms are separate public pages.
 
@@ -51,6 +52,24 @@ The logo opens the main website. `/workspace` opens Overview; old hash bookmarks
 Moonlit Silver `#C0C0C0` is the primary surface, Charcoal Grey `#2A2A2A` provides structure and contrast, and Signal Red `#E10600` highlights actions and selected states. The intended composition is approximately 60%, 30% and 10%; individual screens vary with content and theme.
 
 The **Connected Page** logo combines a D, an open book and a red forward bookmark. Motion emphasizes transitions and real activity: scanning accents, progressive entrances, hover feedback and connection paths. A workspace pause control persists the user's preference. Operating-system reduced motion also suppresses decorative effects.
+<!-- page -->
+# Horizontal AI journey map
+## Transforming documents into intelligence
+DocuMind AI connects every phase of document intelligence along one continuous left-to-right pipeline, linking each public guide section and workspace tool in sequence.
+
+<!-- image: docs/documind-ai-journey-map.png -->
+
+## Six connected intelligence stations
+| Stage | Station | Connected capability |
+| --- | --- | --- |
+| 01 | Document Upload | Ingests PDFs, Office specs and drawings with privacy-mode policy checks |
+| 02 | Content Extraction | Preserves layout structure, Markdown tables, captions and page anchors |
+| 03 | AI Processing | Central hybrid retrieval and neural reasoning over grounded chunks |
+| 04 | Knowledge Understanding | Builds semantic entity graphs and detects revision parameter deltas |
+| 05 | Intelligent Interaction | Streams conversational answers with clickable source-page citations |
+| 06 | Smart Insights | Produces verified summaries, executive briefings and study decks |
+
+On the cinematic website, an interactive horizontal map and sticky section-connector rail track your reading position from station **01** through **06** one by one, letting you jump directly between connected stages.
 <!-- page -->
 # The workspace and library
 ## Overview

@@ -62,6 +62,7 @@ from backend.conversation_manager import (
     save_document_conversation,
     get_document_conversation_stats,
 )
+from backend.citations import citation_issues
 from backend.catalog import inventory_question, indexed_names, catalog_events
 from backend.llm import (
     create_qa_chain,
@@ -245,7 +246,7 @@ async def health():
         "status": "ok" if qa_chain is not None else "degraded",
         "rag_initialized": qa_chain is not None,
         "technical_mode_available": ENABLE_TECHNICAL_MODE,
-        "ollama_available": _is_ollama_available(),
+        "ollama_available": await asyncio.to_thread(_is_ollama_available),
         "privacy_mode": get_privacy_mode(),
         "version": "2.0.0",
     }
@@ -546,24 +547,7 @@ async def chat(request: ChatRequest):
             ]})
             return
 
-        # Warn when the model cites a page/slide/paragraph that is not among the
-        # evidence locations retrieved for this answer.
-        cited_locations = re.findall(
-            r"\b(?:page\s+\d+|slide\s+\d+|paragraph\s+\d+|table\s+\d+|sheet\s+[^\n,]+,\s*rows\s+\d+\s*[-–]\s*\d+)\b",
-            full_answer,
-            re.IGNORECASE,
-        )
-        available_locations = " ".join(
-            f"{source.get('page', '')} {source.get('source_anchor', '')} {source.get('table_title', '')}"
-            for source in sources
-        ).lower()
-        unsupported_locations = [
-            loc for loc in cited_locations
-            if loc.lower() not in available_locations
-        ]
-        cited_ids = [int(n) for n in re.findall(r"\[(\d+)\]", full_answer)] if active_mode == "private" else []
-        invalid_ids = any(n < 1 or n > len(sources) for n in cited_ids)
-        if invalid_ids or unsupported_locations or (active_mode != "private" and request.technical_mode and sources and not cited_locations):
+        if citation_issues(full_answer, sources):
             warning = (
                 "\n\n> Citation check: the answer omitted a source location or included a page/section reference "
                 "that could not be matched to retrieved evidence. Review the source cards before relying on it."
@@ -657,21 +641,15 @@ async def upload_file(file: UploadFile = File(...), privacy_mode: Optional[str] 
                             raise HTTPException(413, f"File exceeds {MAX_UPLOAD_MB}MB limit.")
                         buffer.write(block)
 
-                if current_mode == "private":
-                    set_file_privacy(filename, current_mode)
-                    assigned = True
-                    with tempfile.TemporaryFile(mode="w+", encoding="utf-8", dir=staging_dir) as spool:
-                        writer = partial(db_manager.stage_private_batch, spool, file_path)
-                        async for event in process_document(staged_path, filename, upload_lock, writer):
-                            if json.loads(event[6:]).get("type") == "done":
-                                await to_thread.run_sync(db_manager.publish_private_upload, spool, staged_path, file_path)
-                                invalidate_documents_cache()
-                            yield event
-                else:
-                    set_file_privacy(filename, current_mode)
-                    os.replace(staged_path, file_path)
-                    async for event in process_document(file_path, filename, upload_lock):
-                        invalidate_documents_cache()
+                set_file_privacy(filename, current_mode)
+                assigned = True
+                with tempfile.TemporaryFile(mode="w+", encoding="utf-8", dir=staging_dir) as spool:
+                    writer = partial(db_manager.stage_private_batch, spool, file_path)
+                    async for event in process_document(staged_path, filename, upload_lock, writer):
+                        if json.loads(event[6:]).get("type") == "done":
+                            await to_thread.run_sync(db_manager.publish_upload, spool, staged_path, file_path)
+                            clear_knowledge_graph_cache()
+                            invalidate_documents_cache()
                         yield event
         except HTTPException as exc:
             yield sse({"type": "error", "message": str(exc.detail)})

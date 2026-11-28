@@ -336,7 +336,7 @@
      ═══════════════════════════════════════════════════ */
   .text-gradient-brass,
   .text-gradient-red {
-    background: linear-gradient(135deg, #ff453a 0%, #e10600 45%, #cc0500 75%, #b30500 100%);
+    background: var(--brand-red);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
   }
@@ -358,8 +358,8 @@
      PRECISION INDUSTRIAL PALETTE BUTTONS
      ═══════════════════════════════════════════════════ */
   .btn-signal {
-    background: linear-gradient(135deg, #e10600 0%, #cc0500 100%);
-    color: #ffffff !important;
+    background: var(--brand-red);
+    color: #ffffff;
     font-weight: 600;
     box-shadow:
       0 4px 18px -2px rgba(225, 6, 0, 0.5),
@@ -380,7 +380,7 @@
     opacity: 1;
   }
   .btn-signal:hover {
-    background: linear-gradient(135deg, #f71a14 0%, #e10600 100%);
+    background: var(--brand-red-hover);
     box-shadow:
       0 8px 30px rgba(225, 6, 0, 0.6),
       0 0 50px -8px rgba(225, 6, 0, 0.35),

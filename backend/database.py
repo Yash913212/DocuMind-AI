@@ -10,7 +10,10 @@ Supports:
 import logging
 import json
 import os
+import shutil
 import uuid
+import threading
+from functools import wraps
 from typing import Any, Dict, List, Optional, Tuple
 
 from langchain_chroma import Chroma
@@ -32,6 +35,18 @@ from backend.vectorstore.supabase_store import SupabaseVectorStore
 logger = logging.getLogger(__name__)
 
 
+_index_lock = threading.RLock()
+
+
+def synchronized_index(method):
+    """Keep readers out of a revision publication within this server process."""
+    @wraps(method)
+    def locked(*args, **kwargs):
+        with _index_lock:
+            return method(*args, **kwargs)
+    return locked
+
+
 class DatabaseManager:
     """
     Manages vector storage interactions for the RAG system.
@@ -47,6 +62,7 @@ class DatabaseManager:
         self._initialized = False
         self._normal_store_attempted = False
 
+    @synchronized_index
     def initialize(self):
         """Initialize embedding model and the active vector store."""
         if self._initialized:
@@ -61,16 +77,24 @@ class DatabaseManager:
         if not is_private_mode():
             self._initialize_normal_store()
 
-        # Always initialize ChromaDB as local persistent backup
+        # Only connect local ChromaDB when it is the active backend or Private Mode needs it.
+        if self.active_backend == "chroma" or is_private_mode():
+            self._ensure_local_chroma()
+
+        self._initialized = True
+        logger.info(f"Vector Database Manager ready (Backend: {self.active_backend.upper()}).")
+
+    def _ensure_local_chroma(self):
+        if self.vectorstore is not None:
+            return self.vectorstore
+        os.makedirs(CHROMA_DB_DIR, exist_ok=True)
         logger.info(f"Connecting to ChromaDB store at {CHROMA_DB_DIR}...")
         self.vectorstore = Chroma(
             collection_name="documents",
             embedding_function=self.embedding,
             persist_directory=CHROMA_DB_DIR,
         )
-
-        self._initialized = True
-        logger.info(f"Vector Database Manager ready (Backend: {self.active_backend.upper()}).")
+        return self.vectorstore
 
     def _initialize_normal_store(self):
         connected = False
@@ -118,6 +142,7 @@ class DatabaseManager:
             return self.pgvector
         return None
 
+    @synchronized_index
     def prepare_document_privacy_change(self, document_name: str, target_mode: str) -> None:
         """Remove newly private data from the active remote store or sync public data."""
         if target_mode == "private" and VECTOR_STORE_BACKEND == "supabase" and SUPABASE_URL and SUPABASE_KEY:
@@ -136,6 +161,8 @@ class DatabaseManager:
             return
 
         # Re-publish only the selected document when it is explicitly made public.
+        if self.vectorstore is None:
+            return
         result = self.vectorstore.get(include=["metadatas", "documents"])
         ids = []
         metadatas = []
@@ -164,6 +191,7 @@ class DatabaseManager:
             for key, value in metadata.items() if value is not None
         }
 
+    @synchronized_index
     def add_documents(self, documents: List[Document], ids: Optional[List[str]] = None) -> List[str]:
         """Add documents to the vectorstore with embeddings."""
         if ids is None:
@@ -173,12 +201,14 @@ class DatabaseManager:
         if active_store:
             try:
                 active_store.add_documents(documents, ids=ids)
+                if self.vectorstore is None:
+                    return ids
             except Exception as e:
                 logger.warning(f"Writing to {self.active_backend} failed: {e}. Writing to ChromaDB fallback.")
 
-        # ChromaDB is the mandatory local store and the only store in Private Mode.
+        local_store = self._ensure_local_chroma()
         local_docs = [Document(page_content=d.page_content, metadata=self._local_metadata(d.metadata)) for d in documents]
-        self.vectorstore.add_documents(local_docs, ids=ids)
+        local_store.add_documents(local_docs, ids=ids)
         return ids
 
     def stage_private_batch(self, spool, source, documents, ids):
@@ -189,12 +219,45 @@ class DatabaseManager:
         spool.write(json.dumps(record) + "\n")
 
     def publish_private_upload(self, spool, staged_path, destination):
-        old_ids = [c["id"] for c in self.get_document_chunks(os.path.basename(destination))]
-        collection = self.vectorstore._collection
-        # A hard link keeps the old file available for rollback without copying a large PDF.
+        """Preserve the existing private upload entry point."""
+        return self.publish_upload(spool, staged_path, destination)
+
+    @synchronized_index
+    def publish_upload(self, spool, staged_path, destination):
+        """Publish a complete revision, compensating failed file or index writes."""
+        name = os.path.basename(destination)
+        remote = self._get_active_store()
+        configured_remote = VECTOR_STORE_BACKEND == "pgvector" or (
+            VECTOR_STORE_BACKEND == "supabase" and SUPABASE_URL and SUPABASE_KEY
+        )
+        if not is_private_mode() and configured_remote and remote is None:
+            raise RuntimeError("The configured remote index is unavailable. Reconnect it before publishing a revision.")
+
+        collection = None
+        if self.vectorstore is not None:
+            collection = self.vectorstore._collection
+        elif remote is None:
+            collection = self._ensure_local_chroma()._collection
+
+        old = {"ids": []}
+        if collection is not None:
+            inventory = collection.get(include=["metadatas"])
+            old_ids = [
+                record_id for record_id, meta in zip(inventory["ids"], inventory["metadatas"])
+                if meta and (os.path.basename(meta.get("source", "")) == name
+                             or meta.get("document_name") == name)
+            ]
+            if old_ids:
+                previous = collection.get(ids=old_ids, include=["metadatas", "documents", "embeddings"])
+                old = {key: previous[key] for key in ("ids", "metadatas", "documents", "embeddings")}
+
+        remote_old = remote.get_document_chunks(name, strict=True) if remote else []
         backup = staged_path + ".previous"
         if os.path.exists(destination):
-            os.link(destination, backup)
+            try:
+                os.link(destination, backup)
+            except OSError:
+                shutil.copy2(destination, backup)
         added = []
         replaced = False
         spool.seek(0)
@@ -202,20 +265,44 @@ class DatabaseManager:
             for line in spool:
                 batch = json.loads(line)
                 added.extend(batch["ids"])
-                collection.add(**batch)
+                if collection is not None:
+                    collection.add(**batch)
+                if remote:
+                    documents = [
+                        Document(page_content=text, metadata=meta)
+                        for text, meta in zip(batch["documents"], batch["metadatas"])
+                    ]
+                    remote.add_documents(documents, ids=batch["ids"], embeddings=batch["embeddings"])
             os.replace(staged_path, destination)
             replaced = True
-            if old_ids:
-                collection.delete(ids=old_ids)
+            if remote_old:
+                remote.delete_ids([chunk["id"] for chunk in remote_old])
+            if collection is not None and old["ids"]:
+                collection.delete(ids=old["ids"])
         except Exception:
             if replaced and os.path.exists(backup):
                 os.replace(backup, destination)
             elif replaced:
                 os.remove(destination)
-            if added:
-                collection.delete(ids=added)
+            if collection is not None:
+                if old["ids"]:
+                    collection.upsert(**old)
+                if added:
+                    collection.delete(ids=added)
+            if remote:
+                if remote_old:
+                    remote.add_documents(
+                        [Document(page_content=c["content"], metadata=c["metadata"]) for c in remote_old],
+                        ids=[c["id"] for c in remote_old],
+                    )
+                if added:
+                    remote.delete_ids(added)
             raise
+        finally:
+            if os.path.exists(backup):
+                os.remove(backup)
 
+    @synchronized_index
     def similarity_search(
         self,
         query: str,
@@ -250,15 +337,32 @@ class DatabaseManager:
             scope = {"$or": [{"document_name": {"$in": allowed}}, {"source": {"$in": sorted(paths)}}]}
             filter_dict = {"$and": [scope, criteria]} if criteria else scope
 
+        if self.vectorstore is None and not is_private_mode() and active_store is not None:
+            return []
+
+        local_store = self._ensure_local_chroma()
         kwargs = {"k": k}
         if filter_dict:
             kwargs["filter"] = filter_dict
-        results = self.vectorstore.similarity_search_with_relevance_scores(query, **kwargs)
+        results = local_store.similarity_search_with_relevance_scores(query, **kwargs)
         return [(doc, score) for doc, score in results if self._visible_metadata(doc.metadata)]
 
+    @synchronized_index
     def get_all_documents_metadata(self) -> List[Dict]:
         """Get metadata for all stored documents."""
-        self._ensure_initialized()
+        active_store = self._get_active_store()
+        if active_store and hasattr(active_store, "get_all_documents_metadata"):
+            try:
+                metadatas = active_store.get_all_documents_metadata()
+                return [m for m in metadatas if self._visible_metadata(m)]
+            except Exception as e:
+                logger.warning(f"{self.active_backend} get_all_documents_metadata failed: {e}")
+
+        if self.vectorstore is None:
+            if not is_private_mode() and active_store is not None:
+                return []
+            self._ensure_local_chroma()
+
         try:
             results = self.vectorstore.get(include=["metadatas"])
             return [m for m in results.get("metadatas", []) if self._visible_metadata(m)]
@@ -266,6 +370,7 @@ class DatabaseManager:
             logger.error(f"Error getting document metadata: {e}")
             return []
 
+    @synchronized_index
     def get_document_chunks(self, document_name: str) -> List[Dict]:
         """Get all chunks for a specific document."""
         active_store = self._get_active_store()
@@ -276,6 +381,9 @@ class DatabaseManager:
                     return [c for c in chunks if self._visible_metadata(c.get("metadata"))]
             except Exception as e:
                 logger.warning(f"{self.active_backend} get_document_chunks failed: {e}. Using ChromaDB.")
+
+        if self.vectorstore is None:
+            return []
 
         try:
             results = self.vectorstore.get(include=["metadatas", "documents"])
@@ -296,6 +404,7 @@ class DatabaseManager:
             logger.error(f"Error getting document chunks: {e}")
             return []
 
+    @synchronized_index
     def get_all_chunks(self) -> List[Dict]:
         """Get all indexed chunks without loading embeddings."""
         active_store = self._get_active_store()
@@ -306,6 +415,12 @@ class DatabaseManager:
                     return [c for c in chunks if self._visible_metadata(c.get("metadata"))]
             except Exception as e:
                 logger.warning(f"{self.active_backend} get_all_chunks failed: {e}. Using ChromaDB.")
+
+        if self.vectorstore is None:
+            return []
+
+        if self.vectorstore is None:
+            return []
 
         try:
             results = self.vectorstore.get(include=["metadatas", "documents"])
@@ -325,6 +440,7 @@ class DatabaseManager:
             logger.error(f"Error getting chunks: {e}")
             return []
 
+    @synchronized_index
     def get_all_with_embeddings(self) -> Dict[str, List]:
         """Get all documents with their embeddings for 3D PCA visualization."""
         active_store = self._get_active_store()
@@ -343,6 +459,9 @@ class DatabaseManager:
             except Exception as e:
                 logger.warning(f"{self.active_backend} get_all_with_embeddings failed: {e}. Using ChromaDB.")
 
+        if self.vectorstore is None:
+            return {"embeddings": [], "metadatas": [], "documents": [], "ids": []}
+
         try:
             results = self.vectorstore.get(include=["embeddings", "metadatas", "documents"])
             embeddings = results.get("embeddings", [])
@@ -360,6 +479,7 @@ class DatabaseManager:
             logger.error(f"Error getting embeddings: {e}")
             return {"embeddings": [], "metadatas": [], "documents": [], "ids": []}
 
+    @synchronized_index
     def delete_document(self, document_name: str) -> int:
         """Delete all chunks for a document. Returns count of deleted chunks."""
         deleted = 0
@@ -370,24 +490,26 @@ class DatabaseManager:
             except Exception as e:
                 logger.warning(f"{self.active_backend} delete_document failed: {e}")
 
-        try:
-            results = self.vectorstore.get(include=["metadatas"])
-            ids_to_delete = []
-            metadatas = results.get("metadatas", [])
-            ids = results.get("ids", [])
+        if self.vectorstore is not None:
+            try:
+                results = self.vectorstore.get(include=["metadatas"])
+                ids_to_delete = []
+                metadatas = results.get("metadatas", [])
+                ids = results.get("ids", [])
 
-            for i, meta in enumerate(metadatas):
-                if meta and (os.path.basename(meta.get("source", "")) == document_name or meta.get("document_name") == document_name):
-                    ids_to_delete.append(ids[i])
+                for i, meta in enumerate(metadatas):
+                    if meta and (os.path.basename(meta.get("source", "")) == document_name or meta.get("document_name") == document_name):
+                        ids_to_delete.append(ids[i])
 
-            if ids_to_delete:
-                self.vectorstore.delete(ids=ids_to_delete)
-                if deleted == 0:
-                    deleted = len(ids_to_delete)
-        except Exception as e:
-            logger.error(f"Error deleting document from ChromaDB: {e}")
+                if ids_to_delete:
+                    self.vectorstore.delete(ids=ids_to_delete)
+                    if deleted == 0:
+                        deleted = len(ids_to_delete)
+            except Exception as e:
+                logger.error(f"Error deleting document from ChromaDB: {e}")
         return deleted
 
+    @synchronized_index
     def clear_all(self):
         """Delete all documents from the database."""
         active_store = self._get_active_store()
@@ -397,14 +519,15 @@ class DatabaseManager:
             except Exception as e:
                 logger.warning(f"{self.active_backend} clear_all failed: {e}")
 
-        try:
-            results = self.vectorstore.get(include=[])
-            ids = results.get("ids", [])
-            if ids:
-                self.vectorstore.delete(ids=ids)
-        except Exception as e:
-            logger.error(f"Error clearing database: {e}")
-            raise
+        if self.vectorstore is not None:
+            try:
+                results = self.vectorstore.get(include=[])
+                ids = results.get("ids", [])
+                if ids:
+                    self.vectorstore.delete(ids=ids)
+            except Exception as e:
+                logger.error(f"Error clearing database: {e}")
+                raise
 
     def store_visual_page(
         self,

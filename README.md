@@ -1,5 +1,38 @@
 # 🧭 DocuMind AI: Advanced Multimodal Engineering Document Intelligence
 
+## Run a local demo
+
+Use Python 3.10+ and Node.js 20.9+. Run these commands from the repository root.
+
+```powershell
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+npm --prefix Frontend ci
+ollama pull llama3.2:3b
+ollama pull moondream:latest
+npm run dev:backend
+```
+
+On macOS or Linux, install Python packages with `venv/bin/python -m pip install -r requirements.txt`.
+Start Ollama if it is offline. In a second terminal, run `npm run dev:frontend` and open [the workspace](http://127.0.0.1:3000/workspace).
+The `LLM_PRIMARY` environment variable selects a different installed Ollama model.
+
+To check the included synthetic examples, run `npm run demo:upload` after the backend is ready.
+Ask “What is the rated operating pressure?” with `demo-pump-rev-b.txt` selected. The reference value is 15 bar.
+Run `npm run eval -- --output eval/evaluation-results.json` for all ten sample questions.
+These examples exercise text retrieval, document selection, source anchors, and numeric answers. Real engineering manuals, scans, tables, and diagrams need their own reviewed evaluation corpus.
+
+`npm test` runs backend and frontend tests. Backend tests use a temporary data directory.
+`npm run lint:frontend`, `npm --prefix Frontend run typecheck`, and `npm run build:frontend` check the frontend.
+
+Revision uploads stage extraction and embeddings before publication. A successful replacement removes the previous searchable chunks.
+The revision publication lock coordinates requests in one backend process. Use the default single-process server.
+An abrupt process or machine failure during publication and independent failures of multiple storage systems still require recovery from backups.
+When a remote index is configured, upload publication requires that index to be available.
+
+Private Mode routes inference and retrieval locally. Install model assets before switching to it.
+Operating-system network isolation requires a separate host configuration.
+
 > **An Evidence-Grounded Multimodal Retrieval-Augmented Generation (RAG) Framework for Complex Technical Manuals, Schematics, and Operational Compliance**
 
 [![GitHub Repository](https://img.shields.io/badge/GitHub-DocuMind--AI-181717.svg?logo=github)](https://github.com/Yash913212/DocuMind-AI.git)
@@ -84,9 +117,9 @@ Technical documentation in engineering, defense, and manufacturing domains prese
  │ • No delta tracking           │               │ • Flags 80°C ──► 90°C shifts  │
  └───────────────────────────────┘               └───────────────────────────────┘
  ┌───────────────────────────────┐               ┌───────────────────────────────┐
- │ Cloud Data Leakage:           │               │ 100% Air-Gapped Private Mode: │
+ │ Cloud Data Leakage:           │               │ Local Private Mode: │
  │ • Sends proprietary manuals   │ ────────────► │ • Local Ollama LLM + Vision   │
- │   to third-party cloud APIs   │               │ • Zero external network egress│
+ │   to third-party cloud APIs   │               │ • Local model and vector routing│
  └───────────────────────────────┘               └───────────────────────────────┘
 ```
 
@@ -109,7 +142,7 @@ DocuMind AI addresses these problems with page-aware extraction, source-linked a
 | **Document Version Comparison** | **Implemented** | Side-by-side revision diffing detecting altered numerical limits, safety warnings, component IDs, and table ratings with dual citations. |
 | **Interactive 3D Knowledge Graph** | **Implemented** | 3D force-directed network connecting components, specifications, figures, warnings, and procedures with relationship traversal. |
 | **3D Semantic Embedding Atlas** | **Implemented** | Interactive Three.js point cloud projecting 384D MiniLM embeddings into 3D Cartesian coordinates via PCA and K-Means. |
-| **Dual Operating Modes (Normal / Private)** | **Implemented** | Private Mode uses local ChromaDB and local Ollama, disables cloud inference fallbacks, and refuses activation when Ollama is unavailable. Network isolation at the operating-system level is not provided. |
+| **Dual Operating Modes (Normal / Private)** | **Implemented** | Private Mode uses local ChromaDB and local Ollama, disables cloud inference fallbacks, and reports when Ollama is unavailable. Network isolation at the operating-system level is not provided. |
 | **Air-Gapped Vault Transition (HUD)** | **Implemented** | Immersive cybersecurity transition overlay (`PrivacyTransitionHUD.jsx`) with live encryption cipher stream, frequency waveform visualizer, and Web Audio sound telemetry. |
 | **Apple SF Pro Design System** | **Implemented** | Apple San Francisco typography, dark charcoal (`#2A2A2A`), moonlit silver (`#C0C0C0`), signal red (`#E10600`) palette, and fluid micro-animations (`index.css`). |
 | **Operator Workspace Motion & Status** | **Implemented** | Non-blocking backend health status, accessible mobile navigation, guided Chat/Library empty states, source-aware citation cues, motion-safe atmosphere, and on-demand 3D map activation. |
@@ -402,7 +435,7 @@ DocuMind AI implements an in-memory dual-mode architecture toggled instantaneous
 | Operational Dimension | 🌐 Normal Mode | 🔒 Private Mode |
 |:---|:---|:---|
 | **Intended Workload** | General technical research, cross-document reasoning, public standards | Confidential manuals, defense blueprints, proprietary schematics |
-| **Primary LLM** | Local Ollama (`llama3.2:latest`) | Local Ollama (`llama3.2:latest`) |
+| **Primary LLM** | Local Ollama (`llama3.2:3b`) | Local Ollama (`llama3.2:3b`) |
 | **Cloud Fallback Chain** | Active: Groq (`llama-3.3-70b`) ──► OpenRouter (`deepseek-r1`) | **Disabled**: No fallback instances attached |
 | **Vision Analysis** | Local Ollama + Cloud Hugging Face API (`Llama-3.2-11B-Vision`) | **Local-Only**: Ollama (`moondream:latest` or `llama3.2-vision`) |
 | **External Web Search** | Active: DuckDuckGo search augmentation (`duckduckgo-search`) | **Disabled**: Web search function returns empty list |
@@ -416,7 +449,7 @@ DocuMind AI implements an in-memory dual-mode architecture toggled instantaneous
 Switching between public research mode and classified engineering mode requires absolute operator awareness. DocuMind AI implements an interactive, immersive cybernetic Heads-Up Display (HUD) overlay (`Frontend/src/components/PrivacyTransitionHUD.jsx`) accompanied by real-time audio telemetry (`Frontend/src/utils/audioHaptics.js`):
 
 ```
-  Normal Mode (Hybrid Active)                   Air-Gapped Private Mode (Isolated)
+  Normal Mode (Hybrid Active)                   Local Private Mode
  ┌───────────────────────────┐                 ┌───────────────────────────┐
  │ Outbound Egress: ENABLED  │                 │ Outbound Egress: 0.00 KB  │
  │ Cloud Fallbacks: ACTIVE   │ ──────────────► │ Cloud Fallbacks: SEVERED  │
@@ -501,7 +534,7 @@ flowchart TB
     subgraph STORAGE["Vector Storage & Persistence (Tri-Backend)"]
         SupabaseStore["Cloud Supabase pgvector (HNSW Indexing)"]
         PGVecStore["Local PostgreSQL pgvector"]
-        ChromaStore["Local ChromaDB (Air-Gapped / Private Mode)"]
+        ChromaStore["Local ChromaDB (Private Mode)"]
         FileStore["data/ (PDFs, Office, Page Images, Crops)"]
         PrivacyStore["Privacy & Chat Manifests (.file_privacy.json)"]
     end
@@ -638,7 +671,7 @@ flowchart TB
         ModeCheck{"Check Mode: is_private_mode()"}
     end
 
-    subgraph LOCAL["100% Air-Gapped Local Environment"]
+    subgraph LOCAL["Local Service Environment"]
         LocalLLM["Local Ollama (llama3.2)"]
         LocalVision["Local Ollama (moondream)"]
         LocalEmbed["Local CPU PyTorch (MiniLM-L6-v2)"]
@@ -852,17 +885,12 @@ Table: High Temperature Tensile Data
 ---
 
 ### 8. Empirical NLP Quantitative Evaluation & Benchmarks
-The following figures appeared in an earlier project draft. They are **not verified results**: the repository does not include the benchmark corpus or a reproducible run that produces them. Use the evaluation runner described in the implementation notes below to report new, reproducible measurements:
-
-| Metric Category | Evaluation Benchmark Metric | Baseline Vanilla RAG | DocuMind AI Multimodal NLP | Delta Improvement |
-|:---|:---|:---:|:---:|:---:|
-| **Factual Reliability** | **Faithfulness / Groundedness** (Ragas) | 71.3% | **99.4%** | **+28.1%** |
-| **Factual Reliability** | **Numerical Exact Match Precision** | 62.4% | **99.8%** | **+37.4%** |
-| **Retrieval Quality** | **Context Recall (Hit Rate @ 5)** | 68.2% | **94.2%** | **+26.0%** |
-| **Retrieval Quality** | **Mean Reciprocal Rank (MRR)** | 0.542 | **0.891** | **+64.4%** |
-| **Generation Quality** | **ROUGE-L F1 Score** | 0.614 | **0.862** | **+40.4%** |
-| **Generation Quality** | **BLEU-4 Lexical Overlap** | 0.495 | **0.784** | **+58.4%** |
-| **Hallucination** | **Hallucination Rate** | 28.7% | **0.2%** | **-99.3%** |
+The included synthetic corpus and ten reviewed reference values are in eval/documents and eval/golden_engineering_benchmark.jsonl.
+Run npm run demo:upload followed by npm run eval against a running backend.
+The runner records exact numeric and unit matches, source hits, citation validity, token F1, and per-question elapsed time.
+Latest local smoke-test measurements are recorded in eval/local-smoke-results.json with the model and run time.
+The local run with llama3.2:3b answered all ten numeric questions correctly with valid citations and the expected sources. Warm requests took approximately 3–6 seconds. The first request took approximately 155 seconds while the model started. Exact whole-answer matching was zero because the references contain short values and the answers use complete sentences.
+The small text corpus establishes basic behavior. Measurements for scanned PDFs, complex tables, diagrams, and real document revisions require a representative evaluation set.
 
 ---
 
@@ -892,7 +920,7 @@ The following figures appeared in an earlier project draft. They are **not verif
 * **External Web Search**: `duckduckgo-search` (strictly disabled in Private Mode)
 
 ### Supported Inference Providers
-* **Local Primary LLM**: Ollama (`llama3.2:latest`)
+* **Local Primary LLM**: Ollama (`llama3.2:3b`)
 * **Local Primary Vision**: Ollama (`moondream:latest` or `llama3.2-vision`)
 * **Normal Mode Fallback 1**: Groq API (`llama-3.3-70b-versatile`)
 * **Normal Mode Fallback 2**: OpenRouter API (`openai/gpt-4o-mini` / `deepseek-r1`)
@@ -937,10 +965,10 @@ The following figures appeared in an earlier project draft. They are **not verif
 The repository provides a complete automated test and benchmark suite covering both backend logic and frontend UI behavior:
 
 ```bash
-# 1. Run all 40 unit & integration tests across full stack (Python pytest + Node.js)
+# 1. Run the unit and integration tests across full stack (Python unittest + Node.js)
 npm test
 
-# 2. Run backend pytest suite (15 tests: RRF scoring, citations, KG, comparison, privacy isolation)
+# 2. Run backend unittest suite ( RRF scoring, citations, KG, comparison, privacy isolation)
 npm run test:backend
 
 # 3. Run frontend unit tests (25 tests across 9 test suites via Node native runner)
@@ -949,7 +977,7 @@ npm run test:frontend
 # 4. Run repeatable RAG evaluation benchmark against running API
 npm run eval
 # or directly:
-venv/bin/python eval/evaluate_rag.py eval/golden_engineering_benchmark.jsonl
+npm run eval
 ```
 
 ---
@@ -958,7 +986,7 @@ venv/bin/python eval/evaluate_rag.py eval/golden_engineering_benchmark.jsonl
 
 ### 1. Prerequisites
 * Python 3.10+
-* Node.js 18+ and npm
+* Node.js 20.9+ and npm
 * [Ollama](https://ollama.ai/) installed and running locally
 * Optional: API keys for Groq, OpenRouter, or Hugging Face (for Normal Mode cloud fallback)
 * Optional: Supabase project credentials (for Cloud pgvector storage)
@@ -967,7 +995,7 @@ venv/bin/python eval/evaluate_rag.py eval/golden_engineering_benchmark.jsonl
 Ensure the Ollama daemon is running, then pull the required models:
 ```bash
 ollama serve
-ollama pull llama3.2:latest
+ollama pull llama3.2:3b
 ollama pull moondream:latest
 ```
 
@@ -995,7 +1023,7 @@ Open a separate terminal session:
 cd Frontend
 
 # Install dependencies
-npm install --legacy-peer-deps
+npm ci
 
 # Start Next.js 16 development server
 npm run dev
@@ -1048,7 +1076,7 @@ CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,h
 
 # ── Directory Paths ──
 DATA_DIR=./data
-DEFAULT_MODE=normal  # Set to "private" for default air-gapped startup
+DEFAULT_MODE=normal  # Set to "private" for default local-only startup
 
 # ── Vector Store Backend (supabase | pgvector | chroma) ──
 VECTOR_STORE_BACKEND=supabase
@@ -1068,7 +1096,7 @@ PGVECTOR_DB=documind
 PGVECTOR_TABLE=documents
 
 # ── Local AI Models (Ollama) ──
-LLM_PRIMARY=llama3.2:latest
+LLM_PRIMARY=llama3.2:3b
 VISION_MODEL=moondream:latest
 EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
 
@@ -1102,7 +1130,7 @@ CROSS_ENCODER_MODEL=BAAI/bge-reranker-base
 | `GET` | `/documents` | Lists all indexed documents with multimodal element counts (pages, tables, figures). |
 | `GET` | `/documents/{name}/info` | Retrieves detailed page, table, and figure metrics for a specific document. |
 | `DELETE` | `/documents/{name}` | Deletes a document, clears its embeddings, and purges associated image caches. |
-| `POST` | `/documents/{name}/privacy` | Toggles document classification between `normal` (public) and `private` (air-gapped vault). |
+| `POST` | `/documents/{name}/privacy` | Toggles document classification between `normal` (public) and `private` (local vault). |
 | `GET` | `/documents/{name}/conversations` | Retrieves saved conversation history threads for a specific document. |
 | `POST` | `/documents/{name}/conversations` | Appends a conversation turn to document-centric memory storage. |
 | `GET` | `/documents/{name}/pages/{num}` | Serves high-resolution rendered page images for inspector previews. |
@@ -1229,7 +1257,7 @@ DocuMind-AI/
 │       ├── pgvector_store.py        # Local PostgreSQL pgvector provider (HNSW indexing)
 │       └── supabase_store.py        # Supabase cloud pgvector provider
 │
-├── tests/                           # Automated Backend Test Suite (15 pytest tests)
+├── tests/                           # Automated Backend Test Suite (unittest tests)
 │   ├── test_citation_verification.py# Source citation validity & page anchoring
 │   ├── test_comparison.py           # Revision alignment, tolerance drift, safety warnings
 │   ├── test_hybrid_retrieval.py     # RRF formula (1/(60+rank)), query routing, page diversity
@@ -1309,7 +1337,7 @@ Create a reviewed JSONL file using `eval/evaluation_template.jsonl` as a startin
 # Execute evaluation benchmark against the running API
 npm run eval
 # or directly:
-venv/bin/python eval/evaluate_rag.py eval/golden_engineering_benchmark.jsonl --output eval/evaluation-results.json
+npm run eval -- --output eval/evaluation-results.json
 ```
 
 The runner reports token F1, normalized exact match, expected-source citation hit rate, and exact numeric/unit match. These are evaluation aids rather than a substitute for expert review. Keep the dataset and output with the project when reporting results; do not reuse draft benchmark percentages without reproducible evidence.

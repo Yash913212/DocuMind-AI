@@ -10,6 +10,7 @@ Supports:
 """
 
 import logging
+import os
 import uuid
 from typing import Dict, List, Optional, Tuple
 
@@ -119,6 +120,7 @@ class PGVectorStore:
         self,
         documents: List[Document],
         ids: Optional[List[str]] = None,
+        embeddings: Optional[List[List[float]]] = None,
     ) -> List[str]:
         """Add documents and their dense vector embeddings to pgvector."""
         if not self.is_connected or not self.SessionLocal:
@@ -127,9 +129,14 @@ class PGVectorStore:
         if ids is None:
             ids = [str(uuid.uuid4()) for _ in documents]
 
-        # Calculate embeddings if function is present
-        texts = [doc.page_content for doc in documents]
-        if self.embedding_function:
+        # Reuse precomputed embeddings when supplied by staged publication/migration.
+        if embeddings is not None and len(embeddings) == len(documents):
+            vectors = [
+                vec.tolist() if hasattr(vec, "tolist") else vec
+                for vec in embeddings
+            ]
+        elif self.embedding_function:
+            texts = [doc.page_content for doc in documents]
             vectors = self.embedding_function.embed_documents(texts)
         else:
             vectors = [None] * len(documents)
@@ -140,7 +147,7 @@ class PGVectorStore:
                 doc_id = ids[idx]
                 meta = doc.metadata or {}
                 source = meta.get("source", "")
-                doc_name = meta.get("document_name") or (source.split("/")[-1] if source else "unknown")
+                doc_name = meta.get("document_name") or (os.path.basename(source) if source else "unknown")
                 page = int(meta.get("page", 0))
                 chunk_type = meta.get("chunk_type", "text")
                 vec = vectors[idx]
@@ -225,9 +232,11 @@ class PGVectorStore:
         finally:
             session.close()
 
-    def get_document_chunks(self, document_name: str) -> List[Dict]:
+    def get_document_chunks(self, document_name: str, strict: bool = False) -> List[Dict]:
         """Fetch all chunks for a specific document from pgvector."""
         if not self.is_connected or not self.SessionLocal:
+            if strict:
+                raise RuntimeError('Remote document index is unavailable.')
             return []
 
         session = self.SessionLocal()
@@ -245,7 +254,23 @@ class PGVectorStore:
                 for row in rows
             ]
         except Exception as e:
+            if strict:
+                raise
             logger.error(f"Error fetching document chunks from pgvector: {e}")
+            return []
+        finally:
+            session.close()
+
+    def get_all_documents_metadata(self) -> List[Dict]:
+        """Fetch metadata dictionaries for all chunks in pgvector."""
+        if not self.is_connected or not self.SessionLocal:
+            return []
+        session = self.SessionLocal()
+        try:
+            rows = session.query(DocumentModel.metadata_json).all()
+            return [row[0] or {} for row in rows]
+        except Exception as e:
+            logger.error(f"Error fetching metadata from pgvector: {e}")
             return []
         finally:
             session.close()
@@ -305,6 +330,16 @@ class PGVectorStore:
             return {"embeddings": [], "metadatas": [], "documents": [], "ids": []}
         finally:
             session.close()
+
+    def delete_ids(self, ids):
+        """Delete exact revision records, propagating failures to the publisher."""
+        if not ids:
+            return
+        if not self.is_connected or not self.SessionLocal:
+            raise RuntimeError("pgvector is unavailable.")
+        with self.SessionLocal() as session:
+            session.query(DocumentModel).filter(DocumentModel.id.in_(ids)).delete(synchronize_session=False)
+            session.commit()
 
     def delete_document(self, document_name: str) -> int:
         """Delete all chunks for a document."""

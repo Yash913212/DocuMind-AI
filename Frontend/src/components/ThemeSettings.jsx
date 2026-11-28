@@ -120,7 +120,7 @@ export function ThemeSettings({ isOpen, onClose }) {
                   {privacyMode === "private" && (
                     <motion.div
                       layoutId="privacyModePill"
-                      className="absolute inset-0 bg-[#e10600] rounded-md border border-[#ff453a]/40 shadow-lg shadow-[#e10600]/30 -z-10"
+                      className="absolute inset-0 bg-[#e10600] rounded-md border border-[#e10600]/40 shadow-lg shadow-[#e10600]/30 -z-10"
                       transition={{ type: "spring", stiffness: 450, damping: 30 }}
                     />
                   )}
@@ -141,9 +141,10 @@ export function ThemeSettings({ isOpen, onClose }) {
               <div className="flex bg-ink p-1 rounded-lg border border-fog/10">
                 <button
                   onClick={(e) => triggerThemeTransition("light", e)}
+                  aria-pressed={themeMode === "light"}
                   className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md font-ui-label text-xs transition-colors cursor-pointer ${
                     themeMode === "light"
-                      ? "bg-indigo text-brass shadow border border-brass/30 font-semibold"
+                      ? "bg-indigo text-parchment shadow border border-brass/30 font-semibold"
                       : "text-fog hover:text-parchment"
                   }`}
                 >
@@ -151,9 +152,10 @@ export function ThemeSettings({ isOpen, onClose }) {
                 </button>
                 <button
                   onClick={(e) => triggerThemeTransition("dark", e)}
+                  aria-pressed={themeMode === "dark"}
                   className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md font-ui-label text-xs transition-colors cursor-pointer ${
                     themeMode === "dark"
-                      ? "bg-indigo text-brass shadow border border-brass/30 font-semibold"
+                      ? "bg-indigo text-parchment shadow border border-brass/30 font-semibold"
                       : "text-fog hover:text-parchment"
                   }`}
                 >

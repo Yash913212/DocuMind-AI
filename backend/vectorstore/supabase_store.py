@@ -10,6 +10,7 @@ Direct cloud pgvector storage using the official Supabase client:
 import json
 import logging
 import math
+import os
 import uuid
 from typing import Dict, List, Optional, Tuple
 
@@ -129,7 +130,7 @@ class SupabaseVectorStore:
         for idx, doc in enumerate(documents):
             meta = doc.metadata or {}
             source = meta.get("source", "")
-            doc_name = meta.get("document_name") or (source.split("/")[-1] if source else "unknown")
+            doc_name = meta.get("document_name") or (os.path.basename(source) if source else "unknown")
             page = int(meta.get("page", 0))
             chunk_type = meta.get("chunk_type", "text")
             vec = vectors[idx]
@@ -193,19 +194,35 @@ class SupabaseVectorStore:
             except Exception as e:
                 logger.debug(f"Supabase RPC match failed, using fallback query: {e}")
 
-        # 2. Resilient Direct Table Query + Vector Cosine Ranking
+        # 2. Resilient Direct Table Query + Vector Cosine Ranking (paginated)
         try:
-            builder = self.client.table("documents").select("id, content, metadata, embedding")
-            if filter_dict:
-                if "source" in filter_dict:
-                    builder = builder.eq("source", filter_dict["source"])
-                if "document_name" in filter_dict:
-                    builder = builder.eq("document_name", filter_dict["document_name"])
-                if "chunk_type" in filter_dict:
-                    builder = builder.eq("chunk_type", filter_dict["chunk_type"])
+            from backend.privacy_manager import get_documents_for_mode
+            allowed_docs = get_documents_for_mode("normal")
+            if not allowed_docs:
+                return []
 
-            res = builder.limit(100).execute()
-            rows = res.data or []
+            rows = []
+            offset = 0
+            while True:
+                builder = self.client.table("documents").select("id, document_name, content, metadata, embedding")
+                if filter_dict:
+                    if "document_name" in filter_dict:
+                        builder = builder.eq("document_name", filter_dict["document_name"])
+                    elif "source" in filter_dict:
+                        builder = builder.eq("document_name", os.path.basename(filter_dict["source"]))
+                    else:
+                        builder = builder.in_("document_name", allowed_docs)
+                    if "chunk_type" in filter_dict:
+                        builder = builder.eq("chunk_type", filter_dict["chunk_type"])
+                else:
+                    builder = builder.in_("document_name", allowed_docs)
+
+                res = builder.order("id").range(offset, offset + 999).execute()
+                batch = res.data or []
+                rows.extend(batch)
+                if len(batch) < 1000:
+                    break
+                offset += len(batch)
 
             scored = []
             for row in rows:
@@ -235,15 +252,25 @@ class SupabaseVectorStore:
             logger.error(f"Supabase similarity search failed: {e}")
             return []
 
-    def get_document_chunks(self, document_name: str) -> List[Dict]:
+    def get_document_chunks(self, document_name: str, strict: bool = False) -> List[Dict]:
         """Fetch all chunks for a specific document from Supabase."""
         if not self.is_connected or not self.client:
+            if strict:
+                raise RuntimeError('Remote document index is unavailable.')
             return []
 
         try:
-            res = self.client.table("documents").select(
-                "id, content, metadata, page"
-            ).eq("document_name", document_name).order("page").execute()
+            rows = []
+            offset = 0
+            while True:
+                response = self.client.table("documents").select(
+                    "id, content, metadata, page"
+                ).eq("document_name", document_name).order("page").order("id").range(offset, offset + 999).execute()
+                batch = response.data or []
+                rows.extend(batch)
+                if len(batch) < 1000:
+                    break
+                offset += len(batch)
 
             return [
                 {
@@ -251,10 +278,32 @@ class SupabaseVectorStore:
                     "content": row["content"],
                     "metadata": row.get("metadata") or {},
                 }
-                for row in (res.data or [])
+                for row in rows
             ]
         except Exception as e:
+            if strict:
+                raise
             logger.error(f"Error fetching document chunks from Supabase: {e}")
+            return []
+
+    def get_all_documents_metadata(self) -> List[Dict]:
+        """Fetch metadata dictionaries across all Supabase document rows."""
+        if not self.is_connected or not self.client:
+            return []
+
+        try:
+            metadatas = []
+            offset = 0
+            while True:
+                res = self.client.table("documents").select("metadata").order("id").range(offset, offset + 999).execute()
+                batch = res.data or []
+                metadatas.extend(row.get("metadata") or {} for row in batch)
+                if len(batch) < 1000:
+                    break
+                offset += len(batch)
+            return metadatas
+        except Exception as e:
+            logger.error(f"Error fetching metadata from Supabase: {e}")
             return []
 
     def get_all_chunks(self) -> List[Dict]:
@@ -263,14 +312,22 @@ class SupabaseVectorStore:
             return []
 
         try:
-            res = self.client.table("documents").select("id, content, metadata").execute()
+            rows = []
+            offset = 0
+            while True:
+                res = self.client.table("documents").select("id, content, metadata").order("id").range(offset, offset + 999).execute()
+                batch = res.data or []
+                rows.extend(batch)
+                if len(batch) < 1000:
+                    break
+                offset += len(batch)
             return [
                 {
                     "id": row["id"],
                     "content": row["content"],
                     "metadata": row.get("metadata") or {},
                 }
-                for row in (res.data or [])
+                for row in rows
             ]
         except Exception as e:
             logger.error(f"Error fetching all chunks from Supabase: {e}")
@@ -282,13 +339,21 @@ class SupabaseVectorStore:
             return {"embeddings": [], "metadatas": [], "documents": [], "ids": []}
 
         try:
-            res = self.client.table("documents").select("id, content, metadata, embedding").execute()
+            rows = []
+            offset = 0
+            while True:
+                res = self.client.table("documents").select("id, content, metadata, embedding").order("id").range(offset, offset + 999).execute()
+                batch = res.data or []
+                rows.extend(batch)
+                if len(batch) < 1000:
+                    break
+                offset += len(batch)
             embeddings = []
             metadatas = []
             documents = []
             ids = []
 
-            for row in (res.data or []):
+            for row in rows:
                 raw_emb = row.get("embedding")
                 if raw_emb:
                     if isinstance(raw_emb, str):
@@ -309,6 +374,15 @@ class SupabaseVectorStore:
         except Exception as e:
             logger.error(f"Error fetching embeddings from Supabase: {e}")
             return {"embeddings": [], "metadatas": [], "documents": [], "ids": []}
+
+    def delete_ids(self, ids):
+        """Delete exact revision records, propagating failures to the publisher."""
+        if not ids:
+            return
+        if not self.is_connected or not self.client:
+            raise RuntimeError("Supabase is unavailable.")
+        for start in range(0, len(ids), 50):
+            self.client.table("documents").delete().in_("id", ids[start:start + 50]).execute()
 
     def delete_document(self, document_name: str) -> int:
         """Delete all chunks for a document from Supabase."""

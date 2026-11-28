@@ -1,6 +1,6 @@
 import { navigateWorkspace } from "../utils/workspaceRoutes";
 import { WorkspaceEntrance } from "../components/WorkspaceEntrance";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   GitCompare,
@@ -15,13 +15,22 @@ import {
   ExternalLink,
   RefreshCw,
   Lock,
+  Clock,
 } from "lucide-react";
 import { useUI } from "../context/UIContext";
-import { useScrollerRef } from "../context/ScrollContext";
+import { useScrollEngine, useScrollerRef } from "../context/ScrollContext";
 import { API_BASE } from "../config";
+import { CompareHistoryDrawer } from "../components/CompareHistoryDrawer";
+import {
+  clearCompareHistory,
+  deleteCompareEntry,
+  loadCompareHistory,
+  saveCompareEntry,
+} from "../utils/compareHistoryStore";
 
 export function Compare({ baseline = "" }) {
   const [scrollerRef] = useScrollerRef();
+  const { lenis } = useScrollEngine();
   const { openInspector, documents, isDocsLoading, privacyMode } = useUI();
   const [chosenA, setDocA] = useState(baseline);
   const [chosenB, setDocB] = useState(null);
@@ -29,6 +38,9 @@ export function Compare({ baseline = "" }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [activeFilter, setActiveFilter] = useState("all");
+  const [historyEntries, setHistoryEntries] = useState(() => loadCompareHistory(privacyMode));
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [activeHistoryId, setActiveHistoryId] = useState(null);
 
   const awaitingDocuments = isDocsLoading && documents.length === 0;
   const hasFile = name => documents.some(doc => doc.name === name);
@@ -41,6 +53,38 @@ export function Compare({ baseline = "" }) {
     setResult(null);
     setError(null);
     setActiveFilter("all");
+    setActiveHistoryId(null);
+  };
+
+  const handleSelectHistoryEntry = (entry) => {
+    if (!entry) return;
+    setDocA(entry.doc_a);
+    setDocB(entry.doc_b);
+    setResult({
+      doc_a: entry.doc_a,
+      doc_b: entry.doc_b,
+      aligned_sections: entry.aligned_sections,
+      summary: entry.summary,
+      changes: entry.changes,
+    });
+    setActiveHistoryId(entry.id);
+    setError(null);
+    setActiveFilter("all");
+    setIsHistoryOpen(false);
+  };
+
+  const handleDeleteHistoryEntry = (id) => {
+    const remaining = deleteCompareEntry(id, privacyMode);
+    setHistoryEntries(remaining);
+    if (activeHistoryId === id) {
+      setActiveHistoryId(null);
+    }
+  };
+
+  const handleClearHistory = () => {
+    clearCompareHistory(privacyMode);
+    setHistoryEntries([]);
+    setActiveHistoryId(null);
   };
 
   const handleCompare = async () => {
@@ -52,6 +96,7 @@ export function Compare({ baseline = "" }) {
     setLoading(true);
     setError(null);
     setResult(null);
+    setActiveHistoryId(null);
 
     try {
       const res = await fetch(`${API_BASE}/compare`, {
@@ -66,6 +111,14 @@ export function Compare({ baseline = "" }) {
 
       const data = await res.json();
       setResult(data);
+      const { entry, entries } = saveCompareEntry({
+        doc_a: docA,
+        doc_b: docB,
+        privacyMode,
+        result: data,
+      });
+      setHistoryEntries(entries);
+      setActiveHistoryId(entry?.id || null);
     } catch (err) {
       console.error(err);
       setError(err.message || "Failed to compare document revisions.");
@@ -81,6 +134,12 @@ export function Compare({ baseline = "" }) {
         return c.category === activeFilter;
       })
     : [];
+
+  useEffect(() => {
+    if (!lenis) return;
+    const frame = requestAnimationFrame(() => lenis.resize());
+    return () => cancelAnimationFrame(frame);
+  }, [lenis, result, activeFilter]);
 
   const getCategoryIcon = (category) => {
     switch (category) {
@@ -133,7 +192,26 @@ export function Compare({ baseline = "" }) {
       <main className="flex-1 max-w-5xl mx-auto w-full space-y-6 pb-12 relative z-10">
         {/* Document Selection Card */}
         <div className="compare-select-panel">
-          <div className="compare-panel-label"><span className="instrument-label">CHOOSE TWO REVISIONS</span><GitCompare size={22}/></div>
+          <div className="compare-panel-label">
+            <span className="instrument-label">CHOOSE TWO REVISIONS</span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIsHistoryOpen(true)}
+                className="studio-button !py-1.5 !px-3 !text-xs"
+                title="Open saved comparison history"
+              >
+                <Clock size={14} />
+                <span>History</span>
+                {historyEntries.length > 0 && (
+                  <span className="font-data-mono text-[11px] opacity-80">
+                    ({historyEntries.length})
+                  </span>
+                )}
+              </button>
+              <GitCompare size={22} />
+            </div>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
             {/* Revision A */}
             <div className="space-y-2">
@@ -400,6 +478,17 @@ export function Compare({ baseline = "" }) {
           </motion.div>
         )}
       </main>
+
+      <CompareHistoryDrawer
+        isOpen={isHistoryOpen}
+        onClose={() => setIsHistoryOpen(false)}
+        entries={historyEntries}
+        activeEntryId={activeHistoryId}
+        privacyMode={privacyMode}
+        onSelectEntry={handleSelectHistoryEntry}
+        onDeleteEntry={handleDeleteHistoryEntry}
+        onClearAll={handleClearHistory}
+      />
     </div>
   );
 }

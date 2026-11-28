@@ -3,6 +3,7 @@
   --brand-charcoal: #2A2A2A;
   --brand-silver: #C0C0C0;
   --brand-red: #E10600;
+  --brand-red-hover: color-mix(in srgb, var(--brand-red) 86%, var(--brand-charcoal));
   /* Composition targets: silver 60%, charcoal 30%, red 10%. */
   --brand-silver-share: 60%;
   --brand-charcoal-share: 30%;

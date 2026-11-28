@@ -1,0 +1,5 @@
+Demo Pump P-101, revision B.
+The rated operating pressure is 15 bar.
+The maximum inlet temperature is 70 °C.
+The blue indicator delay is 27 seconds.
+Inspect the coupling and guard before startup.

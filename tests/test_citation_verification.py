@@ -7,26 +7,22 @@ import re
 import unittest
 
 
-def verify_answer_citations(answer: str, retrieved_sources: list) -> list:
-    """Simulate the post-generation citation checker from backend/api.py."""
-    cited_locations = re.findall(
-        r"\b(?:page\s+\d+|slide\s+\d+|paragraph\s+\d+|table\s+\d+|sheet\s+[^\n,]+,\s*rows\s+\d+\s*[-–]\s*\d+)\b",
-        answer,
-        re.IGNORECASE,
-    )
-    available_locations = " ".join(
-        f"{source.get('page', '')} {source.get('source_anchor', '')} {source.get('table_title', '')}"
-        for source in retrieved_sources
-    ).lower()
-
-    unsupported_locations = [
-        loc for loc in cited_locations
-        if loc.lower() not in available_locations
-    ]
-    return unsupported_locations
+from backend.citations import verify_answer_citations, citation_issues
 
 
 class TestCitationVerification(unittest.TestCase):
+    def test_similar_page_numbers_are_distinct(self):
+        self.assertEqual(verify_answer_citations("See Page 1.", [{"page": "Page 10"}]), ["Page 1"])
+
+    def test_location_must_belong_to_named_document(self):
+        sources = [{"document": "a.pdf", "page": "Page 4"}, {"document": "b.pdf", "page": "Page 8"}]
+        self.assertEqual(verify_answer_citations("See Page 4 (b.pdf).", sources), ["Page 4"])
+
+    def test_missing_and_unknown_source_ids(self):
+        self.assertTrue(citation_issues("The delay is 36 seconds.", [{"id": 1, "page": "Page 1"}]))
+        self.assertTrue(citation_issues("36 seconds [2].", [{"id": 1}]))
+        self.assertFalse(citation_issues("36 seconds [1].", [{"id": 1}]))
+
     def test_valid_evidence_citations(self):
         """Verify that citations matching retrieved evidence locations are accepted without flags."""
         answer = "The maximum operating pressure is 15 bar as specified on Page 4 (manual.pdf)."

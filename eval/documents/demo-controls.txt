@@ -1,0 +1,5 @@
+Demo Controls C-20, revision A.
+The supply voltage is 24 V DC.
+The inspection interval is 500 hours.
+The amber indicator delay is 8 seconds.
+The reset button must be held for 3 seconds.

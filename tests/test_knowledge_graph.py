@@ -4,6 +4,8 @@ Engineering Entity Recognition, and Multi-Relational Linking.
 """
 
 import unittest
+import asyncio
+from unittest.mock import AsyncMock, Mock, patch
 
 from backend.knowledge_graph import _extract_entities_heuristically
 
@@ -64,6 +66,34 @@ class TestKnowledgeGraph(unittest.TestCase):
             self.assertIn("document", node)
             self.assertIn("details", node)
 
+
+
+
+class GraphEnrichmentTimeoutTests(unittest.IsolatedAsyncioTestCase):
+    async def test_slow_enrichment_returns_extracted_entities(self):
+        from backend import knowledge_graph
+
+        cancelled = []
+        async def slow_model(*args, **kwargs):
+            try:
+                await asyncio.sleep(10)
+            except asyncio.CancelledError:
+                cancelled.append(True)
+                raise
+
+        data = {
+            "ids": ["qa-chunk"], "documents": ["Pump P-101 has a rated pressure of 12 bar."],
+            "metadatas": [{"source": "manual.txt", "page": 0}],
+        }
+        model = Mock(ainvoke=AsyncMock(side_effect=slow_model))
+        with patch.object(knowledge_graph, "_GRAPH_CACHE", {}), \
+             patch.object(knowledge_graph, "_ENRICHMENT_TIMEOUT_SECONDS", 0.01), \
+             patch.object(knowledge_graph.db_manager, "get_all_with_embeddings", return_value=data), \
+             patch.object(knowledge_graph, "create_llm_instance", return_value=model):
+            graph = await knowledge_graph.generate_knowledge_graph()
+        self.assertTrue(cancelled)
+        self.assertTrue(graph["nodes"])
+        self.assertTrue(any("P-101" in node["label"] for node in graph["nodes"]))
 
 if __name__ == "__main__":
     unittest.main()

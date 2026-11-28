@@ -41,15 +41,17 @@ def _load_manifest() -> Dict[str, str]:
 
 def _save_manifest(manifest: Dict[str, str]) -> None:
     """Save the file-to-privacy-mode mapping."""
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=DATA_DIR, delete=False) as tmp:
-        try:
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=DATA_DIR, delete=False) as tmp:
+            tmp_path = tmp.name
             json.dump(manifest, tmp, indent=2)
             tmp.flush()
             os.fsync(tmp.fileno())
-            os.replace(tmp.name, PRIVACY_MANIFEST_FILE)
-        finally:
-            if os.path.exists(tmp.name):
-                os.unlink(tmp.name)
+        os.replace(tmp_path, PRIVACY_MANIFEST_FILE)
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
 
 
 def get_file_privacy(filename: str) -> str:

@@ -40,12 +40,12 @@ export function Inspector({ isOpen, onClose, content }) {
               prefersReducedMotion ? { opacity: 0 } : { x: "100%", opacity: 0 }
             }
             transition={{ type: "spring", stiffness: 300, damping: 30 }}
-            className="fixed lg:static top-0 right-0 h-full w-full max-w-sm bg-[var(--theme-surface)] border-l border-[var(--theme-border)] text-[var(--theme-text)] z-50 flex flex-col shrink-0 shadow-2xl"
+            className="source-inspector fixed lg:static top-0 right-0 h-full w-full max-w-sm bg-[var(--theme-surface)] border-l border-[var(--theme-border)] text-[var(--theme-text)] z-50 flex flex-col shrink-0 shadow-2xl"
           >
             <header className="px-5 py-4 border-b border-[var(--theme-border)] flex justify-between items-center bg-[var(--theme-bg)]/80 backdrop-blur-md">
               <div className="flex items-center gap-2">
                 <FileText size={15} className="text-[var(--brand-red)]" />
-                <h2 className="font-mono text-[10px] text-[var(--brand-silver)] uppercase tracking-widest font-semibold">
+                <h2 className="font-mono text-[10px] text-[var(--theme-text)] uppercase tracking-widest font-semibold">
                   Source Inspector
                 </h2>
               </div>

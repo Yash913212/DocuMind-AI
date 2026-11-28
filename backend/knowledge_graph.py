@@ -13,6 +13,8 @@ relationships:
 """
 
 import json
+import asyncio
+
 import logging
 import re
 from typing import Any, Dict, List, Optional
@@ -23,6 +25,7 @@ from backend.database import db_manager
 from backend.llm import create_llm_instance
 
 logger = logging.getLogger(__name__)
+_ENRICHMENT_TIMEOUT_SECONDS = 30
 
 # In-memory graph cache: { document_name_or_global: graph_data }
 _GRAPH_CACHE: Dict[str, Dict] = {}
@@ -230,7 +233,7 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
                 "}\n"
                 "Only valid JSON."
             )
-            res = await llm.ainvoke(prompt)
+            res = await asyncio.wait_for(llm.ainvoke(prompt), timeout=_ENRICHMENT_TIMEOUT_SECONDS)
             raw = res.content if hasattr(res, "content") else str(res)
             raw = raw.strip()
             if raw.startswith("```"):

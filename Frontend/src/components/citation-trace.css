@@ -6,16 +6,172 @@
   background-image: radial-gradient(#c0c0c029 .8px, transparent .9px);
   background-size: 12px 12px;
 }
-.citation-trace svg { display: block; width: 100%; max-width: 420px; margin: auto; }
-.citation-trace text { font: 9px ui-monospace, monospace; letter-spacing: .04em; }
-.citation-trace .trace-value { font: 600 23px/1 sans-serif; letter-spacing: -.045em; }
+
+.citation-trace svg {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+}
+
+.citation-trace text {
+  font: 9px ui-monospace, monospace;
+  letter-spacing: .04em;
+}
+
+.citation-trace .trace-value {
+  font: 600 23px/1 sans-serif;
+  letter-spacing: -.045em;
+}
+
+.citation-trace .trace-page-hit {
+  cursor: pointer;
+}
+
+.citation-trace .trace-page-hit:focus-visible {
+  outline: 2px solid #e10600;
+  outline-offset: 2px;
+}
+
+.citation-trace .trace-receipt.is-hoverable {
+  cursor: help;
+}
+
+.citation-trace .trace-receipt.is-hoverable .trace-receipt-card {
+  transition: fill .2s ease, stroke .2s ease;
+  stroke: transparent;
+  stroke-width: 1.5;
+}
+
+.citation-trace .trace-receipt.is-hoverable:hover .trace-receipt-card,
+.citation-trace .trace-receipt.is-hoverable:focus-visible .trace-receipt-card {
+  fill: #d6d6d6;
+  stroke: #e10600;
+}
+
+.citation-trace .trace-receipt.is-hoverable:focus-visible {
+  outline: none;
+}
+
 .overview-proof { min-width: 0; border: 1px solid #c0c0c046; border-radius: 6px; padding: 14px; background: #232323; color: #c0c0c0; }
 .overview-proof h3 { margin: 0 0 10px; font-size: 15px; font-weight: 500; line-height: 1.4; }
 .proof-selector { display: flex; gap: 2px; margin-top: 10px; }
 .proof-selector button { flex: 1; min-height: 42px; border-bottom: 2px solid transparent; font-size: 12px; }
 .proof-selector button[aria-pressed=true] { border-color: #e10600; color: #fff; background: #c0c0c013; }
 .proof-selector button:focus-visible { outline: 2px solid #c0c0c0; outline-offset: -2px; }
-.evidence-demo .citation-trace { max-width: 370px; margin: 16px 0 0; }
+
+.citation-hover-card p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #c4c4c4;
+}
+
+.overview-proof {
+  position: relative;
+  min-width: 0;
+  border: 1px solid #c0c0c046;
+  border-radius: 6px;
+  padding: 14px;
+  background: #232323;
+  color: #c0c0c0;
+}
+
+.overview-proof h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.proof-selector {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  margin-top: 10px;
+}
+
+.proof-tab-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+}
+
+.proof-selector button {
+  width: 100%;
+  min-height: 42px;
+  border-bottom: 2px solid transparent;
+  font-size: 12px;
+}
+
+.proof-selector button[aria-pressed=true] {
+  border-color: #e10600;
+  color: #fff;
+  background: #c0c0c013;
+}
+
+.proof-selector button:focus-visible {
+  outline: 2px solid #c0c0c0;
+  outline-offset: -2px;
+}
+
+.proof-note-card {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 5px;
+  border: 1px solid #c0c0c028;
+  border-left: 2px solid #c0c0c066;
+  background: #1b1b1b;
+  transition: border-color .2s ease, background-color .2s ease;
+}
+.proof-note-card.is-highlighted {
+  border-color: #e1060066;
+  border-left-color: #e10600;
+  background: #201b1b;
+}
+.proof-note-card strong {
+  display: block;
+  font: 600 11px/1.3 ui-monospace, monospace;
+  color: #ffffff;
+  margin-bottom: 3px;
+}
+.proof-note-card p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #bcbcbc;
+}
+
+.proof-tab-wrap:first-child .proof-tab-popover {
+  left: 0;
+  transform: none;
+}
+
+.proof-tab-wrap:last-child .proof-tab-popover {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.proof-tab-popover strong {
+  display: block;
+  font: 600 11px/1.3 ui-monospace, monospace;
+  color: #ffffff;
+  margin-bottom: 4px;
+}
+
+.proof-tab-popover p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #c6c6c6;
+}
+
+.evidence-demo .citation-trace {
+  max-width: 370px;
+  margin: 16px 0 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   :is(.landing:not(.motion-paused), .workspace-shell:not(.workspace-motion-paused)) .trace-ink {
     stroke-dasharray: 1; animation: trace-route .65s .12s backwards ease-in-out;

@@ -16,6 +16,8 @@ import { WorkspaceStatus } from "./components/WorkspaceStatus";
 import { MotionSafeLayer } from "./components/MotionSafeLayer";
 
 import { IntelligenceBook } from "./components/cinematic/IntelligenceBook";
+import { CinematicJourneyMap } from "./components/cinematic/CinematicJourneyMap";
+import { StudioDialog } from "./components/StudioDialog";
 const Architecture = lazy(() => import("./pages/Architecture").then(m => ({ default: m.Architecture })));
 
 const Overview = lazy(() => import("./pages/WorkspaceOverview").then((m) => ({ default: m.WorkspaceOverview })));
@@ -25,7 +27,7 @@ const Compare = lazy(() => import("./pages/Compare").then((m) => ({ default: m.C
 const KnowledgeMap = lazy(() => import("./pages/KnowledgeMap").then((m) => ({ default: m.KnowledgeMap })));
 const StudyMode = lazy(() => import("./pages/StudyMode").then((m) => ({ default: m.StudyMode })));
 
-import { BookOpen, Pause, Play } from "lucide-react";
+import { BookOpen, Pause, Play, Route } from "lucide-react";
 import { WorkspaceMotionProvider, useWorkspaceMotion } from "./context/WorkspaceMotionContext";
 import { WorkspaceEffects } from "./components/WorkspaceEffects";
 import "./styles/workspace-future.css";
@@ -41,6 +43,7 @@ function AppContent() {
   const { paused, toggle } = useWorkspaceMotion();
   const [comparisonSource, setComparisonSource] = useState(null);
   const [bookOpen, setBookOpen] = useState(false);
+  const [journeyOpen, setJourneyOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const reduceMotion = useReducedMotion();
 
@@ -90,7 +93,7 @@ function AppContent() {
       />
 
       <main data-view={activeView} id="workspace-main" className="workspace-main flex-1 min-w-0 relative overflow-hidden flex flex-col">
-        <div className="workspace-topbar"><div className="workspace-location"><span className="workspace-breadcrumb">WORKSPACE <span>/</span> {String(VALID_VIEWS.indexOf(activeView)+1).padStart(2,'0')}</span><strong>{viewLabels[activeView]}</strong></div><WorkspaceStatus /><div className="workspace-header-actions"><button className="workspace-motion-toggle" onClick={toggle} aria-label={paused ? 'Enable workspace animations' : 'Pause workspace animations'} aria-pressed={paused} title={paused ? 'Enable motion' : 'Pause motion'}>{paused ? <Play size={15}/> : <Pause size={15}/>}</button><button id="workspace-book-toggle" className="workspace-book-toggle" onClick={()=>setBookOpen(v=>!v)} aria-expanded={bookOpen} aria-controls="intelligence-book"><BookOpen size={17}/><span>Book</span></button><button className="workspace-launcher" onClick={() => setCommandPaletteOpen(true)} aria-label="Open command palette">⌘ K</button></div></div>
+        <div className="workspace-topbar"><div className="workspace-location"><span className="workspace-breadcrumb">WORKSPACE <span>/</span> {String(VALID_VIEWS.indexOf(activeView)+1).padStart(2,'0')}</span><strong>{viewLabels[activeView]}</strong></div><WorkspaceStatus /><div className="workspace-header-actions"><button className="workspace-motion-toggle" onClick={toggle} aria-label={paused ? 'Enable workspace animations' : 'Pause workspace animations'} aria-pressed={paused} title={paused ? 'Enable motion' : 'Pause motion'}>{paused ? <Play size={15}/> : <Pause size={15}/>}</button><button aria-label={journeyOpen ? "Close AI journey map" : "Open AI journey map"} id="workspace-journey-toggle" className="workspace-book-toggle" onClick={() => setJourneyOpen(v => !v)} aria-expanded={journeyOpen}><Route size={16}/><span>Journey Map</span></button><button aria-label={bookOpen ? "Close intelligence book" : "Open intelligence book"} id="workspace-book-toggle" className="workspace-book-toggle" onClick={()=>setBookOpen(v=>!v)} aria-expanded={bookOpen} aria-controls="intelligence-book"><BookOpen size={17}/><span>Book</span></button><button className="workspace-launcher" onClick={() => setCommandPaletteOpen(true)} aria-label="Open command palette">⌘ K</button></div></div>
         <WorkspaceEffects />
         {!paused && !reduceMotion && <motion.div
             key={`page-sweep-${activeView}`}
@@ -127,6 +130,19 @@ function AppContent() {
       </Suspense>
       </main>
       <IntelligenceBook activeView={activeView} onNavigate={navigateTo} expanded={bookOpen} setExpanded={setBookOpen} pausedByWorkspace={paused} />
+
+      <StudioDialog open={journeyOpen} onClose={() => setJourneyOpen(false)} label="DocuMind AI Horizontal Journey Map" labelledBy={undefined} className="cjm-dialog">
+        <CinematicJourneyMap
+          activeView={activeView}
+          onNavigate={viewId => {
+            setJourneyOpen(false);
+            navigateTo(viewId);
+          }}
+          paused={paused}
+          variant="modal"
+          onClose={() => setJourneyOpen(false)}
+        />
+      </StudioDialog>
 
       <MotionSafeLayer />
       <PrivacyTransitionHUD />

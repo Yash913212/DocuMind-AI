@@ -1,0 +1,462 @@
+{
+  "workspace": [
+    {
+      "section": "overview",
+      "expectedWidth": 320,
+      "overflow": [],
+      "pageWidth": 320,
+      "path": "/workspace/overview",
+      "paused": true,
+      "title": "Complex documents.Clear next steps.",
+      "width": 320
+    },
+    {
+      "section": "chat",
+      "expectedWidth": 320,
+      "overflow": [],
+      "pageWidth": 320,
+      "path": "/workspace/chat",
+      "paused": true,
+      "title": "Ask your documents.",
+      "width": 320
+    },
+    {
+      "section": "documents",
+      "expectedWidth": 320,
+      "overflow": [],
+      "pageWidth": 320,
+      "path": "/workspace/documents",
+      "paused": true,
+      "title": "Your source of truth.",
+      "width": 320
+    },
+    {
+      "section": "revision-comparison",
+      "expectedWidth": 320,
+      "overflow": [],
+      "pageWidth": 320,
+      "path": "/workspace/revision-comparison",
+      "paused": true,
+      "title": "Every change. In context.",
+      "width": 320
+    },
+    {
+      "section": "knowledge-map",
+      "expectedWidth": 320,
+      "overflow": [],
+      "pageWidth": 320,
+      "path": "/workspace/knowledge-map",
+      "paused": true,
+      "title": "Knowledge,connected.",
+      "width": 320
+    },
+    {
+      "section": "question-generator",
+      "expectedWidth": 320,
+      "overflow": [],
+      "pageWidth": 320,
+      "path": "/workspace/question-generator",
+      "paused": true,
+      "title": "Make the knowledge yours.",
+      "width": 320
+    },
+    {
+      "section": "architecture",
+      "expectedWidth": 320,
+      "overflow": [],
+      "pageWidth": 320,
+      "path": "/workspace/architecture",
+      "paused": true,
+      "title": "An answer, explained.",
+      "width": 320
+    },
+    {
+      "section": "overview",
+      "expectedWidth": 390,
+      "overflow": [],
+      "pageWidth": 390,
+      "path": "/workspace/overview",
+      "paused": true,
+      "title": "Complex documents.Clear next steps.",
+      "width": 390
+    },
+    {
+      "section": "chat",
+      "expectedWidth": 390,
+      "overflow": [],
+      "pageWidth": 390,
+      "path": "/workspace/chat",
+      "paused": true,
+      "title": "Ask your documents.",
+      "width": 390
+    },
+    {
+      "section": "documents",
+      "expectedWidth": 390,
+      "overflow": [],
+      "pageWidth": 390,
+      "path": "/workspace/documents",
+      "paused": true,
+      "title": "Your source of truth.",
+      "width": 390
+    },
+    {
+      "section": "revision-comparison",
+      "expectedWidth": 390,
+      "overflow": [],
+      "pageWidth": 390,
+      "path": "/workspace/revision-comparison",
+      "paused": true,
+      "title": "Every change. In context.",
+      "width": 390
+    },
+    {
+      "section": "knowledge-map",
+      "expectedWidth": 390,
+      "overflow": [],
+      "pageWidth": 390,
+      "path": "/workspace/knowledge-map",
+      "paused": true,
+      "title": "Knowledge,connected.",
+      "width": 390
+    },
+    {
+      "section": "question-generator",
+      "expectedWidth": 390,
+      "overflow": [],
+      "pageWidth": 390,
+      "path": "/workspace/question-generator",
+      "paused": true,
+      "title": "Make the knowledge yours.",
+      "width": 390
+    },
+    {
+      "section": "architecture",
+      "expectedWidth": 390,
+      "overflow": [],
+      "pageWidth": 390,
+      "path": "/workspace/architecture",
+      "paused": true,
+      "title": "An answer, explained.",
+      "width": 390
+    },
+    {
+      "section": "overview",
+      "expectedWidth": 768,
+      "overflow": [],
+      "pageWidth": 768,
+      "path": "/workspace/overview",
+      "paused": true,
+      "title": "Complex documents.Clear next steps.",
+      "width": 768
+    },
+    {
+      "section": "chat",
+      "expectedWidth": 768,
+      "overflow": [],
+      "pageWidth": 768,
+      "path": "/workspace/chat",
+      "paused": true,
+      "title": "Ask your documents.",
+      "width": 768
+    },
+    {
+      "section": "documents",
+      "expectedWidth": 768,
+      "overflow": [],
+      "pageWidth": 768,
+      "path": "/workspace/documents",
+      "paused": true,
+      "title": "Your source of truth.",
+      "width": 768
+    },
+    {
+      "section": "revision-comparison",
+      "expectedWidth": 768,
+      "overflow": [],
+      "pageWidth": 768,
+      "path": "/workspace/revision-comparison",
+      "paused": true,
+      "title": "Every change. In context.",
+      "width": 768
+    },
+    {
+      "section": "knowledge-map",
+      "expectedWidth": 768,
+      "overflow": [],
+      "pageWidth": 768,
+      "path": "/workspace/knowledge-map",
+      "paused": true,
+      "title": "Knowledge,connected.",
+      "width": 768
+    },
+    {
+      "section": "question-generator",
+      "expectedWidth": 768,
+      "overflow": [],
+      "pageWidth": 768,
+      "path": "/workspace/question-generator",
+      "paused": true,
+      "title": "Make the knowledge yours.",
+      "width": 768
+    },
+    {
+      "section": "architecture",
+      "expectedWidth": 768,
+      "overflow": [],
+      "pageWidth": 768,
+      "path": "/workspace/architecture",
+      "paused": true,
+      "title": "An answer, explained.",
+      "width": 768
+    },
+    {
+      "section": "overview",
+      "expectedWidth": 1024,
+      "overflow": [],
+      "pageWidth": 1024,
+      "path": "/workspace/overview",
+      "paused": true,
+      "title": "Complex documents.Clear next steps.",
+      "width": 1024
+    },
+    {
+      "section": "chat",
+      "expectedWidth": 1024,
+      "overflow": [],
+      "pageWidth": 1024,
+      "path": "/workspace/chat",
+      "paused": true,
+      "title": "Ask your documents.",
+      "width": 1024
+    },
+    {
+      "section": "documents",
+      "expectedWidth": 1024,
+      "overflow": [],
+      "pageWidth": 1024,
+      "path": "/workspace/documents",
+      "paused": true,
+      "title": "Your source of truth.",
+      "width": 1024
+    },
+    {
+      "section": "revision-comparison",
+      "expectedWidth": 1024,
+      "overflow": [],
+      "pageWidth": 1024,
+      "path": "/workspace/revision-comparison",
+      "paused": true,
+      "title": "Every change. In context.",
+      "width": 1024
+    },
+    {
+      "section": "knowledge-map",
+      "expectedWidth": 1024,
+      "overflow": [],
+      "pageWidth": 1024,
+      "path": "/workspace/knowledge-map",
+      "paused": true,
+      "title": "Knowledge,connected.",
+      "width": 1024
+    },
+    {
+      "section": "question-generator",
+      "expectedWidth": 1024,
+      "overflow": [],
+      "pageWidth": 1024,
+      "path": "/workspace/question-generator",
+      "paused": true,
+      "title": "Make the knowledge yours.",
+      "width": 1024
+    },
+    {
+      "section": "architecture",
+      "expectedWidth": 1024,
+      "overflow": [],
+      "pageWidth": 1024,
+      "path": "/workspace/architecture",
+      "paused": true,
+      "title": "An answer, explained.",
+      "width": 1024
+    },
+    {
+      "section": "overview",
+      "expectedWidth": 1366,
+      "overflow": [],
+      "pageWidth": 1366,
+      "path": "/workspace/overview",
+      "paused": true,
+      "title": "Complex documents.Clear next steps.",
+      "width": 1366
+    },
+    {
+      "section": "chat",
+      "expectedWidth": 1366,
+      "overflow": [],
+      "pageWidth": 1366,
+      "path": "/workspace/chat",
+      "paused": true,
+      "title": "Ask your documents.",
+      "width": 1366
+    },
+    {
+      "section": "documents",
+      "expectedWidth": 1366,
+      "overflow": [],
+      "pageWidth": 1366,
+      "path": "/workspace/documents",
+      "paused": true,
+      "title": "Your source of truth.",
+      "width": 1366
+    },
+    {
+      "section": "revision-comparison",
+      "expectedWidth": 1366,
+      "overflow": [],
+      "pageWidth": 1366,
+      "path": "/workspace/revision-comparison",
+      "paused": true,
+      "title": "Every change. In context.",
+      "width": 1366
+    },
+    {
+      "section": "knowledge-map",
+      "expectedWidth": 1366,
+      "overflow": [],
+      "pageWidth": 1366,
+      "path": "/workspace/knowledge-map",
+      "paused": true,
+      "title": "Knowledge,connected.",
+      "width": 1366
+    },
+    {
+      "section": "question-generator",
+      "expectedWidth": 1366,
+      "overflow": [],
+      "pageWidth": 1366,
+      "path": "/workspace/question-generator",
+      "paused": true,
+      "title": "Make the knowledge yours.",
+      "width": 1366
+    },
+    {
+      "section": "architecture",
+      "expectedWidth": 1366,
+      "overflow": [],
+      "pageWidth": 1366,
+      "path": "/workspace/architecture",
+      "paused": true,
+      "title": "An answer, explained.",
+      "width": 1366
+    },
+    {
+      "section": "overview",
+      "expectedWidth": 1920,
+      "overflow": [],
+      "pageWidth": 1920,
+      "path": "/workspace/overview",
+      "paused": true,
+      "title": "Complex documents.Clear next steps.",
+      "width": 1920
+    },
+    {
+      "section": "chat",
+      "expectedWidth": 1920,
+      "overflow": [],
+      "pageWidth": 1920,
+      "path": "/workspace/chat",
+      "paused": true,
+      "title": "Ask your documents.",
+      "width": 1920
+    },
+    {
+      "section": "documents",
+      "expectedWidth": 1920,
+      "overflow": [],
+      "pageWidth": 1920,
+      "path": "/workspace/documents",
+      "paused": true,
+      "title": "Your source of truth.",
+      "width": 1920
+    },
+    {
+      "section": "revision-comparison",
+      "expectedWidth": 1920,
+      "overflow": [],
+      "pageWidth": 1920,
+      "path": "/workspace/revision-comparison",
+      "paused": true,
+      "title": "Every change. In context.",
+      "width": 1920
+    },
+    {
+      "section": "knowledge-map",
+      "expectedWidth": 1920,
+      "overflow": [],
+      "pageWidth": 1920,
+      "path": "/workspace/knowledge-map",
+      "paused": true,
+      "title": "Knowledge,connected.",
+      "width": 1920
+    },
+    {
+      "section": "question-generator",
+      "expectedWidth": 1920,
+      "overflow": [],
+      "pageWidth": 1920,
+      "path": "/workspace/question-generator",
+      "paused": true,
+      "title": "Make the knowledge yours.",
+      "width": 1920
+    },
+    {
+      "section": "architecture",
+      "expectedWidth": 1920,
+      "overflow": [],
+      "pageWidth": 1920,
+      "path": "/workspace/architecture",
+      "paused": true,
+      "title": "An answer, explained.",
+      "width": 1920
+    }
+  ],
+  "public": [
+    {
+      "pageWidth": 305,
+      "path": "/privacy",
+      "title": "Your documents.Your context.",
+      "width": 320
+    },
+    {
+      "pageWidth": 305,
+      "path": "/terms",
+      "title": "Built to assist.Made to be checked.",
+      "width": 320
+    },
+    {
+      "pageWidth": 753,
+      "path": "/privacy",
+      "title": "Your documents.Your context.",
+      "width": 768
+    },
+    {
+      "pageWidth": 753,
+      "path": "/terms",
+      "title": "Built to assist.Made to be checked.",
+      "width": 768
+    },
+    {
+      "pageWidth": 1905,
+      "path": "/privacy",
+      "title": "Your documents.Your context.",
+      "width": 1920
+    },
+    {
+      "pageWidth": 1905,
+      "path": "/terms",
+      "title": "Built to assist.Made to be checked.",
+      "width": 1920
+    }
+  ]
+}

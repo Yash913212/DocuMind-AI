@@ -1,0 +1,364 @@
+{
+  "case_count": 10,
+  "run_utc": "2026-11-28T02:31:35.846620+00:00",
+  "model": "llama3.2:3b",
+  "api": "http://127.0.0.1:8011",
+  "dataset": "eval/golden_engineering_benchmark.jsonl",
+  "citation_valid_rate": 1.0,
+  "mean_token_f1": 0.4574,
+  "exact_match_rate": 0.0,
+  "citation_hit_rate": 1.0,
+  "numeric_exact_match_rate": 1.0,
+  "results": [
+    {
+      "case": 1,
+      "query": "What is the rated operating pressure?",
+      "answer": "The rated operating pressure is 12 bar. [1]",
+      "sources": [
+        {
+          "id": 1,
+          "text": "Demo Pump P-101, revision A.\nThe rated operating pressure is 12 bar.\nThe maximum inlet temperature is 65 °C.\nThe blue indicator delay is 14 seconds.\nInspect the coupling before startup.",
+          "page": "Passage 1",
+          "score": 0.04918032786885246,
+          "chunk_type": "text",
+          "page_number": null,
+          "document": "demo-pump-rev-a.txt",
+          "source_anchor": "Passage 1",
+          "file_type": "txt",
+          "sheet_name": null,
+          "slide_number": null,
+          "row_start": null,
+          "row_end": null,
+          "paragraph_number": null
+        }
+      ],
+      "token_f1": 0.4444,
+      "exact_match": false,
+      "citation_hit": true,
+      "citation_valid": true,
+      "elapsed_seconds": 154.838,
+      "numeric_exact_match": true,
+      "expected_numbers": [
+        "12bar"
+      ],
+      "predicted_numbers": [
+        "12bar"
+      ]
+    },
+    {
+      "case": 2,
+      "query": "What is the blue indicator delay?",
+      "answer": "The blue indicator delay is 14 seconds. [1]",
+      "sources": [
+        {
+          "id": 1,
+          "text": "Demo Pump P-101, revision A.\nThe rated operating pressure is 12 bar.\nThe maximum inlet temperature is 65 °C.\nThe blue indicator delay is 14 seconds.\nInspect the coupling before startup.",
+          "page": "Passage 1",
+          "score": 0.04918032786885246,
+          "chunk_type": "text",
+          "page_number": null,
+          "document": "demo-pump-rev-a.txt",
+          "source_anchor": "Passage 1",
+          "file_type": "txt",
+          "sheet_name": null,
+          "slide_number": null,
+          "row_start": null,
+          "row_end": null,
+          "paragraph_number": null
+        }
+      ],
+      "token_f1": 0.4444,
+      "exact_match": false,
+      "citation_hit": true,
+      "citation_valid": true,
+      "elapsed_seconds": 3.711,
+      "numeric_exact_match": true,
+      "expected_numbers": [
+        "14seconds"
+      ],
+      "predicted_numbers": [
+        "14seconds"
+      ]
+    },
+    {
+      "case": 3,
+      "query": "What is the maximum inlet temperature?",
+      "answer": "The maximum inlet temperature is 65 °C. [1]",
+      "sources": [
+        {
+          "id": 1,
+          "text": "Demo Pump P-101, revision A.\nThe rated operating pressure is 12 bar.\nThe maximum inlet temperature is 65 °C.\nThe blue indicator delay is 14 seconds.\nInspect the coupling before startup.",
+          "page": "Passage 1",
+          "score": 0.04918032786885246,
+          "chunk_type": "text",
+          "page_number": null,
+          "document": "demo-pump-rev-a.txt",
+          "source_anchor": "Passage 1",
+          "file_type": "txt",
+          "sheet_name": null,
+          "slide_number": null,
+          "row_start": null,
+          "row_end": null,
+          "paragraph_number": null
+        }
+      ],
+      "token_f1": 0.4444,
+      "exact_match": false,
+      "citation_hit": true,
+      "citation_valid": true,
+      "elapsed_seconds": 4.132,
+      "numeric_exact_match": true,
+      "expected_numbers": [
+        "65°c"
+      ],
+      "predicted_numbers": [
+        "65°c"
+      ]
+    },
+    {
+      "case": 4,
+      "query": "What is the rated operating pressure?",
+      "answer": "The rated operating pressure is 15 bar. [1]",
+      "sources": [
+        {
+          "id": 1,
+          "text": "Demo Pump P-101, revision B.\nThe rated operating pressure is 15 bar.\nThe maximum inlet temperature is 70 °C.\nThe blue indicator delay is 27 seconds.\nInspect the coupling and guard before startup.",
+          "page": "Passage 1",
+          "score": 0.04918032786885246,
+          "chunk_type": "text",
+          "page_number": null,
+          "document": "demo-pump-rev-b.txt",
+          "source_anchor": "Passage 1",
+          "file_type": "txt",
+          "sheet_name": null,
+          "slide_number": null,
+          "row_start": null,
+          "row_end": null,
+          "paragraph_number": null
+        }
+      ],
+      "token_f1": 0.4444,
+      "exact_match": false,
+      "citation_hit": true,
+      "citation_valid": true,
+      "elapsed_seconds": 3.496,
+      "numeric_exact_match": true,
+      "expected_numbers": [
+        "15bar"
+      ],
+      "predicted_numbers": [
+        "15bar"
+      ]
+    },
+    {
+      "case": 5,
+      "query": "What is the blue indicator delay?",
+      "answer": "The blue indicator delay is 27 seconds. [1]",
+      "sources": [
+        {
+          "id": 1,
+          "text": "Demo Pump P-101, revision B.\nThe rated operating pressure is 15 bar.\nThe maximum inlet temperature is 70 °C.\nThe blue indicator delay is 27 seconds.\nInspect the coupling and guard before startup.",
+          "page": "Passage 1",
+          "score": 0.04918032786885246,
+          "chunk_type": "text",
+          "page_number": null,
+          "document": "demo-pump-rev-b.txt",
+          "source_anchor": "Passage 1",
+          "file_type": "txt",
+          "sheet_name": null,
+          "slide_number": null,
+          "row_start": null,
+          "row_end": null,
+          "paragraph_number": null
+        }
+      ],
+      "token_f1": 0.4444,
+      "exact_match": false,
+      "citation_hit": true,
+      "citation_valid": true,
+      "elapsed_seconds": 3.572,
+      "numeric_exact_match": true,
+      "expected_numbers": [
+        "27seconds"
+      ],
+      "predicted_numbers": [
+        "27seconds"
+      ]
+    },
+    {
+      "case": 6,
+      "query": "What is the maximum inlet temperature?",
+      "answer": "The maximum inlet temperature is 70 °C. [1]",
+      "sources": [
+        {
+          "id": 1,
+          "text": "Demo Pump P-101, revision B.\nThe rated operating pressure is 15 bar.\nThe maximum inlet temperature is 70 °C.\nThe blue indicator delay is 27 seconds.\nInspect the coupling and guard before startup.",
+          "page": "Passage 1",
+          "score": 0.04918032786885246,
+          "chunk_type": "text",
+          "page_number": null,
+          "document": "demo-pump-rev-b.txt",
+          "source_anchor": "Passage 1",
+          "file_type": "txt",
+          "sheet_name": null,
+          "slide_number": null,
+          "row_start": null,
+          "row_end": null,
+          "paragraph_number": null
+        }
+      ],
+      "token_f1": 0.4444,
+      "exact_match": false,
+      "citation_hit": true,
+      "citation_valid": true,
+      "elapsed_seconds": 3.737,
+      "numeric_exact_match": true,
+      "expected_numbers": [
+        "70°c"
+      ],
+      "predicted_numbers": [
+        "70°c"
+      ]
+    },
+    {
+      "case": 7,
+      "query": "What is the supply voltage?",
+      "answer": "The supply voltage is 24 V DC. [1]",
+      "sources": [
+        {
+          "id": 1,
+          "text": "Demo Controls C-20, revision A.\nThe supply voltage is 24 V DC.\nThe inspection interval is 500 hours.\nThe amber indicator delay is 8 seconds.\nThe reset button must be held for 3 seconds.",
+          "page": "Passage 1",
+          "score": 0.04918032786885246,
+          "chunk_type": "text",
+          "page_number": null,
+          "document": "demo-controls.txt",
+          "source_anchor": "Passage 1",
+          "file_type": "txt",
+          "sheet_name": null,
+          "slide_number": null,
+          "row_start": null,
+          "row_end": null,
+          "paragraph_number": null
+        }
+      ],
+      "token_f1": 0.6,
+      "exact_match": false,
+      "citation_hit": true,
+      "citation_valid": true,
+      "elapsed_seconds": 3.541,
+      "numeric_exact_match": true,
+      "expected_numbers": [
+        "24vdc"
+      ],
+      "predicted_numbers": [
+        "24vdc"
+      ]
+    },
+    {
+      "case": 8,
+      "query": "What is the inspection interval?",
+      "answer": "The inspection interval is 500 hours. [1]",
+      "sources": [
+        {
+          "id": 1,
+          "text": "Demo Controls C-20, revision A.\nThe supply voltage is 24 V DC.\nThe inspection interval is 500 hours.\nThe amber indicator delay is 8 seconds.\nThe reset button must be held for 3 seconds.",
+          "page": "Passage 1",
+          "score": 0.04918032786885246,
+          "chunk_type": "text",
+          "page_number": null,
+          "document": "demo-controls.txt",
+          "source_anchor": "Passage 1",
+          "file_type": "txt",
+          "sheet_name": null,
+          "slide_number": null,
+          "row_start": null,
+          "row_end": null,
+          "paragraph_number": null
+        }
+      ],
+      "token_f1": 0.5,
+      "exact_match": false,
+      "citation_hit": true,
+      "citation_valid": true,
+      "elapsed_seconds": 3.743,
+      "numeric_exact_match": true,
+      "expected_numbers": [
+        "500hours"
+      ],
+      "predicted_numbers": [
+        "500hours"
+      ]
+    },
+    {
+      "case": 9,
+      "query": "What is the amber indicator delay?",
+      "answer": "The amber indicator delay is 8 seconds. [1]",
+      "sources": [
+        {
+          "id": 1,
+          "text": "Demo Controls C-20, revision A.\nThe supply voltage is 24 V DC.\nThe inspection interval is 500 hours.\nThe amber indicator delay is 8 seconds.\nThe reset button must be held for 3 seconds.",
+          "page": "Passage 1",
+          "score": 0.04918032786885246,
+          "chunk_type": "text",
+          "page_number": null,
+          "document": "demo-controls.txt",
+          "source_anchor": "Passage 1",
+          "file_type": "txt",
+          "sheet_name": null,
+          "slide_number": null,
+          "row_start": null,
+          "row_end": null,
+          "paragraph_number": null
+        }
+      ],
+      "token_f1": 0.4444,
+      "exact_match": false,
+      "citation_hit": true,
+      "citation_valid": true,
+      "elapsed_seconds": 3.881,
+      "numeric_exact_match": true,
+      "expected_numbers": [
+        "8seconds"
+      ],
+      "predicted_numbers": [
+        "8seconds"
+      ]
+    },
+    {
+      "case": 10,
+      "query": "How long must the reset button be held?",
+      "answer": "The reset button must be held for 3 seconds. [1]",
+      "sources": [
+        {
+          "id": 1,
+          "text": "Demo Controls C-20, revision A.\nThe supply voltage is 24 V DC.\nThe inspection interval is 500 hours.\nThe amber indicator delay is 8 seconds.\nThe reset button must be held for 3 seconds.",
+          "page": "Passage 1",
+          "score": 0.04918032786885246,
+          "chunk_type": "text",
+          "page_number": null,
+          "document": "demo-controls.txt",
+          "source_anchor": "Passage 1",
+          "file_type": "txt",
+          "sheet_name": null,
+          "slide_number": null,
+          "row_start": null,
+          "row_end": null,
+          "paragraph_number": null
+        }
+      ],
+      "token_f1": 0.3636,
+      "exact_match": false,
+      "citation_hit": true,
+      "citation_valid": true,
+      "elapsed_seconds": 5.569,
+      "numeric_exact_match": true,
+      "expected_numbers": [
+        "3seconds"
+      ],
+      "predicted_numbers": [
+        "3seconds"
+      ]
+    }
+  ]
+}

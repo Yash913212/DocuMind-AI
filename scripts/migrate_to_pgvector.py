@@ -36,9 +36,16 @@ def migrate():
     if is_private_mode():
         raise RuntimeError("Private documents cannot be migrated to a remote store.")
     db_manager.initialize()
+    if db_manager.vectorstore is None:
+        from langchain_chroma import Chroma
+        db_manager.vectorstore = Chroma(
+            collection_name="documents",
+            embedding_function=db_manager.embedding,
+            persist_directory=CHROMA_DB_DIR,
+        )
 
-    # Get all chunks from ChromaDB
-    chroma_data = db_manager.get_all_with_embeddings()
+    # Read directly from local ChromaDB so an active remote store does not shadow it.
+    chroma_data = db_manager.vectorstore.get(include=["embeddings", "metadatas", "documents"])
     ids = chroma_data.get("ids", [])
     documents = chroma_data.get("documents", [])
     metadatas = chroma_data.get("metadatas", [])

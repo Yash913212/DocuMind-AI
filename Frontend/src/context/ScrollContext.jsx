@@ -6,6 +6,7 @@ import Lenis from "lenis";
 const ScrollEngineContext = createContext({
   lenis: null,
   registerScroller: () => {},
+  unregisterScroller: () => {},
   scrollTo: () => {},
   scrollToTop: () => {},
   scrollToBottom: () => {},
@@ -17,6 +18,7 @@ export function ScrollEngineProvider({ children }) {
   const lenisRef = useRef(null);
   const activeScrollerRef = useRef(null);
   const tickerRef = useRef(null);
+  const observersCleanupRef = useRef(null);
   const [isReady, setIsReady] = useState(false);
 
   // Register GSAP ScrollTrigger plugin once on mount (client-side only)
@@ -27,6 +29,10 @@ export function ScrollEngineProvider({ children }) {
 
   // Teardown helper for active Lenis instance
   const destroyCurrentInstance = useCallback(() => {
+    if (observersCleanupRef.current) {
+      observersCleanupRef.current();
+      observersCleanupRef.current = null;
+    }
     if (tickerRef.current) {
       gsap.ticker.remove(tickerRef.current);
       tickerRef.current = null;
@@ -42,6 +48,12 @@ export function ScrollEngineProvider({ children }) {
       setIsReady(false);
     }
   }, []);
+
+  const unregisterScroller = useCallback((element) => {
+    if (element && activeScrollerRef.current !== element) return;
+    activeScrollerRef.current = null;
+    destroyCurrentInstance();
+  }, [destroyCurrentInstance]);
 
   // Register a scroll container (DOM node) to be powered by Lenis + GSAP
   const registerScroller = useCallback((element) => {
@@ -84,6 +96,42 @@ export function ScrollEngineProvider({ children }) {
       const lenis = new Lenis(options);
       lenisRef.current = lenis;
       setLenisInstance(lenis);
+
+      // Observe container children so dynamic content (e.g. comparison results)
+      // updates Lenis's scrollHeight limit even when the outer wrapper stays h-full.
+      if (!isWindowTarget && element instanceof Element) {
+        let rafId = 0;
+        const scheduleResize = () => {
+          if (rafId) return;
+          rafId = window.requestAnimationFrame(() => {
+            rafId = 0;
+            if (lenisRef.current === lenis) {
+              lenis.resize();
+              ScrollTrigger.refresh();
+            }
+          });
+        };
+
+        const resizeObserver = new ResizeObserver(scheduleResize);
+        const observeChildren = () => {
+          resizeObserver.disconnect();
+          resizeObserver.observe(element);
+          Array.from(element.children).forEach((child) => resizeObserver.observe(child));
+        };
+        observeChildren();
+
+        const mutationObserver = new MutationObserver(() => {
+          observeChildren();
+          scheduleResize();
+        });
+        mutationObserver.observe(element, { childList: true, subtree: true });
+
+        observersCleanupRef.current = () => {
+          if (rafId) window.cancelAnimationFrame(rafId);
+          resizeObserver.disconnect();
+          mutationObserver.disconnect();
+        };
+      }
 
       // Connect Lenis to GSAP ScrollTrigger
       lenis.on("scroll", () => {
@@ -163,6 +211,7 @@ export function ScrollEngineProvider({ children }) {
   const value = {
     lenis: lenisInstance,
     registerScroller,
+    unregisterScroller,
     scrollTo,
     scrollToTop,
     scrollToBottom,
@@ -187,15 +236,18 @@ export function useScrollEngine() {
  * Convenient React ref hook for views to bind their main scrollable section
  */
 export function useScrollerRef() {
-  const { registerScroller } = useScrollEngine();
+  const { registerScroller, unregisterScroller } = useScrollEngine();
   const scrollerElementRef = useRef(null);
 
   const setScrollerRef = useCallback((node) => {
+    const previous = scrollerElementRef.current;
     scrollerElementRef.current = node;
     if (node) {
       registerScroller(node);
+    } else if (previous) {
+      unregisterScroller(previous);
     }
-  }, [registerScroller]);
+  }, [registerScroller, unregisterScroller]);
 
   return [setScrollerRef, scrollerElementRef];
 }

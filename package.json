@@ -1,18 +1,19 @@
 {
   "name": "documind-ai",
   "version": "2.0.0",
-  "description": "DocuMind AI — Multimodal Engineering Document Intelligence",
+  "description": "DocuMind AI \u2014 Multimodal Engineering Document Intelligence",
   "private": true,
   "scripts": {
     "dev:frontend": "cd Frontend && npm run dev",
-    "dev:backend": "venv/bin/python -m uvicorn api:app --reload --host 127.0.0.1 --port 8000",
+    "dev:backend": "node scripts/run-python.cjs -m uvicorn api:app --reload --host 127.0.0.1 --port 8000",
     "build:frontend": "cd Frontend && npm run build",
     "lint:frontend": "cd Frontend && npm run lint",
-    "test:backend": "venv/bin/python -m pytest tests",
+    "test:backend": "node scripts/run-python.cjs --test",
     "test:frontend": "cd Frontend && npm test",
-    "test": "venv/bin/python -m pytest tests && cd Frontend && npm test",
-    "eval": "venv/bin/python eval/evaluate_rag.py eval/golden_engineering_benchmark.jsonl",
-    "start": "venv/bin/python -m uvicorn api:app --host 127.0.0.1 --port 8000"
+    "test": "npm run test:backend && npm run test:frontend",
+    "eval": "node scripts/run-python.cjs eval/evaluate_rag.py eval/golden_engineering_benchmark.jsonl",
+    "start": "node scripts/run-python.cjs -m uvicorn api:app --host 127.0.0.1 --port 8000",
+    "demo:upload": "node scripts/run-python.cjs eval/upload_demo.py"
   },
   "keywords": [
     "multimodal-rag",

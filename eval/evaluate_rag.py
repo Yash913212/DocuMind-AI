@@ -8,10 +8,19 @@ import argparse
 import json
 import re
 import sys
+import os
+import time
+from datetime import datetime, timezone
 from urllib.request import Request, urlopen
+from pathlib import Path
+
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from backend.citations import CITATION, normalize_location, source_locations, citation_issues
 
 
 def normalize(text):
+    text = CITATION.sub("", text or "")
     return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
 
 
@@ -34,10 +43,11 @@ def token_f1(prediction, reference):
 
 
 def numbers_and_units(text):
-    return sorted(re.findall(
-        r"[-+]?\d+(?:[.,]\d+)?\s*(?:°\s*[CF]|MPa|kPa|bar|psi|V(?:\s*AC|\s*DC)?|kV|A|mA|kW|MW|Hz|rpm|mm|cm|kg|%)?",
-        text or "", re.IGNORECASE,
-    ))
+    matches = re.findall(
+        r"[-+]?\d+(?:[.,]\d+)?\s*(?:°\s*[CF]|MPa|kPa|bar|psi|V(?:\s*AC|\s*DC)?|kV|A|mA|kW|MW|Hz|rpm|mm|cm|kg|%|seconds?|minutes?|hours?)?",
+        CITATION.sub("", text or ""), re.IGNORECASE,
+    )
+    return sorted(re.sub(r"\s+", "", value).casefold() for value in matches)
 
 
 def query_api(base_url, item):
@@ -59,6 +69,8 @@ def query_api(base_url, item):
                 event = json.loads(line[6:])
             except json.JSONDecodeError:
                 continue
+            if event.get("type") == "error" or event.get("status") == "error":
+                raise RuntimeError(event.get("error") or event.get("message") or "Chat failed during evaluation")
             if event.get("type") == "content":
                 answer_parts.append(event.get("token", ""))
             elif event.get("type") == "sources":
@@ -80,22 +92,29 @@ def main():
 
     results = []
     for index, item in enumerate(cases, start=1):
+        started = time.monotonic()
         answer, sources = query_api(args.api, item)
+        elapsed = time.monotonic() - started
+        scored_answer = answer.split("\n\n> Citation check:", 1)[0]
         source_hit = any(
-            item.get("expected_document", "").lower() in str(s.get("document", "")).lower()
-            and (not item.get("expected_anchor") or item["expected_anchor"].lower() in str(s.get("source_anchor", s.get("page", ""))).lower())
-            for s in sources
+            str(item.get("expected_document", "")).casefold() == str(source.get("document", "")).casefold()
+            and (not item.get("expected_anchor")
+                 or normalize_location(item["expected_anchor"]) in source_locations(source)
+                 or normalize_location(item["expected_anchor"]) == normalize_location(source.get("source_anchor") or ""))
+            for source in sources
         )
         expected_numbers = numbers_and_units(item.get("reference_answer", ""))
-        predicted_numbers = numbers_and_units(answer)
+        predicted_numbers = numbers_and_units(scored_answer)
         result = {
             "case": index,
             "query": item["query"],
             "answer": answer,
             "sources": sources,
-            "token_f1": round(token_f1(answer, item.get("reference_answer", "")), 4),
-            "exact_match": normalize(answer) == normalize(item.get("reference_answer", "")),
+            "token_f1": round(token_f1(scored_answer, item.get("reference_answer", "")), 4),
+            "exact_match": normalize(scored_answer) == normalize(item.get("reference_answer", "")),
             "citation_hit": source_hit,
+            "citation_valid": not citation_issues(scored_answer, sources),
+            "elapsed_seconds": round(elapsed, 3),
             "numeric_exact_match": predicted_numbers == expected_numbers,
             "expected_numbers": expected_numbers,
             "predicted_numbers": predicted_numbers,
@@ -105,6 +124,11 @@ def main():
 
     summary = {
         "case_count": len(results),
+        "run_utc": datetime.now(timezone.utc).isoformat(),
+        "model": os.environ.get("LLM_PRIMARY", "server configuration"),
+        "api": args.api,
+        "dataset": args.dataset,
+        "citation_valid_rate": round(sum(r["citation_valid"] for r in results) / len(results), 4),
         "mean_token_f1": round(sum(r["token_f1"] for r in results) / len(results), 4),
         "exact_match_rate": round(sum(r["exact_match"] for r in results) / len(results), 4),
         "citation_hit_rate": round(sum(r["citation_hit"] for r in results) / len(results), 4),
