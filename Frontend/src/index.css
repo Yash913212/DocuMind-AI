@@ -880,7 +880,7 @@ select:focus-visible,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(192, 192, 192, 0.22);
+  background: color-mix(in srgb, var(--theme-muted, #6b6e78) 45%, transparent);
   border-radius: 9999px;
   transition: background 0.2s ease;
 }
@@ -891,7 +891,7 @@ select:focus-visible,
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(192, 192, 192, 0.22) transparent;
+  scrollbar-color: color-mix(in srgb, var(--theme-muted, #6b6e78) 45%, transparent) transparent;
 }
 
 /* ═══════════════════════════════════════════════════

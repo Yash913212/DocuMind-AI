@@ -68,6 +68,8 @@ export function saveCompareEntry({ doc_a, doc_b, privacyMode = "normal", result 
   }
 
   const mode = normalizeMode(privacyMode);
+  const similarities = Array.isArray(result.similarities) ? result.similarities : [];
+  const changes = Array.isArray(result.changes) ? result.changes : [];
   const entry = {
     id: generateCompareId(),
     doc_a,
@@ -76,7 +78,10 @@ export function saveCompareEntry({ doc_a, doc_b, privacyMode = "normal", result 
     createdAt: new Date().toISOString(),
     aligned_sections: Number.isFinite(result.aligned_sections) ? result.aligned_sections : 0,
     summary: typeof result.summary === "string" ? result.summary : "",
-    changes: Array.isArray(result.changes) ? result.changes : [],
+    total_similarities: similarities.length,
+    similarities,
+    total_changes: changes.length,
+    changes,
   };
 
   const existing = readAllEntries();

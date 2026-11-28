@@ -131,15 +131,14 @@ DocuMind AI addresses these problems with page-aware extraction, source-linked a
 
 | Module | Implementation Status | Functional Description |
 |:---|:---:|:---|
-| **Page-Aware PDF Ingestion** | **Implemented** | Extracts text, tables, figures, and page images using PyMuPDF and Pillow while preserving exact coordinates and TOC hierarchy. |
-| **Office Document Ingestion** | **Implemented** | Indexes DOCX paragraphs/tables, XLSX worksheet rows/cell coordinates, and PPTX slide text/tables with paragraph, table, sheet-row, and slide source anchors. |
-| **Structured Table Extraction** | **Implemented** | Extracts tables as structured Markdown matrices, retaining column headers, rows, units, and footnotes. |
-| **Diagram & Schematic Analysis** | **Implemented** | Evaluates technical drawings via local Ollama vision (`moondream:latest`) and Hugging Face API (`Llama-3.2-11B-Vision`). |
-| **Hybrid Intent-Aware Retrieval** | **Implemented** | Combines dense search, BM25 lexical search, type-aware results, reciprocal-rank fusion, and optional cross-encoder reranking. |
-| **Verifiable Citations & Inspector** | **Implemented** | UI citation badges (`[1]`, `[2]`) categorized by element type (📊 Table, 🖼️ Figure, 👁️ Visual, 📝 Text) with page preview in an inspector drawer. |
+| **Unified Docling Document Ingestion** | **Implemented** | Parses PDF, DOCX, XLSX, PPTX, Markdown, TXT, and CSV via IBM Docling (`DocumentConverter`, layout detection, and `TableFormer`), extracting structured tables, figures, and page images (with PyMuPDF serving on-demand `/pages/{num}` viewer renders). |
+| **Structure-Aware Semantic Chunking** | **Implemented** | Uses Docling `HybridChunker` aligned to `all-MiniLM-L6-v2` (`DOCLING_MAX_TOKENS=150`) to keep section headings and table column headers intact across splits. |
+| **Diagram & Schematic Analysis** | **Implemented** | Evaluates technical drawings via local Ollama vision (`moondream:latest`) and Hugging Face API (`Llama-3.2-11B-Vision`), plus Docling OCR text extraction on standalone images. |
+| **Hybrid Intent-Aware Retrieval** | **Implemented** | Combines sub-query decomposition, per-document cross-file balancing, dense vector search (`TOP_K=8`), BM25 lexical search, Reciprocal Rank Fusion (RRF), and `BAAI/bge-reranker-base` cross-encoder reranking (`RERANK_TOP_K=8`). |
+| **Verifiable Citations & Inspector** | **Implemented** | UI citation badges (`[1]`, `[2]`) categorized by element type (📊 Table, 🖼️ Figure, 👁️ Visual, 📝 Text) with `1200`-char source previews and page previews in an inspector drawer. |
 | **Persistent Multi-Session Chat** | **Implemented** | Client-side persistent session storage (`chatSessionStore.js`) with isolated session histories, real-time search, dynamic renaming, and state preservation. |
 | **Executive Cross-Session Summarizer** | **Implemented** | Comprehensive 3-tab multi-session intelligence synthesizer (`ConversationSummaryModal.jsx`) generating executive briefings, action checklists, and engineering parameters across all past chats. |
-| **Document Version Comparison** | **Implemented** | Side-by-side revision diffing detecting altered numerical limits, safety warnings, component IDs, and table ratings with dual citations. |
+| **Document Version Comparison & History** | **Implemented** | Side-by-side revision diffing detecting altered numerical limits, safety warnings, component IDs, and table ratings with dual citations plus a persistent comparison history drawer (`CompareHistoryDrawer.jsx`). |
 | **Interactive 3D Knowledge Graph** | **Implemented** | 3D force-directed network connecting components, specifications, figures, warnings, and procedures with relationship traversal. |
 | **3D Semantic Embedding Atlas** | **Implemented** | Interactive Three.js point cloud projecting 384D MiniLM embeddings into 3D Cartesian coordinates via PCA and K-Means. |
 | **Dual Operating Modes (Normal / Private)** | **Implemented** | Private Mode uses local ChromaDB and local Ollama, disables cloud inference fallbacks, and reports when Ollama is unavailable. Network isolation at the operating-system level is not provided. |
@@ -523,10 +522,10 @@ flowchart TB
     end
 
     subgraph PIPELINES["Intelligence & Processing Layer"]
-        PDFProc["Multimodal Ingestion (PyMuPDF, Office, Vision)"]
+        PDFProc["Unified Docling Ingestion (Docling, HybridChunker, Vision)"]
         CompEngine["Revision Diff Engine (backend/comparison.py)"]
         KGBuilder["Knowledge Graph Engine (backend/knowledge_graph.py)"]
-        HybridRet["Hybrid Retriever (Dense + BM25 + RRF)"]
+        HybridRet["Hybrid Retriever (Sub-Query + Dense + BM25 + RRF + Reranker)"]
         LLMOrch["LLM Chain & Router (backend/llm.py)"]
         VisionProc["Diagram / Schematic Analyzer (backend/vision.py)"]
     end
@@ -540,9 +539,9 @@ flowchart TB
     end
 
     subgraph ENGINES["Inference Providers"]
-        OllamaLocal["Local Ollama (llama3.2, moondream)"]
-        GroqCloud["Cloud Groq Fallback (llama-3.3-70b)"]
-        OpenRouterCloud["Cloud OpenRouter Fallback (DeepSeek-R1)"]
+        OllamaLocal["Local Ollama (llama3.2:3b, moondream)"]
+        GroqCloud["Cloud Groq Fallback (openai/gpt-oss-120b)"]
+        OpenRouterCloud["Cloud OpenRouter Fallback (openai/gpt-oss-20b)"]
         HFCloud["Hugging Face Vision API (Llama-3.2-11B-Vision)"]
     end
 
@@ -554,40 +553,28 @@ flowchart TB
 
 ---
 
-### 2. Page-Aware Multimodal PDF Ingestion Pipeline
+### 2. Unified Docling Document Ingestion Pipeline
 
 ```mermaid
 flowchart TB
-    PDF["Uploaded Technical PDF"] --> Fitz["PyMuPDF Parser (fitz)"]
+    Doc["Uploaded Document (PDF, DOCX, XLSX, PPTX, MD, TXT, CSV)"] --> Docling["Docling DocumentConverter (docling_loader.py)"]
 
-    Fitz --> TOC["Extract Table of Contents (TOC)"]
-    TOC --> SecMap["Section & Chapter Hierarchy Map"]
+    Docling --> Layout["Layout Detection (docling-layout-heron) & Optional OCR"]
+    Docling --> TableFormer["TableFormer Structure Extraction"]
+    Docling --> ImgExtract["Render Page Images & Embedded Figures"]
 
-    Fitz --> PageLoop["Iterate Over Pages (1..N)"]
-    PageLoop --> Render["Render Page Image @ 150 DPI"]
-    Render --> PageStore["Store in data/page_images/"]
+    ImgExtract --> PageStore["Store in data/page_images/ & data/extracted_images/"]
+    PageStore --> VisionModel["Vision Model (Ollama / HF) for Visual Pages"]
+    VisionModel --> FigureChunks["Figure & Visual Chunks (figure_id, page)"]
 
-    PageLoop --> TextExtract["Extract Raw Text & Geometry"]
-    TextExtract --> HeaderDetect["Header & Hierarchy Detection"]
-    HeaderDetect --> SecMap
-    SecMap --> TextChunker["Recursive Character Text Splitter"]
-    TextChunker --> TextChunks["Structured Text Chunks (page, section)"]
+    Layout --> HybridChunker["Docling HybridChunker (all-MiniLM-L6-v2, max 150 tokens)"]
+    TableFormer --> HybridChunker
+    HybridChunker --> TextTableChunks["Contextualized Text & Table Chunks (headings, page, chunk_type)"]
 
-    PageLoop --> TableDetect["Detect Tabular Grids"]
-    TableDetect --> TableParse["Extract Row/Column Cells"]
-    TableParse --> TableMD["Markdown Table Representation"]
-    TableMD --> TableChunks["Table Chunks (table_title, headers, page)"]
-
-    PageLoop --> ImgDetect["Detect Embedded Figures & Crops"]
-    ImgDetect --> CropStore["Store in data/extracted_images/"]
-    CropStore --> VisionModel["Vision Model (Ollama / HF)"]
-    VisionModel --> FigureChunks["Figure Chunks (figure_id, description, page)"]
-
-    TextChunks --> Embed["Local sentence-transformers (all-MiniLM-L6-v2)"]
-    TableChunks --> Embed
+    TextTableChunks --> Embed["Local sentence-transformers (all-MiniLM-L6-v2, 384D)"]
     FigureChunks --> Embed
 
-    Embed --> ChromaDB[("ChromaDB Collection: 'documents'")]
+    Embed --> VectorDB[("Supabase pgvector (Normal) / ChromaDB (Private)")]
 ```
 
 ---
@@ -597,32 +584,33 @@ flowchart TB
 ```mermaid
 flowchart TB
     Query["User Technical Query"] --> Classifier["Query Intent Classifier (backend/llm.py)"]
+    Query --> Decomp["Sub-Query Decomposition & Doc Matching (hybrid.py)"]
 
     Classifier --> Intent{"Classified Intent"}
-    Intent -->|"Factual / General"| StratFactual["Strategy: High Text Weight (k=5)"]
-    Intent -->|"Specification / Ratings"| StratSpec["Strategy: High Table Weight (k=4) + Strict Prompt"]
-    Intent -->|"Diagram / Schematic"| StratDiag["Strategy: High Visual/Figure Weight (k=4)"]
-    Intent -->|"Procedural / SOP"| StratProc["Strategy: High Procedural Text Weight (k=5)"]
+    Intent -->|"Factual / Spec"| StratSpec["text_k=8, table_k=3..5"]
+    Intent -->|"Table Lookup / Comparison"| StratTable["table_k=5..7 + per-doc balance"]
+    Intent -->|"Diagram / Multimodal"| StratDiag["visual_k=5..7"]
 
-    StratFactual --> ParallelSearch["Parallel Multi-Vector Search"]
+    Decomp --> ParallelSearch["Parallel Multi-Modal Search (per sub-query & doc)"]
     StratSpec --> ParallelSearch
+    StratTable --> ParallelSearch
     StratDiag --> ParallelSearch
-    StratProc --> ParallelSearch
 
-    ParallelSearch --> TextSearch["Text Vector Search (ChromaDB)"]
-    ParallelSearch --> TableSearch["Table Vector Search (chunk_type='table')"]
-    ParallelSearch --> VisualSearch["Visual Vector Search (chunk_type='figure')"]
+    ParallelSearch --> TextSearch["Dense Vector Search (Supabase / ChromaDB)"]
+    ParallelSearch --> BM25Search["Sparse BM25 Keyword Search (nlp.py)"]
+    ParallelSearch --> TableSearch["Table-Boosted Vector Search (chunk_type='table')"]
+    ParallelSearch --> VisualSearch["Visual-Boosted Vector Search (chunk_type='figure'/'visual_page')"]
 
-    TextSearch --> Fusion["Candidate Fusion & Reciprocal Scoring"]
+    TextSearch --> Fusion["Reciprocal Rank Fusion (RRF, k=60) + Page Diversity"]
+    BM25Search --> Fusion
     TableSearch --> Fusion
     VisualSearch --> Fusion
 
-    Fusion --> Deduplication["Deduplication by Chunk Hash"]
-    Deduplication --> ReRank["Intent-Aware Re-Ranking"]
-    ReRank --> Context["Top-k Evidence Context Documents"]
+    Fusion --> CrossEnc["Cross-Encoder Reranker (BAAI/bge-reranker-base, top-25 pool)"]
+    CrossEnc --> Interleave["Round-Robin Interleave (if multi-part) -> Top-8 Context"]
 
-    Context --> Synth["Evidence-Grounded Prompt Synthesis"]
-    Synth --> Response["SSE Streaming Output with Exact Citations"]
+    Interleave --> Synth["Evidence-Grounded Prompt Synthesis"]
+    Synth --> Response["SSE Streaming Output with Verified Citations"]
 ```
 
 ---
@@ -909,21 +897,21 @@ The small text corpus establishes basic behavior. Measurements for scanned PDFs,
 * **Web Framework**: FastAPI (ASGI) running on Python 3.10+
 * **Server**: Uvicorn
 * **Data Schemas & Validation**: Pydantic v2
-* **Multimodal Document Ingestion**: PyMuPDF (`fitz`), Pillow (`PIL`), `python-docx`, `openpyxl`, `python-pptx`, `pytesseract`
+* **Multimodal Document Ingestion**: **IBM Docling** (`DocumentConverter`, `HybridChunker`, `TableFormer`, `docling-layout-heron`, `rapidocr`), PyMuPDF (`fitz` for on-demand page viewer PNG rendering), Pillow (`PIL`)
 * **Vector Database (Tri-Backend Architecture)**:
   * **Supabase Cloud pgvector**: Cloud PostgreSQL with pgvector extension, HNSW indexing, and live dashboard management.
   * **Local PostgreSQL pgvector**: Enterprise on-premise PostgreSQL database with pgvector and HNSW cosine distance indexing.
   * **ChromaDB**: Local, zero-configuration embedded vector database for air-gapped Private Mode execution.
-* **Dense Embeddings**: `sentence-transformers/all-MiniLM-L6-v2` running locally on CPU via PyTorch
-* **Sparse Lexical Search**: Okapi BM25 (`rank_bm25`) fused via Reciprocal Rank Fusion ($k=60$)
-* **Reranking**: Optional cross-encoder reranker (`BAAI/bge-reranker-base`)
+* **Dense Embeddings**: `sentence-transformers/all-MiniLM-L6-v2` running locally on CPU via PyTorch (384D)
+* **Sparse Lexical Search**: Okapi BM25 (`_rank_lexically` in `backend/nlp.py`) fused with dense vector search via Reciprocal Rank Fusion ($k=60$)
+* **Reranking**: Cross-encoder reranker (`BAAI/bge-reranker-base`, enabled by default across top-25 fused candidates)
 * **External Web Search**: `duckduckgo-search` (strictly disabled in Private Mode)
 
 ### Supported Inference Providers
 * **Local Primary LLM**: Ollama (`llama3.2:3b`)
 * **Local Primary Vision**: Ollama (`moondream:latest` or `llama3.2-vision`)
-* **Normal Mode Fallback 1**: Groq API (`llama-3.3-70b-versatile`)
-* **Normal Mode Fallback 2**: OpenRouter API (`openai/gpt-4o-mini` / `deepseek-r1`)
+* **Normal Mode Fallback 1**: Groq API (`openai/gpt-oss-120b`)
+* **Normal Mode Fallback 2**: OpenRouter API (`openai/gpt-oss-20b`)
 * **Normal Mode Cloud Vision**: Hugging Face Inference API (`meta-llama/Llama-3.2-11B-Vision-Instruct`)
 
 ---
@@ -971,7 +959,7 @@ npm test
 # 2. Run backend unittest suite ( RRF scoring, citations, KG, comparison, privacy isolation)
 npm run test:backend
 
-# 3. Run frontend unit tests (25 tests across 9 test suites via Node native runner)
+# 3. Run frontend unit tests (34 tests via Node native runner)
 npm run test:frontend
 
 # 4. Run repeatable RAG evaluation benchmark against running API
@@ -1043,10 +1031,10 @@ npm run dev:backend    # Starts FastAPI uvicorn backend (http://localhost:8000)
 Run full-stack validation from root or `Frontend/`:
 
 ```bash
-# Full stack automated tests (40 tests total)
+# Full stack automated tests (42 backend + 34 frontend = 76 tests)
 npm test
 
-# Frontend high-speed Oxlint linter (0 errors, 0 warnings across 66 files)
+# Frontend high-speed Oxlint linter (0 errors, 0 warnings)
 npm run lint:frontend
 
 # Frontend TypeScript check (0 errors)
@@ -1106,14 +1094,19 @@ GROQ_API_KEY=your_groq_api_key_here
 OPENROUTER_API_KEY=your_openrouter_api_key_here
 HF_TOKEN=your_huggingface_token_here
 
+# ── Docling Ingestion Settings ──
+DOCLING_DO_OCR=true
+DOCLING_MAX_TOKENS=150
+
 # ── Retrieval & Reranker Parameters ──
-TOP_K=5
-RERANK_TOP_K=5
+TOP_K=8
+RERANK_TOP_K=8
 ENABLE_TABLE_RETRIEVAL=true
 ENABLE_VISUAL_RETRIEVAL=true
 ENABLE_TECHNICAL_MODE=true
 ENABLE_CROSS_ENCODER=true
 CROSS_ENCODER_MODEL=BAAI/bge-reranker-base
+CROSS_ENCODER_TOP_N=25
 ```
 
 ---
@@ -1164,8 +1157,9 @@ DocuMind-AI/
 │   ├── .oxlintrc.json               # Oxlint high-speed linter rules (103 rules)
 │   ├── README.md                    # Detailed frontend workspace documentation
 │   │
-│   ├── test/                        # Automated frontend unit tests (25 tests, node --test)
+│   ├── test/                        # Automated frontend unit tests (34 tests, node --test)
 │   │   ├── appHealth.test.mjs       # Backend status & model health normalization
+│   │   ├── compareHistoryStore.test.mjs # Revision comparison history & privacy isolation
 │   │   ├── workspaceStatus.test.mjs # Workspace ready/starting/unavailable state logic
 │   │   ├── mapActivation.test.mjs   # WebGL deferred mounting activation guards
 │   │   ├── motionPreferences.test.mjs # Reduced motion accessibility checks
@@ -1194,6 +1188,7 @@ DocuMind-AI/
 │       │   │   └── LandingPage.tsx  # Interactive landing page with Lenis + GSAP scroll
 │       │   ├── Rail.jsx             # Left navigation rail with quick mode toggle
 │       │   ├── Inspector.jsx        # Slide-over citation & page preview drawer
+│       │   ├── CompareHistoryDrawer.jsx      # Persistent revision comparison history drawer
 │       │   ├── ConversationHistoryDrawer.jsx # Multi-session persistent chat history drawer
 │       │   ├── ConversationSummaryModal.jsx  # Executive multi-conversation intelligence summarizer
 │       │   ├── PrivacyTransitionHUD.jsx      # Air-gapped vault cybersecurity transition HUD modal
@@ -1219,6 +1214,7 @@ DocuMind-AI/
 │       │   ├── readEventStream.js    # Resilient SSE chunk reader
 │       │   ├── sourcePresentation.js # Citation source and page-preview presentation
 │       │   ├── neuralLattice.js      # Deterministic 3D lattice generation
+│       │   ├── compareHistoryStore.js# Revision comparison persistence (normal & private scoped)
 │       │   ├── chatSessionStore.js   # Multi-session persistence & document-centric memory
 │       │   ├── workspaceMotion.js    # Spring physics & transition presets
 │       │   └── audioHaptics.js       # Synthesized Web Audio API sound telemetry
@@ -1247,22 +1243,27 @@ DocuMind-AI/
 │   ├── privacy_manager.py           # Manifest for file privacy mode gating (.file_privacy.json)
 │   ├── conversation_manager.py      # Document-centric conversation history (.document_conversations.json)
 │   ├── ingestion/
-│   │   ├── processor.py             # Main document ingestion & SSE orchestrator
-│   │   ├── pdf_processor.py         # PyMuPDF page-aware extraction (text, tables, figures)
-│   │   └── office_processor.py      # DOCX, XLSX, and PPTX page-level parsers
+│   │   ├── processor.py             # Main document ingestion & SSE orchestrator (routes to Docling)
+│   │   ├── docling_loader.py        # Unified IBM Docling loader, TableFormer, & HybridChunker
+│   │   ├── pdf_processor.py         # PyMuPDF on-demand page viewer rendering & artifact helpers
+│   │   └── office_processor.py      # Legacy Office parser module
 │   ├── retrieval/
-│   │   ├── hybrid.py                # Multi-vector intent-classified retriever + RRF scoring
+│   │   ├── hybrid.py                # Sub-query decomposed dense + BM25 retriever + RRF fusion
 │   │   └── reranker.py              # Cross-encoder dense reranking (bge-reranker-base)
 │   └── vectorstore/
 │       ├── pgvector_store.py        # Local PostgreSQL pgvector provider (HNSW indexing)
 │       └── supabase_store.py        # Supabase cloud pgvector provider
 │
-├── tests/                           # Automated Backend Test Suite (unittest tests)
+├── tests/                           # Automated Backend Test Suite (42 unittest tests)
 │   ├── test_citation_verification.py# Source citation validity & page anchoring
 │   ├── test_comparison.py           # Revision alignment, tolerance drift, safety warnings
-│   ├── test_hybrid_retrieval.py     # RRF formula (1/(60+rank)), query routing, page diversity
+│   ├── test_docling_loader.py       # Docling PDF, DOCX, XLSX, PPTX, CSV, and empty-file tests
+│   ├── test_document_catalog.py     # Library inventory & catalog streaming checks
+│   ├── test_evaluation.py           # Evaluation scoring metric unit tests
+│   ├── test_hybrid_retrieval.py     # RRF scoring, sub-query decomposition, interleaving, diversity
 │   ├── test_knowledge_graph.py      # Entity extraction, deduplication, edge mapping
-│   └── test_privacy_manager.py      # Air-gapped isolation between normal and private files
+│   ├── test_privacy_manager.py      # Air-gapped isolation between normal and private files
+│   └── test_upload_revisions.py     # Revision replacement & rollback consistency checks
 │
 ├── eval/                            # RAG Benchmarking Suite
 │   ├── evaluate_rag.py              # Repeatable evaluation runner (recall, precision, latency)
@@ -1300,34 +1301,41 @@ DocuMind-AI/
 
 ---
 
-## Implementation Update: Office Files, Private Mode, Retrieval, and Evaluation
+## Implementation Update: Docling Ingestion, Private Mode, Retrieval, and Evaluation
 
-### Supported Upload Formats
+### Supported Upload Formats & Docling Extraction
 
-The upload API accepts **PDF, DOCX, XLSX, PPTX, Markdown, TXT, CSV, JPG/JPEG, PNG, and WebP**. Legacy `.doc`, `.xls`, and `.ppt` files are not supported; convert them to the newer Office formats first.
+The upload API (`POST /upload`) routes **PDF, DOCX, XLSX, PPTX, Markdown, TXT, and CSV** through **IBM Docling** (`backend/ingestion/docling_loader.py`), while standalone **JPG/JPEG, PNG, and WebP** images combine vision-model analysis with Docling OCR text extraction. Legacy `.doc`, `.xls`, and `.ppt` files are not supported; convert them to newer Office formats first.
 
-Office extraction preserves useful source locations:
+Docling's `DocumentConverter` and `HybridChunker` (`DOCLING_MAX_TOKENS=150`, aligned to `all-MiniLM-L6-v2`) preserve headings, repeated table headers, and source anchors:
 
 | Format | Indexed content | Citation location |
 |:---|:---|:---|
-| DOCX | Paragraph text and tables | Paragraph number, heading, or table number |
-| XLSX | Worksheet cell values and formulas, grouped into row ranges | Sheet name and row range |
+| PDF | Extracted layout text, TableFormer tables, figures, bounded page images; RapidOCR + offline fallback | Page number / Table / Figure |
+| DOCX | Sections, paragraphs, lists, and linearized tables | Passage / Heading / Table number |
+| XLSX | Structured worksheet tables | Table / Sheet anchor |
 | PPTX | Slide text and tables | Slide number |
-| PDF | Extracted text, tables, figures, page images; optional OCR fallback for scanned pages | Page number |
+| MD / TXT / CSV | Structured text or table chunks | Passage / Table anchor |
 
-Office embedded images, charts, comments, speaker notes, headers/footers, and advanced spreadsheet formatting are not currently extracted. XLSX formulas are indexed as formulas; cached calculated results are not guaranteed. Scanned-PDF OCR requires the Tesseract executable installed on the host in addition to the Python package. Extraction quality should be checked against the source file, especially for formulas, merged cells, and complex layouts.
+Page previews for PDFs (`/documents/{name}/pages/{num}`) are rendered on demand via `PyMuPDF`. Extraction quality should still be verified against the original document for dense formulas, complex merged cells, or degraded scans.
 
-Install the Python requirements with `pip install -r requirements.txt`. For OCR, also install Tesseract for your operating system and ensure `tesseract` is available on `PATH`.
+Install the Python requirements with `pip install -r requirements.txt`. Docling downloads its layout and TableFormer weights locally (~505 MB) on first PDF run and operates offline afterward.
 
 ### Private Mode Behavior
 
-Private Mode now routes vector storage and search through local ChromaDB, disables cloud LLM fallbacks, prevents Hugging Face model downloads, and refuses to activate when Ollama is unavailable. Moving an already-public document into Private Mode attempts to remove its live Supabase rows before changing its privacy label. Moving it back to Normal Mode syncs its local chunks to the configured Supabase store when one is available.
+Private Mode runs entirely locally (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`): it uses locally cached Docling models, `all-MiniLM-L6-v2`, `BAAI/bge-reranker-base`, ChromaDB (`data/chroma_db/`), and local Ollama (`llama3.2:3b` + `moondream:latest`), disabling Groq/OpenRouter/HuggingFace fallbacks and DuckDuckGo web search. Moving an already-public document into Private Mode removes its live Supabase rows before changing its privacy label, and moving it back to Normal Mode syncs its local chunks to Supabase.
 
-Model weights and other required assets must already be installed or cached before using Private Mode. The application cannot enforce host-level network isolation, control a cloud provider's backups, or guarantee deletion from provider-side backups. For regulated or air-gapped use, apply firewall/network controls and verify them independently; the UI's Private Mode label is not a certification.
+Model weights and other required assets must already be cached locally before switching to Private Mode. The application cannot enforce host-level network isolation or guarantee deletion from cloud provider backups.
 
 ### Retrieval and Citation Handling
 
-Technical retrieval combines dense vector search and BM25 lexical ranking using reciprocal-rank fusion, followed by the optional cross-encoder. Returned source records include format-specific anchors. The answer prompt is told to cite only retrieved locations; the API warns when generated page/slide/paragraph/table references cannot be matched to retrieved source locations. This warning is a review aid, not proof that every answer claim is correct.
+Technical retrieval combines:
+1. **Deterministic Sub-Query Decomposition (`decompose_query`)** for multi-part and cross-document questions.
+2. **Parallel Dense Vector Search + Okapi BM25 Lexical Search**, plus table- and visual-boosted queries (`TOP_K=8`), with per-document balancing on unfiltered multi-document queries.
+3. **Reciprocal Rank Fusion (`k=60`) + Cross-Encoder Reranking (`BAAI/bge-reranker-base`, `CROSS_ENCODER_TOP_N=25`, `RERANK_TOP_K=8`)** with round-robin sub-query interleaving.
+4. **`1200`-char source previews** and post-generation citation validation flagging unsupported page/table/passage references.
+
+In addition, the **Compare** page (`/workspace/revision-comparison`) automatically saves completed comparisons per privacy mode in `compareHistoryStore.js` and surfaces them in `CompareHistoryDrawer.jsx`.
 
 ### Reproducible Evaluation
 

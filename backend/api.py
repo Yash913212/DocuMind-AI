@@ -436,7 +436,7 @@ async def chat(request: ChatRequest):
 
         source_entry = {
             "id": idx + 1,
-            "text": doc.page_content[:500],  # Limit preview
+            "text": doc.page_content[:1200],  # Limit preview while keeping table rows visible
             "page": page_str,
             "score": confidence,
             "chunk_type": chunk_type,

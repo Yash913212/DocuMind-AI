@@ -77,8 +77,16 @@ export function ScrollEngineProvider({ children }) {
     }
 
     try {
-      // Initialize Lenis on the designated container or window
+      // Initialize Lenis on window targets only; nested overflow-y workspace
+      // containers scroll natively so Lenis smoothWheel never clamps dynamic
+      // flex content height or intercepts wheel events.
       const isWindowTarget = element === window || element === document.documentElement || element === document.body;
+      if (!isWindowTarget) {
+        setLenisInstance(null);
+        setIsReady(true);
+        return;
+      }
+
       const options = {
         duration: 1.1,
         easing: (t) => 1 - Math.pow(1 - t, 4), // Smooth quintic ease-out curve
@@ -87,11 +95,6 @@ export function ScrollEngineProvider({ children }) {
         touchMultiplier: 1.15,
         wheelMultiplier: 1.0,
       };
-
-      if (!isWindowTarget) {
-        options.wrapper = element;
-        options.content = element; // All siblings contribute to this scroll container.
-      }
 
       const lenis = new Lenis(options);
       lenisRef.current = lenis;

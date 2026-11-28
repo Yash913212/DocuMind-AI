@@ -27,11 +27,13 @@ test("compareHistoryStore saves, isolates by privacyMode, deletes, and clears en
     result: {
       aligned_sections: 12,
       summary: "Updated pressure thresholds.",
+      similarities: [{ category: "value", item: "Rated Voltage", shared_value: "480 V" }],
       changes: [{ topic: "Max Pressure", severity: "critical", impact: "Raised to 16 bar" }],
     },
   });
 
   assert.ok(normalEntry?.id);
+  assert.equal(normalEntry.similarities.length, 1);
   assert.equal(normalList.length, 1);
   assert.equal(loadCompareHistory("private").length, 0);
 

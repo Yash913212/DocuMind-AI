@@ -53,7 +53,14 @@ export function CompareHistoryDrawer({
           change.new_value?.toLowerCase().includes(query) ||
           change.details?.toLowerCase().includes(query)
       );
-      return matchDocs || matchSummary || matchChange;
+      const matchSimilarity = entry.similarities?.some(
+        (sim) =>
+          sim.item?.toLowerCase().includes(query) ||
+          sim.category?.toLowerCase().includes(query) ||
+          sim.shared_value?.toLowerCase().includes(query) ||
+          sim.details?.toLowerCase().includes(query)
+      );
+      return matchDocs || matchSummary || matchChange || matchSimilarity;
     });
   }, [entries, searchQuery]);
 
@@ -207,6 +214,7 @@ export function CompareHistoryDrawer({
               </div>
             ) : (
               filteredEntries.map((entry) => {
+                const similarities = Array.isArray(entry.similarities) ? entry.similarities : [];
                 const changes = Array.isArray(entry.changes) ? entry.changes : [];
                 const criticalCount = changes.filter(
                   (c) => String(c.severity || "").toLowerCase() === "critical"
@@ -246,7 +254,9 @@ export function CompareHistoryDrawer({
                         >
                           <span title={entry.createdAt}>{formatRelativeTime(entry.createdAt)}</span>
                           <span>&middot;</span>
-                          <span>{changes.length} changes</span>
+                          <span>{similarities.length} similar</span>
+                          <span>&middot;</span>
+                          <span>{changes.length} diffs</span>
                           {criticalCount > 0 && (
                             <span style={{ color: "var(--brand-red)" }}>
                               &middot; {criticalCount} critical

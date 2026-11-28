@@ -7,7 +7,7 @@ import unittest
 from langchain_core.documents import Document
 
 from backend.database import DatabaseManager
-from backend.retrieval.hybrid import HybridRetriever
+from backend.retrieval.hybrid import HybridRetriever, decompose_query
 from backend.llm import is_summary_query, verified_summary_points
 
 
@@ -104,6 +104,39 @@ class TestHybridRetrieval(unittest.TestCase):
         diagram_boosts = self.retriever._get_type_boosts("diagram_lookup")
         self.assertGreater(diagram_boosts["figure"], diagram_boosts["table"])
         self.assertGreater(diagram_boosts["visual_page"], diagram_boosts["text"])
+
+    def test_decompose_query_splits_compound_questions_only(self):
+        self.assertEqual(
+            decompose_query("In Atlas, what frontend and UI technologies are specified?"),
+            ["In Atlas, what frontend and UI technologies are specified?"],
+        )
+        parts = decompose_query(
+            "In ForgeFlow, what is the lifetime of Episodic memory and does the Orchestrator node call an LLM?"
+        )
+        self.assertEqual(len(parts), 2)
+        self.assertIn("Episodic memory", parts[0])
+        self.assertTrue(parts[1].startswith("In ForgeFlow,"))
+        self.assertIn("Orchestrator", parts[1])
+
+    def test_rerank_multi_query_interleaves_subquery_winners(self):
+        from unittest.mock import patch
+
+        doc_a = Document(page_content="Requirements Agent spec", metadata={"source": "atlas.docx", "page": -1})
+        doc_b = Document(page_content="Artifacts store generated code", metadata={"source": "atlas.docx", "page": -1})
+        doc_c = Document(page_content="Other detail", metadata={"source": "atlas.docx", "page": -1})
+
+        def fake_rerank(query, candidates, top_n=None):
+            if "Artifacts" in query:
+                return [(doc_b, 0.99), (doc_c, 0.5), (doc_a, 0.2)]
+            return [(doc_a, 0.98), (doc_c, 0.6), (doc_b, 0.1)]
+
+        with patch("backend.retrieval.hybrid.reranker.rerank", side_effect=fake_rerank):
+            merged = self.retriever._rerank_multi_query(
+                ["What does Requirements Agent do?", "What is stored under Artifacts?"],
+                [(doc_a, 0.5), (doc_b, 0.5), (doc_c, 0.5)],
+                final_k=2,
+            )
+        self.assertEqual([d.page_content for d, _ in merged], ["Requirements Agent spec", "Artifacts store generated code"])
 
 
 if __name__ == "__main__":

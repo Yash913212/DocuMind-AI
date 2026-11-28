@@ -25,8 +25,8 @@ CHUNK_SIZE = int(os.environ.get("CHUNK_SIZE", "500"))
 CHUNK_OVERLAP = int(os.environ.get("CHUNK_OVERLAP", "50"))
 
 # ── Retrieval ──
-RETRIEVAL_K = int(os.environ.get("TOP_K", "5"))
-RERANK_TOP_K = int(os.environ.get("RERANK_TOP_K", "5"))
+RETRIEVAL_K = int(os.environ.get("TOP_K", "8"))
+RERANK_TOP_K = int(os.environ.get("RERANK_TOP_K", "8"))
 
 # ── Feature Flags ──
 ENABLE_VISUAL_RETRIEVAL = os.environ.get("ENABLE_VISUAL_RETRIEVAL", "true").lower() == "true"
@@ -51,7 +51,7 @@ USE_ONLY_OLLAMA = os.environ.get("USE_ONLY_OLLAMA", "false").lower() == "true"
 # ── Cross-Encoder Reranker ──
 ENABLE_CROSS_ENCODER = os.environ.get("ENABLE_CROSS_ENCODER", "true").lower() == "true"
 CROSS_ENCODER_MODEL = os.environ.get("CROSS_ENCODER_MODEL", "BAAI/bge-reranker-base")
-CROSS_ENCODER_TOP_N = int(os.environ.get("CROSS_ENCODER_TOP_N", "20"))
+CROSS_ENCODER_TOP_N = int(os.environ.get("CROSS_ENCODER_TOP_N", "25"))
 
 # ── Vector Store Configuration (ChromaDB vs pgvector / Supabase) ──
 # "supabase" = Supabase pgvector cloud, "pgvector" = PostgreSQL with pgvector, "chroma" = local ChromaDB
@@ -96,6 +96,10 @@ CORS_ORIGINS = [
 # ── PDF Processing Settings ──
 PAGE_IMAGE_DPI = int(os.environ.get("PAGE_IMAGE_DPI", "150"))
 MAX_IMAGE_DIMENSION = int(os.environ.get("MAX_IMAGE_DIMENSION", "1024"))
+
+# ── Docling Document Loader Settings ──
+DOCLING_DO_OCR = os.environ.get("DOCLING_DO_OCR", "true").lower() == "true"
+DOCLING_MAX_TOKENS = int(os.environ.get("DOCLING_MAX_TOKENS", "150"))
 
 # ── Privacy Mode (runtime toggle & request-scoped ContextVar) ──
 # "normal" = full cloud + local, "private" = local-only

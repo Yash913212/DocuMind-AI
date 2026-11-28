@@ -23,6 +23,7 @@ python-docx
 openpyxl
 python-pptx
 pytesseract
+docling
 
 # Minimum versions for security fixes in transitive runtime dependencies
 certifi>=2026.11.20

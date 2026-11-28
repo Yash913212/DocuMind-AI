@@ -6,6 +6,7 @@ Implements candidate fusion, deduplication, and re-ranking.
 import asyncio
 import logging
 import os
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from langchain_core.documents import Document
@@ -21,6 +22,68 @@ from backend.database import db_manager
 from backend.retrieval.reranker import reranker
 
 logger = logging.getLogger(__name__)
+
+
+_CLAUSE_SPLIT_RE = re.compile(
+    r"\?\s+(?=[A-Za-z0-9\"'(])"
+    r"|;\s+"
+    r"|,\s*(?:and|also)\s+(?=(?:what|which|who|where|when|why|how|does|do|did|is|are|was|were|can|could|should|would|will|has|have)\b)"
+    r"|\s+\band\b\s+(?=(?:what|which|who|where|when|why|how|does|do|did|is|are|was|were|can|could|should|would|will|has|have)\b)",
+    re.IGNORECASE,
+)
+_LEADING_SCOPE_RE = re.compile(
+    r"^(?:in|for|regarding|on|within|under)\s+([A-Za-z0-9._\-\s]{2,45}?),\s+",
+    re.IGNORECASE,
+)
+_GENERIC_DOC_TOKENS = {"document", "documents", "file", "files", "manual", "guide", "report", "blueprint", "multi", "agent", "platform", "project", "full", "complete", "technical", "architecture", "engineering", "orchestrator"}
+
+
+def decompose_query(query: str) -> List[str]:
+    """Split multi-part questions into focused sub-queries while preserving noun phrases."""
+    text = (query or "").strip()
+    if not text:
+        return []
+
+    raw_parts = [p.strip(" ,;.") for p in _CLAUSE_SPLIT_RE.split(text) if p and p.strip(" ,;.")]
+    # Keep only substantive clauses (>= 3 words) so short fragments don't spin up noisy searches.
+    parts = [p for p in raw_parts if len(p.split()) >= 3]
+    if len(parts) <= 1:
+        return [text]
+
+    scope_match = _LEADING_SCOPE_RE.match(parts[0])
+    scope_prefix = scope_match.group(0).strip() if scope_match else ""
+    scope_subject = scope_match.group(1).strip().lower() if scope_match else ""
+
+    normalized: List[str] = []
+    seen = set()
+    for idx, part in enumerate(parts):
+        if idx > 0 and scope_prefix and scope_subject and scope_subject not in part.lower():
+            # Only inherit scope when the follow-up clause doesn't name another document/subject.
+            if not re.match(r"^(?:across|in|for|on|under)\s+", part, re.IGNORECASE):
+                part = f"{scope_prefix} {part}"
+        key = part.lower().rstrip("?")
+        if key not in seen:
+            seen.add(key)
+            normalized.append(part)
+        if len(normalized) >= 4:
+            break
+
+    return normalized or [text]
+
+
+def _match_document_for_subquery(sub_query: str, allowed_docs: List[str]) -> Optional[str]:
+    """Return a matching filename if sub_query uniquely names a document stem token."""
+    q_low = sub_query.lower()
+    matches = []
+    for doc_name in allowed_docs:
+        stem = os.path.splitext(doc_name)[0].lower()
+        tokens = [
+            t for t in re.split(r"[^a-z0-9]+", stem)
+            if len(t) >= 4 and t not in _GENERIC_DOC_TOKENS
+        ]
+        if any(re.search(rf"\b{re.escape(tok)}\b", q_low) for tok in tokens):
+            matches.append(doc_name)
+    return matches[0] if len(matches) == 1 else None
 
 
 class HybridRetriever:
@@ -139,33 +202,50 @@ class HybridRetriever:
 
         # Determine retrieval strategy based on query type
         strategy = self._get_strategy(query_type)
+        sub_queries = decompose_query(query)
+        effective_final_k = self.final_k
+        if len(sub_queries) > 1 or query_type in ("comparison", "cross_page", "multimodal"):
+            effective_final_k = max(self.final_k, 8)
 
-        # Build filter
-        filter_dict = {}
+        data_dir = os.environ.get("DATA_DIR", "./data")
+        active_mode = "private" if is_private_mode() else "normal"
+        allowed_docs = get_documents_for_mode(active_mode)
+
+        # Build base filter
+        base_filter: Dict[str, Any] = {}
         if document:
-            doc_path = os.path.join(os.environ.get("DATA_DIR", "./data"), document)
-            filter_dict["source"] = doc_path
-        elif is_private_mode():
-            # If in private mode and only 1 private doc exists, scope filter to it
-            private_docs = get_documents_for_mode("private")
-            if len(private_docs) == 1:
-                doc_path = os.path.join(os.environ.get("DATA_DIR", "./data"), private_docs[0])
-                filter_dict["source"] = doc_path
+            base_filter["source"] = os.path.join(data_dir, document)
+        elif is_private_mode() and len(allowed_docs) == 1:
+            base_filter["source"] = os.path.join(data_dir, allowed_docs[0])
 
-        # Run retrieval in parallel
+        # Build parallel retrieval tasks across sub-queries (and per document for unfiltered multi-doc queries)
         tasks = []
+        for sub_q in sub_queries:
+            sub_filter = dict(base_filter)
+            if not document and len(allowed_docs) > 1:
+                matched_doc = _match_document_for_subquery(sub_q, allowed_docs)
+                if matched_doc:
+                    sub_filter["source"] = os.path.join(data_dir, matched_doc)
 
-        # Always do text retrieval
-        tasks.append(self._text_retrieval(query, strategy["text_k"], filter_dict))
-        tasks.append(self._lexical_retrieval(query, strategy["text_k"], filter_dict))
+            tasks.append(self._text_retrieval(sub_q, strategy["text_k"], sub_filter))
+            tasks.append(self._lexical_retrieval(sub_q, strategy["text_k"], sub_filter))
 
-        # Table retrieval for table-related queries
-        if ENABLE_TABLE_RETRIEVAL and strategy["include_tables"]:
-            tasks.append(self._table_retrieval(query, strategy["table_k"], filter_dict))
+            if ENABLE_TABLE_RETRIEVAL and strategy["include_tables"]:
+                tasks.append(self._table_retrieval(sub_q, strategy["table_k"], sub_filter))
 
-        # Visual retrieval for visual queries
-        if ENABLE_VISUAL_RETRIEVAL and strategy["include_visual"]:
-            tasks.append(self._visual_retrieval(query, strategy["visual_k"], filter_dict))
+            if ENABLE_VISUAL_RETRIEVAL and strategy["include_visual"]:
+                tasks.append(self._visual_retrieval(sub_q, strategy["visual_k"], sub_filter))
+
+        # When searching across multiple documents without explicit document filter,
+        # ensure every workspace document gets direct candidate representation.
+        if not document and 2 <= len(allowed_docs) <= 6 and (
+            len(sub_queries) > 1 or query_type in ("comparison", "cross_page", "multimodal")
+        ):
+            per_doc_k = max(3, strategy["text_k"] // 2)
+            for doc_name in allowed_docs:
+                doc_filter = {"source": os.path.join(data_dir, doc_name)}
+                tasks.append(self._text_retrieval(query, per_doc_k, doc_filter))
+                tasks.append(self._lexical_retrieval(query, per_doc_k, doc_filter))
 
         results_lists = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -201,15 +281,46 @@ class HybridRetriever:
         # Fuse and heuristic re-rank across types and diversity
         fused_candidates = self._fuse_and_rerank(all_candidates, query_type, ranked_lists)
 
-        # Cross-Encoder Reranking: Joint token-to-token cross-attention (bge-reranker-base)
-        # on the top-20 retrieved candidates before prompt stuffing
+        # Cross-Encoder Reranking: for multi-part queries, rerank per sub-query and interleave
+        # so top evidence for every clause is guaranteed a slot in the final context.
+        if len(sub_queries) > 1:
+            return self._rerank_multi_query(sub_queries, fused_candidates, effective_final_k)
+
         reranked_results = reranker.rerank(
             query=query,
             candidates=fused_candidates,
             top_n=CROSS_ENCODER_TOP_N,
         )
 
-        return reranked_results[:self.final_k]
+        return reranked_results[:effective_final_k]
+
+    def _rerank_multi_query(
+        self,
+        sub_queries: List[str],
+        candidates: List[Tuple[Document, float]],
+        final_k: int,
+    ) -> List[Tuple[Document, float]]:
+        """Rerank candidates per sub-query and interleave round-robin to preserve multi-part recall."""
+        per_query_rankings = [
+            reranker.rerank(query=sub_q, candidates=candidates, top_n=CROSS_ENCODER_TOP_N)
+            for sub_q in sub_queries
+        ]
+        merged: List[Tuple[Document, float]] = []
+        seen = set()
+        max_len = max((len(r) for r in per_query_rankings), default=0)
+        for rank_idx in range(max_len):
+            for ranking in per_query_rankings:
+                if rank_idx >= len(ranking):
+                    continue
+                doc, score = ranking[rank_idx]
+                meta = doc.metadata or {}
+                key = (meta.get("source", ""), meta.get("page", -1), doc.page_content)
+                if key not in seen:
+                    seen.add(key)
+                    merged.append((doc, score))
+                    if len(merged) >= final_k:
+                        return merged
+        return merged[:final_k]
 
     def _get_strategy(self, query_type: str) -> Dict[str, Any]:
         """Get retrieval parameters based on query type."""

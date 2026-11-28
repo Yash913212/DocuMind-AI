@@ -115,7 +115,7 @@ function AppContent() {
           }
         >
           <motion.div key={activeView} variants={pageVariants} initial="initial" animate="animate"
-            className="workspace-view min-h-0 flex-1 w-full overflow-hidden transform-gpu">
+            className="workspace-view min-h-0 flex-1 w-full overflow-hidden flex flex-col transform-gpu">
             {activeView === "home" && <Overview onNavigate={navigateTo} onOpenCommandPalette={() => setCommandPaletteOpen(true)} />}
             {activeView === "chat" && <Chat />}
             {activeView === "library" && <Library onCompare={name => {

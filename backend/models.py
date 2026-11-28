@@ -3,7 +3,7 @@ Pydantic models for request/response schemas.
 """
 
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 # ── Chat ──
@@ -149,12 +149,25 @@ class ChangeItem(BaseModel):
     details: Optional[str] = None
 
 
+class SimilarityItem(BaseModel):
+    category: str = "text"  # "topic", "value", "warning", "table", "label", "text"
+    item: str
+    shared_value: Optional[str] = None
+    value_a: Optional[str] = None
+    value_b: Optional[str] = None
+    page_a: Optional[int] = None
+    page_b: Optional[int] = None
+    details: Optional[str] = None
+
+
 class CompareResult(BaseModel):
     doc_a: str
     doc_b: str
     summary: str
     total_changes: int
     changes: List[ChangeItem]
+    total_similarities: int = 0
+    similarities: List[SimilarityItem] = Field(default_factory=list)
     aligned_sections: int = 0
 
 
