@@ -1005,6 +1005,8 @@ uvicorn api:app --reload --port 8000
 ```
 Interactive Swagger API documentation will be available at `http://localhost:8000/docs`.
 
+> **Fresh-clone runtime data initialization:** `data/` (including `data/.file_privacy.json`, `data/.document_conversations.json`, `data/chroma_db/`, and uploaded files) and `.env` are excluded via `.gitignore` so personal documents, credentials, and conversation histories are never committed. On startup, the backend automatically creates `data/` (along with `page_images/` and `extracted_images/`) and initializes `data/.file_privacy.json` and `data/.document_conversations.json` with `{}` if they do not exist, without overwriting existing files. No `.env` file is required for local execution (the backend defaults to local ChromaDB + Ollama when Supabase/cloud keys are omitted).
+
 ### 4. Frontend Setup
 Open a separate terminal session:
 ```bash
@@ -1055,7 +1057,7 @@ To check the workspace enhancements in the running application:
 
 ## ⚙️ Environment Configuration
 
-Create a `.env` file in the project root directory. Sensible defaults are provided for local execution:
+Creating a `.env` file in the project root directory is **optional** for local ChromaDB + Ollama execution. Sensible defaults are built in (`DATA_DIR` defaults to `<repo-root>/data` regardless of working directory, and the vector store falls back to local ChromaDB if Supabase/PostgreSQL credentials are not configured). To customize paths, vector backends, or cloud fallback keys, create `.env`:
 
 ```env
 # ── Server & CORS ──

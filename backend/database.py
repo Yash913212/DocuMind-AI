@@ -340,6 +340,21 @@ class DatabaseManager:
         if self.vectorstore is None and not is_private_mode() and active_store is not None:
             return []
 
+        if not is_private_mode() and filter_dict and "source" in filter_dict:
+            criteria = dict(filter_dict)
+            src_val = criteria.pop("source")
+            base = os.path.basename(src_val)
+            paths = {
+                src_val,
+                os.path.normpath(src_val),
+                os.path.abspath(src_val),
+                os.path.join(".", "data", base),
+                os.path.join("./data", base),
+                base,
+            }
+            scope = {"$or": [{"document_name": base}, {"source": {"$in": sorted(paths)}}]}
+            filter_dict = {"$and": [scope, criteria]} if criteria else scope
+
         local_store = self._ensure_local_chroma()
         kwargs = {"k": k}
         if filter_dict:

@@ -4,18 +4,41 @@ All settings are loaded from environment variables with sensible defaults.
 """
 
 import os
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Optional
 from dotenv import load_dotenv
 
 load_dotenv()
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _resolve_data_dir() -> str:
+    """Resolve DATA_DIR relative to the project root for cross-platform consistency."""
+    raw = os.environ.get("DATA_DIR", "").strip()
+    if not raw:
+        return str(PROJECT_ROOT / "data")
+    path = Path(raw)
+    if not path.is_absolute():
+        path = (PROJECT_ROOT / path).resolve()
+    return str(path)
+
+
+def ensure_data_directories(data_dir: Optional[str] = None) -> None:
+    """Ensure the data directory and runtime image subdirectories exist."""
+    base = data_dir or DATA_DIR
+    os.makedirs(base, exist_ok=True)
+    os.makedirs(os.path.join(base, "page_images"), exist_ok=True)
+    os.makedirs(os.path.join(base, "extracted_images"), exist_ok=True)
+
+
 # ── Directory Paths ──
-DATA_DIR = os.environ.get("DATA_DIR", "./data")
+DATA_DIR = _resolve_data_dir()
 PAGE_IMAGES_DIR = os.path.join(DATA_DIR, "page_images")
 EXTRACTED_IMAGES_DIR = os.path.join(DATA_DIR, "extracted_images")
 
-os.makedirs(DATA_DIR, exist_ok=True)
-os.makedirs(PAGE_IMAGES_DIR, exist_ok=True)
-os.makedirs(EXTRACTED_IMAGES_DIR, exist_ok=True)
+ensure_data_directories()
 
 # ── Upload Limits ──
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "50"))
@@ -103,8 +126,6 @@ DOCLING_MAX_TOKENS = int(os.environ.get("DOCLING_MAX_TOKENS", "150"))
 
 # ── Privacy Mode (runtime toggle & request-scoped ContextVar) ──
 # "normal" = full cloud + local, "private" = local-only
-from contextvars import ContextVar
-from typing import Optional
 
 _current_mode = os.environ.get("DEFAULT_MODE", "normal")
 _original_hf_hub_offline = os.environ.get("HF_HUB_OFFLINE")

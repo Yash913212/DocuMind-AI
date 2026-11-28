@@ -44,6 +44,7 @@ from backend.config import (
     ENABLE_TECHNICAL_MODE,
     PAGE_IMAGES_DIR,
     EMBEDDING_MODEL,
+    ensure_data_directories,
     get_privacy_mode,
     set_privacy_mode,
     set_request_privacy_mode,
@@ -51,6 +52,7 @@ from backend.config import (
 )
 from backend.database import db_manager
 from backend.privacy_manager import (
+    ensure_privacy_manifest,
     get_file_privacy,
     set_file_privacy,
     delete_file_privacy,
@@ -58,6 +60,7 @@ from backend.privacy_manager import (
     is_document_allowed_in_current_mode,
 )
 from backend.conversation_manager import (
+    ensure_conversations_file,
     get_conversations_for_document,
     save_document_conversation,
     get_document_conversation_stats,
@@ -155,10 +158,19 @@ def resolve_target_document(
     return None
 
 
+def ensure_runtime_storage() -> None:
+    """Ensure the data directory and persistent state JSON files exist."""
+    ensure_data_directories(DATA_DIR)
+    ensure_privacy_manifest()
+    ensure_conversations_file()
+
+
 def init_rag_pipeline():
     """Initialize RAG pipeline components."""
     global qa_chain, qa_chain_technical, qa_chain_summary, llm_instance
     logger.info("Initializing RAG pipeline...")
+
+    ensure_runtime_storage()
 
     # Initialize database
     db_manager.initialize()
@@ -173,6 +185,7 @@ def init_rag_pipeline():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    ensure_runtime_storage()
     try:
         await asyncio.to_thread(init_rag_pipeline)
     except Exception as exc:
@@ -258,10 +271,11 @@ async def clear_db():
     try:
         db_manager.clear_all()
 
-        for filename in os.listdir(DATA_DIR):
-            file_path = os.path.join(DATA_DIR, filename)
-            if os.path.isfile(file_path):
-                os.remove(file_path)
+        if os.path.isdir(DATA_DIR):
+            for filename in os.listdir(DATA_DIR):
+                file_path = os.path.join(DATA_DIR, filename)
+                if os.path.isfile(file_path):
+                    os.remove(file_path)
 
         # Clean page images and extracted images
         for subdir in [PAGE_IMAGES_DIR, os.path.join(DATA_DIR, "extracted_images")]:
@@ -271,6 +285,7 @@ async def clear_db():
                     if os.path.isfile(fp):
                         os.remove(fp)
 
+        ensure_runtime_storage()
         clear_knowledge_graph_cache()
         invalidate_documents_cache()
         return {"status": "cleared"}

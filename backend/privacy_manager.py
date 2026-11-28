@@ -22,33 +22,49 @@ PRIVACY_MANIFEST_FILE = os.path.join(DATA_DIR, ".file_privacy.json")
 _manifest_lock = threading.RLock()
 
 
-def _load_manifest() -> Dict[str, str]:
-    """Load the file-to-privacy-mode mapping."""
-    if os.path.exists(PRIVACY_MANIFEST_FILE):
-        try:
-            with open(PRIVACY_MANIFEST_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, dict) and all(mode in ("private", "normal") for mode in data.values()):
-                    return data
-                raise ValueError("Invalid document classifications")
-        except (OSError, ValueError) as exc:
-            raise RuntimeError("Document classifications could not be read safely.") from exc
+def ensure_privacy_manifest() -> str:
+    """Ensure the data directory and .file_privacy.json exist without overwriting existing settings."""
+    manifest_path = PRIVACY_MANIFEST_FILE
+    manifest_dir = os.path.dirname(os.path.abspath(manifest_path))
+    with _manifest_lock:
+        os.makedirs(manifest_dir, exist_ok=True)
+        if not os.path.exists(manifest_path):
+            try:
+                with open(manifest_path, "x", encoding="utf-8") as f:
+                    json.dump({}, f, indent=2)
+                    f.write("\n")
+            except FileExistsError:
+                pass
+    return manifest_path
 
-    # A missing registry cannot prove that existing originals were public.
-    # Unregistered records stay hidden until restored from a trusted backup.
-    return {}
+
+def _load_manifest() -> Dict[str, str]:
+    """Load the file-to-privacy-mode mapping, initializing the default manifest if missing."""
+    manifest_path = ensure_privacy_manifest()
+    try:
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict) and all(mode in ("private", "normal") for mode in data.values()):
+                return data
+            raise ValueError("Invalid document classifications")
+    except (OSError, ValueError) as exc:
+        raise RuntimeError("Document classifications could not be read safely.") from exc
 
 
 def _save_manifest(manifest: Dict[str, str]) -> None:
     """Save the file-to-privacy-mode mapping."""
+    manifest_path = PRIVACY_MANIFEST_FILE
+    manifest_dir = os.path.dirname(os.path.abspath(manifest_path))
+    os.makedirs(manifest_dir, exist_ok=True)
     tmp_path = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=DATA_DIR, delete=False) as tmp:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=manifest_dir, delete=False) as tmp:
             tmp_path = tmp.name
             json.dump(manifest, tmp, indent=2)
+            tmp.write("\n")
             tmp.flush()
             os.fsync(tmp.fileno())
-        os.replace(tmp_path, PRIVACY_MANIFEST_FILE)
+        os.replace(tmp_path, manifest_path)
     finally:
         if tmp_path and os.path.exists(tmp_path):
             os.unlink(tmp_path)

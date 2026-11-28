@@ -9,6 +9,8 @@ asked specifically for that document.
 import json
 import logging
 import os
+import tempfile
+import threading
 from typing import Any, Dict, List, Optional
 
 from backend.config import DATA_DIR
@@ -18,27 +20,60 @@ logger = logging.getLogger(__name__)
 
 CONVERSATIONS_FILE = os.path.join(DATA_DIR, ".document_conversations.json")
 
+_conversations_lock = threading.RLock()
+
+
+def ensure_conversations_file() -> str:
+    """Ensure the data directory and .document_conversations.json exist without overwriting existing history."""
+    conv_path = CONVERSATIONS_FILE
+    conv_dir = os.path.dirname(os.path.abspath(conv_path))
+    with _conversations_lock:
+        os.makedirs(conv_dir, exist_ok=True)
+        if not os.path.exists(conv_path):
+            try:
+                with open(conv_path, "x", encoding="utf-8") as f:
+                    json.dump({}, f, indent=2)
+                    f.write("\n")
+            except FileExistsError:
+                pass
+    return conv_path
+
 
 def _load_conversations() -> Dict[str, List[Dict[str, Any]]]:
-    """Load the document-to-conversations mapping."""
-    if os.path.exists(CONVERSATIONS_FILE):
+    """Load the document-to-conversations mapping, initializing the file if missing."""
+    conv_path = ensure_conversations_file()
+    with _conversations_lock:
         try:
-            with open(CONVERSATIONS_FILE, "r", encoding="utf-8") as f:
+            with open(conv_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, dict):
                     return data
+                logger.warning("Document conversations file does not contain a JSON object.")
         except Exception as e:
             logger.warning(f"Error reading document conversations: {e}")
     return {}
 
 
 def _save_conversations(data: Dict[str, List[Dict[str, Any]]]) -> None:
-    """Save the document-to-conversations mapping."""
-    try:
-        with open(CONVERSATIONS_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-    except Exception as e:
-        logger.error(f"Error saving document conversations: {e}")
+    """Atomically save the document-to-conversations mapping."""
+    conv_path = CONVERSATIONS_FILE
+    conv_dir = os.path.dirname(os.path.abspath(conv_path))
+    tmp_path = None
+    with _conversations_lock:
+        os.makedirs(conv_dir, exist_ok=True)
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=conv_dir, delete=False) as tmp:
+                tmp_path = tmp.name
+                json.dump(data, tmp, indent=2)
+                tmp.write("\n")
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(tmp_path, conv_path)
+        except Exception as e:
+            logger.error(f"Error saving document conversations: {e}")
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                os.unlink(tmp_path)
 
 
 def get_conversations_for_document(
@@ -63,50 +98,51 @@ def save_document_conversation(
     if not document_name or document_name == "ALL":
         return
 
-    base_name = os.path.basename(document_name)
-    all_convs = _load_conversations()
-    if base_name not in all_convs:
-        all_convs[base_name] = []
-
     session_id = session.get("id")
     if not session_id:
         return
 
-    # Check if session already exists
-    existing_idx = next(
-        (i for i, s in enumerate(all_convs[base_name]) if s.get("id") == session_id and (s.get("privacy_mode") or "normal") == (session.get("privacy_mode") or get_file_privacy(base_name))),
-        None,
-    )
-    existing_session = all_convs[base_name][existing_idx] if existing_idx is not None else None
-    incoming_msgs = session.get("messages", [])
+    base_name = os.path.basename(document_name)
+    with _conversations_lock:
+        all_convs = _load_conversations()
+        if base_name not in all_convs:
+            all_convs[base_name] = []
 
-    final_msgs = incoming_msgs
-    if existing_session and len(incoming_msgs) < len(existing_session.get("messages", [])):
-        existing_msgs = existing_session.get("messages", [])
-        final_msgs = list(existing_msgs)
-        for im in incoming_msgs:
-            if not any(em.get("content") == im.get("content") and em.get("role") == im.get("role") for em in existing_msgs):
-                final_msgs.append(im)
+        # Check if session already exists
+        existing_idx = next(
+            (i for i, s in enumerate(all_convs[base_name]) if s.get("id") == session_id and (s.get("privacy_mode") or "normal") == (session.get("privacy_mode") or get_file_privacy(base_name))),
+            None,
+        )
+        existing_session = all_convs[base_name][existing_idx] if existing_idx is not None else None
+        incoming_msgs = session.get("messages", [])
 
-    doc_privacy = get_file_privacy(base_name)
-    resolved_privacy = session.get("privacy_mode") or doc_privacy or "normal"
-    session_data = {
-        "id": session_id,
-        "title": session.get("title", f"Chat with {base_name}"),
-        "document": base_name,
-        "privacy_mode": resolved_privacy,
-        "updatedAt": session.get("updatedAt"),
-        "messages": final_msgs,
-        "user_query_count": len([m for m in final_msgs if m.get("role") == "user"]),
-    }
+        final_msgs = incoming_msgs
+        if existing_session and len(incoming_msgs) < len(existing_session.get("messages", [])):
+            existing_msgs = existing_session.get("messages", [])
+            final_msgs = list(existing_msgs)
+            for im in incoming_msgs:
+                if not any(em.get("content") == im.get("content") and em.get("role") == im.get("role") for em in existing_msgs):
+                    final_msgs.append(im)
 
-    if existing_idx is not None:
-        all_convs[base_name][existing_idx] = session_data
-    else:
-        all_convs[base_name].insert(0, session_data)
+        doc_privacy = get_file_privacy(base_name)
+        resolved_privacy = session.get("privacy_mode") or doc_privacy or "normal"
+        session_data = {
+            "id": session_id,
+            "title": session.get("title", f"Chat with {base_name}"),
+            "document": base_name,
+            "privacy_mode": resolved_privacy,
+            "updatedAt": session.get("updatedAt"),
+            "messages": final_msgs,
+            "user_query_count": len([m for m in final_msgs if m.get("role") == "user"]),
+        }
 
-    _save_conversations(all_convs)
-    logger.info(f"Saved conversation '{session_id}' for document '{base_name}' ({len(final_msgs)} messages)")
+        if existing_idx is not None:
+            all_convs[base_name][existing_idx] = session_data
+        else:
+            all_convs[base_name].insert(0, session_data)
+
+        _save_conversations(all_convs)
+        logger.info(f"Saved conversation '{session_id}' for document '{base_name}' ({len(final_msgs)} messages)")
 
 
 def get_document_conversation_stats(mode) -> Dict[str, Dict[str, Any]]:

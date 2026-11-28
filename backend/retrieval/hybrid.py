@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from langchain_core.documents import Document
 
 from backend.config import (
+    DATA_DIR,
     RETRIEVAL_K,
     RERANK_TOP_K,
     ENABLE_VISUAL_RETRIEVAL,
@@ -150,7 +151,7 @@ class HybridRetriever:
             # If a specific user query was provided, also fetch top similarity chunks to enrich context
             if query and query.strip():
                 try:
-                    doc_path = os.path.join(os.environ.get("DATA_DIR", "./data"), document_name)
+                    doc_path = os.path.join(DATA_DIR, document_name)
                     query_chunks = await asyncio.to_thread(
                         db_manager.similarity_search,
                         query,
@@ -207,7 +208,7 @@ class HybridRetriever:
         if len(sub_queries) > 1 or query_type in ("comparison", "cross_page", "multimodal"):
             effective_final_k = max(self.final_k, 8)
 
-        data_dir = os.environ.get("DATA_DIR", "./data")
+        data_dir = DATA_DIR
         active_mode = "private" if is_private_mode() else "normal"
         allowed_docs = get_documents_for_mode(active_mode)
 
