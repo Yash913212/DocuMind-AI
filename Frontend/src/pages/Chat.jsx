@@ -153,6 +153,7 @@ export function Chat() {
   const [technicalMode, setTechnicalMode] = useState(() => initialActive?.technicalMode !== undefined ? initialActive.technicalMode : true);
 
   const [input, setInput] = useState("");
+  const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(null);
@@ -548,6 +549,8 @@ export function Chat() {
     followLatest.current = true;
     setMessages(initialUpdated);
     setInput("");
+    setIsComposerFocused(false);
+    textareaRef.current?.blur();
     setIsLoading(true);
     setSuggestions([]);
 
@@ -689,12 +692,38 @@ export function Chat() {
     openInspector(content);
   };
 
+  const isComposerMinimized =
+    messages.length > 0 && (isLoading || isUploading || (!isComposerFocused && !input.trim()));
+
   const composer = (
-    <form className="question-paper" onSubmit={handleSubmit}>
+    <form
+      className="question-paper"
+      onSubmit={handleSubmit}
+      onClick={() => {
+        if (isComposerMinimized && !isLoading && !isUploading) {
+          setIsComposerFocused(true);
+          requestAnimationFrame(() => textareaRef.current?.focus());
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget) && !input.trim()) {
+          setIsComposerFocused(false);
+        }
+      }}
+    >
       <label htmlFor="document-question">{messages.length ? "Follow-up question" : "Your question"}</label>
       <textarea id="document-question" ref={textareaRef} aria-label="Ask a question about your documents"
-        rows={2} value={input} disabled={isLoading || isUploading}
-        placeholder={activeDocument === "ALL" ? "What would you like to find out?" : `Ask about ${activeDocument}…`}
+        rows={isComposerMinimized ? 1 : 2} value={input} disabled={isLoading || isUploading}
+        placeholder={
+          isLoading
+            ? "Generating answer…"
+            : activeDocument === "ALL"
+            ? "What would you like to find out?"
+            : `Ask about ${activeDocument}…`
+        }
+        onFocus={() => {
+          if (!isLoading && !isUploading) setIsComposerFocused(true);
+        }}
         onChange={event => setInput(event.target.value)}
         onKeyDown={event => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -702,13 +731,16 @@ export function Chat() {
             if (input.trim() && !isLoading && !isUploading) handleSubmit(event);
           }
         }} />
-      {privacyMode === "private" && appHealth?.ollamaOnline === false && <p role="status" className="text-sm">Start Ollama on the computer running DocuMind to get private answers.</p>}
+      {privacyMode === "private" && appHealth?.ollamaOnline === false && !isComposerMinimized && <p role="status" className="text-sm">Start Ollama on the computer running DocuMind to get private answers.</p>}
       <div className="question-actions">
         <button className="desk-attach" type="button" aria-label="Attach a document to this conversation"
-          disabled={isLoading || isUploading} onClick={() => fileInputRef.current?.click()}><Paperclip size={16} />Attach file</button>
+          disabled={isLoading || isUploading} onClick={(event) => {
+            event.stopPropagation();
+            fileInputRef.current?.click();
+          }}><Paperclip size={16} /><span className="desk-action-label">Attach file</span></button>
         <span className="desk-shortcut">Shift + Enter for a new line</span>
         {isLoading && <CompassSpinner isSpinning />}
-        <button className="desk-send" type="submit" aria-label="Send question" disabled={!input.trim() || isLoading || isUploading}>Send <ArrowUp size={16} /></button>
+        <button className="desk-send" type="submit" aria-label="Send question" disabled={!input.trim() || isLoading || isUploading}><span className="desk-action-label">Send</span> <ArrowUp size={16} /></button>
       </div>
     </form>
   );
@@ -973,7 +1005,11 @@ export function Chat() {
         </div>
       </div>
 
-      {messages.length > 0 && <div className="desk-dock">{composer}</div>}
+      {messages.length > 0 && (
+        <div className={`desk-dock${isComposerMinimized ? " is-minimized" : ""}`}>
+          {composer}
+        </div>
+      )}
       <input type="file" ref={fileInputRef} onChange={handleFileUpload}
         accept=".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv,.jpg,.jpeg,.png,.webp" className="hidden" />
 

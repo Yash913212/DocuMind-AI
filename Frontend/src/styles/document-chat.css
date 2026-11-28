@@ -58,7 +58,15 @@
 .desk-library-note { flex-wrap: wrap; gap: 8px; font-size: 12px; margin-top: 12px; color: var(--theme-muted); }
 .desk-library-note button { min-height: 36px; color: var(--desk-ink); text-decoration: underline; text-underline-offset: 3px; }
 .desk-dock { padding: 8px 2px 2px; flex-shrink: 0; }
-.desk-dock .question-paper { border-radius: 15px; }
+.desk-dock .question-paper { border-radius: 15px; transition: padding .18s ease, border-radius .18s ease; }
+.desk-dock.is-minimized .question-paper { display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 16px; border-radius: 999px; cursor: text; }
+.desk-dock.is-minimized .question-paper label,
+.desk-dock.is-minimized .desk-shortcut,
+.desk-dock.is-minimized .desk-action-label { display: none; }
+.desk-dock.is-minimized .question-paper textarea { flex: 1; min-width: 0; min-height: 24px; max-height: 24px; font-size: 14px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk-dock.is-minimized .question-actions { padding-top: 0; flex-shrink: 0; gap: 6px; }
+.desk-dock.is-minimized .desk-attach,
+.desk-dock.is-minimized .desk-send { width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 999px; }
 .desk-tools-dialog.studio-dialog { padding: 18px; width: min(380px, calc(100% - 24px)); }
 .desk-tools-dialog header { justify-content: space-between; }
 .desk-tools-dialog h2 { font-size: 23px; letter-spacing: -.04em; }
