@@ -156,6 +156,24 @@ class UploadRevisionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["content-type"], "image/png")
 
+    def test_large_pdf_is_extracted_and_published(self):
+        import os
+        import pymupdf
+
+        # An incompressible attachment produces a valid large PDF without
+        # depending on an external fixture or making OCR dominate this test.
+        with pymupdf.open() as document:
+            document.new_page().insert_text((60, 72), "Large manual operating voltage: 48V DC.")
+            document.embfile_add("appendix.bin", os.urandom(19 * 1024 * 1024))
+            content = document.tobytes()
+        self.assertGreater(len(content), 19 * 1024 * 1024)
+        self.assertLess(len(content), 20 * 1024 * 1024)
+        events = self.upload(content, "large-manual.pdf", "application/pdf")
+        self.assertEqual(events[-1]["type"], "done")
+        self.assertTrue(any(event.get("phase") == "saving" for event in events))
+        self.assertIn("48V DC", " ".join(self.text()))
+        self.assertEqual((self.root / "large-manual.pdf").stat().st_size, len(content))
+
     def test_remote_retirement_failure_restores_original(self):
         self.upload(b"The delay is 14 seconds.")
         original = self.manager.get_document_chunks("manual.txt")

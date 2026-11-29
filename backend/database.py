@@ -31,6 +31,7 @@ from backend.config import (
 )
 from backend.vectorstore.pgvector_store import PGVectorStore
 from backend.vectorstore.supabase_store import SupabaseVectorStore
+from backend.sensitive_content import require_safe_normal_content, screen_index_results
 
 logger = logging.getLogger(__name__)
 
@@ -194,6 +195,7 @@ class DatabaseManager:
     @synchronized_index
     def add_documents(self, documents: List[Document], ids: Optional[List[str]] = None) -> List[str]:
         """Add documents to the vectorstore with embeddings."""
+        require_safe_normal_content("\n".join(doc.page_content for doc in documents))
         if ids is None:
             ids = [str(uuid.uuid4()) for _ in documents]
 
@@ -214,6 +216,7 @@ class DatabaseManager:
     def stage_private_batch(self, spool, source, documents, ids):
         """Embed locally while parsing. The searchable collection is untouched until publication."""
         texts = [doc.page_content for doc in documents]
+        require_safe_normal_content("\n".join(texts))
         record = dict(ids=ids, documents=texts, embeddings=self.embedding.embed_documents(texts),
                       metadatas=[self._local_metadata({**doc.metadata, "source": source}) for doc in documents])
         spool.write(json.dumps(record) + "\n")
@@ -302,6 +305,7 @@ class DatabaseManager:
             if os.path.exists(backup):
                 os.remove(backup)
 
+    @screen_index_results
     @synchronized_index
     def similarity_search(
         self,
@@ -385,6 +389,7 @@ class DatabaseManager:
             logger.error(f"Error getting document metadata: {e}")
             return []
 
+    @screen_index_results
     @synchronized_index
     def get_document_chunks(self, document_name: str) -> List[Dict]:
         """Get all chunks for a specific document."""
@@ -419,6 +424,7 @@ class DatabaseManager:
             logger.error(f"Error getting document chunks: {e}")
             return []
 
+    @screen_index_results
     @synchronized_index
     def get_all_chunks(self) -> List[Dict]:
         """Get all indexed chunks without loading embeddings."""
@@ -455,6 +461,7 @@ class DatabaseManager:
             logger.error(f"Error getting chunks: {e}")
             return []
 
+    @screen_index_results
     @synchronized_index
     def get_all_with_embeddings(self) -> Dict[str, List]:
         """Get all documents with their embeddings for 3D PCA visualization."""

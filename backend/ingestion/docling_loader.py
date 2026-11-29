@@ -26,6 +26,7 @@ from backend.config import (
     PAGE_IMAGE_DPI,
 )
 from backend.ingestion import pdf_processor
+from backend.sensitive_content import require_safe_normal_content
 
 logger = logging.getLogger(__name__)
 
@@ -258,6 +259,9 @@ def load_with_docling(
 
     result = _convert_source(file_path, filename)
     docling_doc = result.document
+    # Screen the complete local extraction before chunk boundaries can split
+    # credentials and before rendered artifacts enter the vision pipeline.
+    require_safe_normal_content(filename, docling_doc.export_to_markdown())
 
     has_pages = bool(getattr(docling_doc, "pages", None))
     pages, figure_chunks = _extract_artifacts(docling_doc, file_path, filename, document_id)

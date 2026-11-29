@@ -14,7 +14,6 @@ import {
   ShieldCheck,
   Globe,
   Lock,
-  Unlock,
   History,
   ArrowUpRight,
   ArrowRight,
@@ -40,7 +39,7 @@ function formatBytes(bytes, decimals = 1) {
   return `${(bytes / Math.pow(k, i)).toFixed(dm)} ${sizes[i]}`;
 }
 
-function FileCard({ file, index, onDelete, onInfo, onTogglePrivacy, onCompare, activeMode }) {
+function FileCard({ file, index, onDelete, onInfo, onCompare, activeMode }) {
   const isPrivate = file.privacy_mode === "private";
   const reduced = useReducedMotion();
   return <motion.article className="document-row" layout={!reduced}
@@ -55,7 +54,6 @@ function FileCard({ file, index, onDelete, onInfo, onTogglePrivacy, onCompare, a
     <div className="document-actions">
       <button onClick={() => openDocumentChat(file.name, file.privacy_mode || activeMode)} aria-label={`Chat with ${file.name}`} title="Open conversation"><MessageSquare size={16} /></button>
       <button onClick={() => onInfo(file.name)} aria-label={`Inspect ${file.name}`} title="Metadata & past questions"><Info size={16} /></button>
-      <button onClick={() => onTogglePrivacy(file.name, isPrivate ? "normal" : "private")} aria-label={`Move ${file.name} to ${isPrivate ? "normal mode" : "private mode"}`} title="Change document privacy">{isPrivate ? <Lock size={16} /> : <Unlock size={16} />}</button>
       <button onClick={() => onCompare(file.name)} aria-label={`Compare revisions of ${file.name}`} title="Compare revisions"><GitCompare size={16} /></button>
       <button onClick={() => onDelete(file.name)} aria-label={`Delete ${file.name}`} title="Delete document"><Trash2 size={16} /></button>
     </div>
@@ -140,30 +138,6 @@ Before opening the pump casing or conducting mechanical inspections:
       toast.error("Failed to fetch document metadata");
     } finally {
       setIsInfoLoading(false);
-    }
-  };
-
-  const handleTogglePrivacy = async (filename, newPrivacy) => {
-    try {
-      const res = await fetch(`${API_BASE}/documents/${encodeURIComponent(filename)}/privacy`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ privacy_mode: newPrivacy }),
-      });
-      if (res.ok) {
-        toast.success(
-          newPrivacy === "private"
-            ? `🔒 "${filename}" moved to Private mode`
-            : `🌐 "${filename}" moved to Normal mode`
-        );
-        refreshDocuments(privacyMode);
-        window.dispatchEvent(new Event("documentUpdated"));
-      } else {
-        toast.error("Failed to update document privacy mode");
-      }
-    } catch (e) {
-      console.error(e);
-      toast.error("Network error updating privacy mode");
     }
   };
 
@@ -299,6 +273,12 @@ Before opening the pump casing or conducting mechanical inspections:
         </div>
       )}
 
+      <p className="text-sm text-fog" role="note">
+        {privacyMode === "private"
+          ? "Private documents stay here and are processed locally. They are unavailable in Normal mode."
+          : "Normal documents stay here. Use Private mode for bank statements, home records, personal details, and credentials."}
+      </p>
+
       {uploadProgress && (
         <div role="status" aria-live="polite" className="fixed top-6 left-1/2 -translate-x-1/2 z-50 glass-card px-5 py-2.5 rounded-full border border-brass/40 shadow-2xl flex items-center gap-3">
           <UploadCloud size={18} className="text-brass animate-pulse" />
@@ -348,7 +328,7 @@ Before opening the pump casing or conducting mechanical inspections:
         </div>
         {isDocsLoading ? <div className="library-skeleton" role="status"><span className="sr-only">Loading your document library</span>{[0,1,2].map(i => <div key={i}><span /><span /><span /></div>)}</div>
         : documentsError ? <div className="collection-empty" role="alert"><Info size={24} /><h3>Your library is out of reach.</h3><p>{documentsError}</p><button className="studio-button" onClick={retryConnection}><RefreshCw size={15} />Try again</button></div>
-        : filteredFiles.length ? <div className="document-list"><AnimatePresence initial={false}>{filteredFiles.map((file, index) => <FileCard key={file.name} file={file} index={index} onDelete={handleDelete} onInfo={handleInfo} onTogglePrivacy={handleTogglePrivacy} onCompare={onCompare} activeMode={privacyMode} />)}</AnimatePresence></div>
+        : filteredFiles.length ? <div className="document-list"><AnimatePresence initial={false}>{filteredFiles.map((file, index) => <FileCard key={file.name} file={file} index={index} onDelete={handleDelete} onInfo={handleInfo} onCompare={onCompare} activeMode={privacyMode} />)}</AnimatePresence></div>
         : <div className="collection-empty"><FileText size={24} /><h3>{files.length ? "No matching sources." : "Your collection starts here."}</h3><p>{files.length ? "Try another name or format to find what you need." : "Upload your first document or load a sample technical manual to test the intelligence pipeline."}</p><div className="flex flex-wrap items-center justify-center gap-3 mt-4"><button className="studio-button studio-button-primary" disabled={!files.length && uploadDisabled} onClick={() => { if (files.length) { setSearchQuery(""); setTypeFilter("all"); } else fileInputRef.current?.click(); }}>{files.length ? "Reset filters" : "Add first document"}<ArrowUpRight size={16} /></button>{!files.length && <button className="studio-button" disabled={uploadDisabled} onClick={handleLoadDemoDocument}><Sparkles size={14} className="text-[var(--brand-red)]" />Load demo manual</button>}</div></div>}
         <div className="collection-footer"><span>{isDocsLoading ? "Loading sources…" : documentsError ? "Connection unavailable" : `${filteredFiles.length} of ${files.length} sources`}</span><span>PDF · DOCX · XLSX · PPTX · MD · TXT · CSV · IMAGES</span></div>
       </section>
@@ -479,21 +459,7 @@ Before opening the pump casing or conducting mechanical inspections:
             </div>
 
             <div className="mt-6 flex flex-wrap justify-between items-center gap-3">
-              <button
-                onClick={() => {
-                  handleTogglePrivacy(
-                    selectedDocInfo.name,
-                    selectedDocInfo.privacy_mode === "private" ? "normal" : "private"
-                  );
-                  setSelectedDocInfo((prev) => ({
-                    ...prev,
-                    privacy_mode: prev.privacy_mode === "private" ? "normal" : "private",
-                  }));
-                }}
-                className="px-4 py-2 rounded-lg border border-[var(--theme-border)] text-[var(--theme-muted)] hover:text-[var(--theme-text)] text-xs font-ui-label cursor-pointer transition-colors"
-              >
-                {selectedDocInfo.privacy_mode === "private" ? "Move to normal mode" : "Move to private mode"}
-              </button>
+<p className="text-xs text-fog">Locked to its upload mode. Documents cannot move between modes.</p>
 
               <div className="flex gap-2">
                 <button

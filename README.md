@@ -1,37 +1,215 @@
 # 🧭 DocuMind AI: Advanced Multimodal Engineering Document Intelligence
 
-## Run a local demo
+## Large document uploads
 
-Use Python 3.10+ and Node.js 20.9+. Run these commands from the repository root.
+The backend accepts files up to 50 MB by default (`MAX_UPLOAD_MB`), including
+10–20 MB PDF, DOCX, XLSX, PPTX, Markdown, TXT, CSV, JPG/JPEG, PNG, and WEBP files.
+Large or scanned documents can take several minutes to extract and index. Keep
+the upload open until indexing is confirmed; the server sends keepalive events
+throughout extraction and publication. Restart the backend after code or
+configuration changes.
 
-```powershell
-python -m venv venv
-.\venv\Scripts\python.exe -m pip install -r requirements.txt
-npm --prefix Frontend ci
-ollama pull llama3.2:3b
-ollama pull moondream:latest
-npm run dev:backend
+If a deployment rejects files at 2 MB, check its reverse proxy or hosting request
+body limit as well as `MAX_UPLOAD_MB`. Allow at least 21 MB request bodies for
+20 MB files plus multipart overhead, disable response buffering for `/upload`,
+and allow long-running streaming responses. A proxy rejection occurs before the
+document processor can receive the file.
+
+## 🚀 Quickstart: How to Run This Project
+
+Follow the steps below to set up, install dependencies, and run DocuMind AI on your local machine.
+
+---
+
+### 📦 Prerequisites & System Requirements
+
+Ensure you have the following installed on your system before proceeding:
+
+* **Python 3.10+**: [python.org](https://www.python.org/) *(On Windows, make sure to check "Add Python to PATH" during installation)*
+* **Node.js 20.9+ & npm**: [nodejs.org](https://nodejs.org/)
+* **Ollama**: [ollama.ai](https://ollama.ai/) *(Required for air-gapped local AI inference and Private Mode)*
+* **Git**: [git-scm.com](https://git-scm.com/)
+
+---
+
+### 📚 Packages & Dependencies Overview
+
+DocuMind AI consists of two separate runtime environments (Python backend + Node.js/Next.js frontend):
+
+#### 1. Python Backend Packages (`requirements.txt`)
+* **API & Web Server**: `fastapi`, `uvicorn`, `python-multipart`, `pydantic`
+* **RAG Orchestration & LangChain**: `langchain`, `langchain-core`, `langchain-community`, `langchain-text-splitters`, `langchain-classic`
+* **Model Connectors**: `langchain-ollama` (Local Ollama), `langchain-groq` (Groq cloud fallback), `langchain-openai` (OpenRouter fallback)
+* **Embeddings & Vector Databases**: `sentence-transformers` (`all-MiniLM-L6-v2`), `langchain-huggingface`, `langchain-chroma` (ChromaDB for Private Mode), `scikit-learn`, `numpy`
+* **Multimodal Document Ingestion & OCR**: `docling` (IBM layout-aware document parser), `pymupdf` (FitZ), `pypdf`, `python-docx` (Word), `openpyxl` (Excel), `python-pptx` (PowerPoint), `Pillow`, `pytesseract`
+* **Retrieval & Web Search**: `rank-bm25` (Sparse keyword retrieval for hybrid search), `duckduckgo-search` (Online search augmentation for Normal mode)
+
+#### 2. Frontend Node.js Packages (`Frontend/package.json`)
+* **Core Framework**: `next` (v16.4+ with Turbopack), `react` (v19.2+), `react-dom` (v19.2+)
+* **3D Visualizations & Canvas**: `three` (v0.186+), `@react-three/fiber` (React Three Fiber), `@react-three/drei`, `postprocessing`
+* **UI Styling & Icons**: `tailwindcss` (v4), `@phosphor-icons/react`, `lucide-react`, `@fontsource/manrope`
+* **Animations & Physics**: `framer-motion`, `gsap`, `lenis` (smooth scrolling), `canvas-confetti`
+* **Markdown & Document Viewers**: `react-markdown`, `remark-gfm`, `react-pdf`, `react-hot-toast`
+* **Data Integration**: `@supabase/supabase-js`
+
+#### 3. Local AI Models (Managed via Ollama)
+* **`llama3.2:3b`**: Primary language model for generation, procedural reasoning, and Q&A.
+* **`moondream:latest`**: Local vision model for engineering diagrams, blueprints, and schematic extraction.
+
+---
+
+### 🛠️ Step-by-Step Installation & Run Guide
+
+#### Step 1: Clone the Repository & Configure `.env`
+Open a terminal and navigate to the project directory:
+```bash
+git clone https://github.com/Yash913212/DocuMind-AI.git
+cd DocuMind-AI
 ```
 
-On macOS or Linux, install Python packages with `venv/bin/python -m pip install -r requirements.txt`.
-Start Ollama if it is offline. In a second terminal, run `npm run dev:frontend` and open [the workspace](http://127.0.0.1:3000/workspace).
-The `LLM_PRIMARY` environment variable selects a different installed Ollama model.
+Create a `.env` file in the root directory (or update the existing one) with the following configuration:
+```env
+# ── Privacy & Execution Mode ──
+# Options: "normal" (cloud hybrid) or "private" (local air-gapped)
+DEFAULT_MODE=normal
+USE_ONLY_OLLAMA=false
 
-To check the included synthetic examples, run `npm run demo:upload` after the backend is ready.
-Ask “What is the rated operating pressure?” with `demo-pump-rev-b.txt` selected. The reference value is 15 bar.
-Run `npm run eval -- --output eval/evaluation-results.json` for all ten sample questions.
-These examples exercise text retrieval, document selection, source anchors, and numeric answers. Real engineering manuals, scans, tables, and diagrams need their own reviewed evaluation corpus.
+# ── Vector Store Configuration ──
+# Options: "supabase" (Cloud), "pgvector" (PostgreSQL), or "chroma" (Local)
+VECTOR_STORE_BACKEND=supabase
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+SUPABASE_SECRET_KEY=your_supabase_secret_key
+SUPABASE_JWKS_URL=https://your-project.supabase.co/auth/v1/.well-known/jwks.json
 
-`npm test` runs backend and frontend tests. Backend tests use a temporary data directory.
-`npm run lint:frontend`, `npm --prefix Frontend run typecheck`, and `npm run build:frontend` check the frontend.
+# ── Local Models (Private & Normal Mode) ──
+EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+LLM_PRIMARY=llama3.2:3b
+VISION_MODEL=moondream:latest
 
-Revision uploads stage extraction and embeddings before publication. A successful replacement removes the previous searchable chunks.
-The revision publication lock coordinates requests in one backend process. Use the default single-process server.
-An abrupt process or machine failure during publication and independent failures of multiple storage systems still require recovery from backups.
-When a remote index is configured, upload publication requires that index to be available.
+# ── Cloud LLM Fallback API Keys (Used in Normal Mode) ──
+OPENROUTER_API_KEY=your_openrouter_api_key
+GROQ_API_KEY=your_groq_api_key
+```
 
-Private Mode routes inference and retrieval locally. Install model assets before switching to it.
-Operating-system network isolation requires a separate host configuration.
+---
+
+#### Step 2: Start Ollama & Pull Models
+In a separate terminal, start the Ollama service and download the required weights:
+```bash
+# Start Ollama service (if not already running as a system service)
+ollama serve
+
+# Pull the primary language model (2.0 GB)
+ollama pull llama3.2:3b
+
+# Pull the vision model for schematics & diagrams (1.7 GB)
+ollama pull moondream:latest
+```
+
+---
+
+#### Step 3: Install Backend Packages & Start Backend Server
+
+Open **Terminal 1** from the repository root:
+
+##### On Windows (PowerShell):
+```powershell
+# 1. Create a Python virtual environment
+python -m venv venv
+
+# 2. Activate the virtual environment
+.\venv\Scripts\Activate.ps1
+
+# 3. Install required Python packages
+pip install -r requirements.txt
+
+# 4. (First-time setup only) Pre-cache embedding model weights for offline Private Mode
+python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
+
+# 5. Start the FastAPI backend
+python -m uvicorn api:app --reload --host 127.0.0.1 --port 8000
+```
+
+##### On Linux / macOS (Bash):
+```bash
+# 1. Create a Python virtual environment
+python3 -m venv venv
+
+# 2. Activate the virtual environment
+source venv/bin/activate
+
+# 3. Install required Python packages
+pip install -r requirements.txt
+
+# 4. (First-time setup only) Pre-cache embedding model weights for offline Private Mode
+python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
+
+# 5. Start the FastAPI backend
+python -m uvicorn api:app --reload --host 127.0.0.1 --port 8000
+```
+
+* Backend will be active at: **`http://127.0.0.1:8000`**
+* Interactive Swagger API documentation: **`http://127.0.0.1:8000/docs`**
+
+---
+
+#### Step 4: Install Frontend Packages & Start Frontend Server
+
+Open **Terminal 2** from the repository root:
+
+```bash
+# 1. Navigate to the Frontend directory
+cd Frontend
+
+# 2. Install Node.js packages
+npm install
+
+# 3. Start the Next.js development server
+npm run dev
+```
+
+* Frontend will be active at: **`http://127.0.0.1:3000`**
+
+---
+
+#### Step 5: Access the Web Application
+
+Open your browser and navigate to:
+* **Interactive Engineering Workspace**: [http://127.0.0.1:3000/workspace](http://127.0.0.1:3000/workspace)
+* **Chat & Reasoning**: [http://127.0.0.1:3000/workspace/chat](http://127.0.0.1:3000/workspace/chat)
+* **Document Library**: [http://127.0.0.1:3000/workspace/documents](http://127.0.0.1:3000/workspace/documents)
+* **Revision Drift Comparison**: [http://127.0.0.1:3000/workspace/revision-comparison](http://127.0.0.1:3000/workspace/revision-comparison)
+* **3D Knowledge Map**: [http://127.0.0.1:3000/workspace/knowledge-map](http://127.0.0.1:3000/workspace/knowledge-map)
+
+---
+
+### 🧪 Synthetic Demo Data & Automated Evaluation
+
+* **Upload Demo Examples**:
+  Once the backend is running, upload the included engineering test documents:
+  ```bash
+  npm run demo:upload
+  ```
+* **Run Benchmark Evaluation**:
+  Execute automated evaluation across test questions for retrieval, citations, and grounded accuracy:
+  ```bash
+  npm run eval -- --output eval/evaluation-results.json
+  ```
+* **Run Full Test Suite**:
+  Run unit and integration tests across backend and frontend:
+  ```bash
+  npm test
+  ```
+
+---
+
+### 🔒 Important Notes on Normal vs. Private Mode
+
+* **Normal Mode**: Uses cloud Supabase pgvector for storage, allows external web search via DuckDuckGo, and routes to Ollama first with automatic cloud fallbacks (Groq / OpenRouter).
+* **Private Mode (Air-Gapped)**: Completely cuts outbound internet traffic (`HF_HUB_OFFLINE=1`). Stored data stays in local ChromaDB (`data/chroma_db/`), web searches are blocked, and all inference runs through local Ollama (`llama3.2:3b` and `moondream:latest`).
+* **Note for Fresh Clones**: Always run Step 3 #4 (`python -c "from sentence_transformers import SentenceTransformer..."`) and pull Ollama models (`ollama pull llama3.2:3b`) before switching to Private Mode so the required neural network weights exist on your local disk.
+
 
 > **An Evidence-Grounded Multimodal Retrieval-Augmented Generation (RAG) Framework for Complex Technical Manuals, Schematics, and Operational Compliance**
 

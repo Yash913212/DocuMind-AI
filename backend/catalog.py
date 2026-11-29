@@ -6,6 +6,7 @@ from backend.database import db_manager
 from backend.llm import verified_summary_points
 from backend.retrieval.hybrid import hybrid_retriever
 from backend.ingestion.processor import sse
+from backend.sensitive_content import SensitiveContentError, require_safe_normal_content
 
 
 def inventory_question(query: str) -> bool:
@@ -40,6 +41,11 @@ async def catalog_events(names, summarize, model):
         for name in names:
             yield sse({"type": "content", "token": f"\n\n**{name}**\n\n"})
             rows = await hybrid_retriever.retrieve_document_summary(name, target_chunk_count=5)
+            try:
+                require_safe_normal_content(name, "\n".join(doc.page_content for doc, _ in rows))
+            except SensitiveContentError as exc:
+                yield sse({"type": "content", "token": str(exc)})
+                continue
             passages = []
             offset = len(sources)
             for doc, _ in rows:

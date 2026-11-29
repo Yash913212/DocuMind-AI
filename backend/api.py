@@ -85,6 +85,11 @@ from backend.models import (
 )
 from backend.ingestion.pdf_processor import artifact_prefix, document_page_png
 from backend.ingestion.processor import process_document, sse
+from backend.ingestion.streaming import with_keepalive
+from backend.mode_isolation import ModeIsolationMiddleware
+from backend.sensitive_content import (
+    SensitiveContentError, PRIVATE_ONLY_MESSAGE, require_safe_normal_content,
+)
 from backend.retrieval.hybrid import hybrid_retriever
 from backend.comparison import compare_documents
 from backend.knowledge_graph import generate_knowledge_graph, clear_knowledge_graph_cache
@@ -217,6 +222,22 @@ async def check_browser_origin(request, call_next):
     return await call_next(request)
 
 
+app.add_middleware(ModeIsolationMiddleware)
+
+
+@app.exception_handler(SensitiveContentError)
+async def sensitive_content_error(request, exc):
+    return JSONResponse({"detail": str(exc), "code": "private_mode_required"}, status_code=403)
+
+
+def private_only_response():
+    async def events():
+        yield sse({"type": "sources", "sources": [], "query_type": "privacy"})
+        yield sse({"type": "content", "token": PRIVATE_ONLY_MESSAGE})
+        yield sse({"type": "end", "suggestions": ["Switch to Private mode for personal documents"]})
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
 # ── Utility Functions ──
 
 def secure_filename(name: str) -> str:
@@ -299,12 +320,18 @@ async def chat(request: ChatRequest):
     Chat endpoint with optional technical mode and automated whole-document summarization.
     """
     global qa_chain, qa_chain_technical, qa_chain_summary, llm_instance
-    await ensure_rag_ready()
-
     active_mode = get_privacy_mode()
     if request.privacy_mode is not None and request.privacy_mode != active_mode:
         raise HTTPException(status_code=409, detail="Workspace mode changed. Refresh before asking again.")
     set_request_privacy_mode(active_mode)
+    try:
+        require_safe_normal_content(request.query, request.document,
+                                    "\n".join(msg.content for msg in (request.history or [])))
+    except SensitiveContentError:
+        return private_only_response()
+    if request.document and request.document != "ALL":
+        registered_document(request.document)
+    await ensure_rag_ready()
     answer_llm = llm_instance
     summary_chain = qa_chain_summary
 
@@ -394,6 +421,11 @@ async def chat(request: ChatRequest):
             **search_kwargs,
         )
 
+    try:
+        require_safe_normal_content("\n".join(doc.page_content for doc, _ in docs_with_scores))
+    except SensitiveContentError:
+        return private_only_response()
+
     # ── Step 3: Web search augmentation (disabled in private mode or summary mode) ──
     async def fetch_web_search():
         if is_private_mode():
@@ -423,6 +455,10 @@ async def chat(request: ChatRequest):
     # Build context documents
     context_docs = [doc for doc, _score in docs_with_scores]
     context_docs.extend(web_docs)
+    try:
+        require_safe_normal_content("\n".join(doc.page_content for doc in context_docs))
+    except SensitiveContentError:
+        return private_only_response()
 
     score_map = {doc.page_content: score for doc, score in docs_with_scores}
     for w_doc in web_docs:
@@ -618,12 +654,15 @@ async def chat(request: ChatRequest):
 @app.post("/upload")
 async def upload_file(file: UploadFile = File(...), privacy_mode: Optional[str] = None):
     """Upload and process a document with multimodal extraction."""
+    if file.size is not None and file.size > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(413, f"File exceeds {MAX_UPLOAD_MB}MB limit.")
     await ensure_rag_ready()
 
     if privacy_mode is not None and privacy_mode != get_privacy_mode():
         raise HTTPException(status_code=409, detail="Workspace mode changed. Refresh before uploading again.")
     set_request_privacy_mode(get_privacy_mode())
     filename = secure_filename(file.filename or "")
+    require_safe_normal_content(filename)
     ext = os.path.splitext(filename)[1].lower()
 
     if ext not in UPLOAD_EXTENSIONS:
@@ -646,6 +685,8 @@ async def upload_file(file: UploadFile = File(...), privacy_mode: Optional[str] 
         existed = os.path.exists(file_path)
         assigned = False
         try:
+            yield sse({"type": "progress", "phase": "upload", "percent": 0,
+                       "detail": "Upload received. Preparing document for extraction."})
             with tempfile.TemporaryDirectory(dir=DATA_DIR) as staging_dir:
                 staged_path = os.path.join(staging_dir, filename)
                 size = 0
@@ -662,6 +703,8 @@ async def upload_file(file: UploadFile = File(...), privacy_mode: Optional[str] 
                     writer = partial(db_manager.stage_private_batch, spool, file_path)
                     async for event in process_document(staged_path, filename, upload_lock, writer):
                         if json.loads(event[6:]).get("type") == "done":
+                            yield sse({"type": "progress", "phase": "saving", "percent": 99,
+                                       "detail": "Saving the complete document index."})
                             await to_thread.run_sync(db_manager.publish_upload, spool, staged_path, file_path)
                             clear_knowledge_graph_cache()
                             invalidate_documents_cache()
@@ -676,7 +719,10 @@ async def upload_file(file: UploadFile = File(...), privacy_mode: Optional[str] 
                 delete_file_privacy(filename)
             active_uploads.discard(filename)
 
-    return StreamingResponse(upload_stream(), media_type="text/event-stream")
+    return StreamingResponse(
+        with_keepalive(upload_stream()), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 class DocumentPrivacyUpdate(BaseModel):
@@ -698,8 +744,9 @@ async def update_document_privacy(name: str, req: DocumentPrivacyUpdate):
     safe_name = registered_document(name)
     if req.privacy_mode not in ("normal", "private"):
         raise HTTPException(status_code=400, detail="privacy_mode must be 'normal' or 'private'.")
-    await ensure_rag_ready()
     old_mode = get_file_privacy(safe_name)
+    if req.privacy_mode != old_mode:
+        raise HTTPException(403, "Documents are locked to their upload mode and cannot be moved between Normal and Private modes.")
     if old_mode != get_privacy_mode():
         raise HTTPException(status_code=404, detail="Document not found in the active mode.")
     if safe_name in active_uploads:
@@ -821,7 +868,9 @@ async def get_document_conversations_endpoint(name: str):
     mode = get_privacy_mode()
     if not is_document_allowed_in_current_mode(safe_name, mode):
         raise HTTPException(status_code=403, detail="Document not accessible in current mode.")
-    return get_conversations_for_document(safe_name, mode)
+    conversations = get_conversations_for_document(safe_name, mode)
+    require_safe_normal_content(json.dumps(conversations))
+    return conversations
 
 
 class ConversationSessionSave(BaseModel):
@@ -838,6 +887,7 @@ async def save_document_conversation_endpoint(name: str, session: ConversationSe
     safe_name = registered_document(name)
     if session.privacy_mode and session.privacy_mode != get_privacy_mode():
         raise HTTPException(409, "Conversation mode changed.")
+    require_safe_normal_content(session.title, json.dumps(session.messages))
     save_document_conversation(safe_name, {**session.model_dump(), "privacy_mode": get_privacy_mode()})
     return {"status": "saved", "document": safe_name, "id": session.id}
 
@@ -878,6 +928,10 @@ async def delete_document(name: str):
 @app.get("/files/{name}")
 async def get_file(name: str):
     safe_name = registered_document(name)
+    if not is_private_mode():
+        await ensure_rag_ready()
+        require_safe_normal_content(safe_name)
+        db_manager.get_document_chunks(safe_name)  # Screens legacy indexed content.
     if not is_document_allowed_in_current_mode(safe_name):
         raise HTTPException(status_code=404, detail="File not found in the active mode.")
     file_path = os.path.join(DATA_DIR, safe_name)
@@ -888,12 +942,14 @@ async def get_file(name: str):
 
 @app.get("/search")
 async def search_documents(q: str):
+    require_safe_normal_content(q)
     await ensure_rag_ready()
     docs_with_scores = await asyncio.to_thread(
         db_manager.similarity_search, q, k=5
     )
     results = []
     for doc, score in docs_with_scores:
+        require_safe_normal_content(doc.page_content)
         meta = doc.metadata
         results.append({
             "text": doc.page_content,
@@ -907,6 +963,7 @@ async def search_documents(q: str):
 
 @app.post("/quiz")
 async def generate_quiz(request: QuizRequest):
+    registered_document(request.document)
     await ensure_rag_ready()
     chunks = db_manager.get_document_chunks(request.document)
 
@@ -915,6 +972,7 @@ async def generate_quiz(request: QuizRequest):
 
     import random
     content_list = [c.get("content", "") for c in chunks if c.get("content")]
+    require_safe_normal_content("\n".join(content_list))
     selected_chunks = random.sample(content_list, min(len(content_list), 10))
     context_str = "\n---\n".join(selected_chunks)
 
@@ -1052,6 +1110,10 @@ async def get_knowledge_map():
 async def get_page_image(name: str, page_number: int):
     """Serve a rendered page image for the PDF viewer."""
     source_name = registered_document(name)
+    if not is_private_mode():
+        await ensure_rag_ready()
+        require_safe_normal_content(source_name)
+        db_manager.get_document_chunks(source_name)
     if not is_document_allowed_in_current_mode(source_name):
         raise HTTPException(status_code=404, detail="Page image not found in the active mode.")
     if not source_name.lower().endswith(".pdf") or page_number < 0:
@@ -1125,6 +1187,8 @@ def privacy_policy(mode):
         "local_vector_store": private,
         "host_network_isolation": False,
         "scope": "server-wide",
+        "documents_locked_to_upload_mode": True,
+        "sensitive_content_requires_private_mode": True,
     }
 
 
@@ -1184,7 +1248,11 @@ async def compare_docs(request: CompareRequest):
     """Compare two revisions of a technical manual and identify changed numerical values,
     units, warnings, component labels, and tables.
     """
+    registered_document(request.doc_a)
+    registered_document(request.doc_b)
     await ensure_rag_ready()
+    for name in (request.doc_a, request.doc_b):
+        require_safe_normal_content("\n".join(c.get("content", "") for c in db_manager.get_document_chunks(name)))
     try:
         result = await compare_documents(request.doc_a, request.doc_b)
         return result
@@ -1198,7 +1266,11 @@ async def compare_docs(request: CompareRequest):
 @app.get("/knowledge-graph")
 async def get_knowledge_graph(document: Optional[str] = None):
     """Get the interactive engineering knowledge graph (nodes + explicit relationship edges)."""
+    if document:
+        registered_document(document)
     await ensure_rag_ready()
+    chunks = db_manager.get_document_chunks(document) if document else db_manager.get_all_chunks()
+    require_safe_normal_content("\n".join(c.get("content", "") for c in chunks))
     try:
         graph = await generate_knowledge_graph(document)
         return graph
@@ -1214,6 +1286,7 @@ async def analyze_nlp(request: NLPAnalyzeRequest):
     """Analyze text through the NLP subsystem: tokenization, intent classification,
     NER, relation extraction, semantic similarity, and RRF rank fusion.
     """
+    require_safe_normal_content(request.text)
     await ensure_rag_ready()
     try:
         result = analyze_nlp_query(request.text)

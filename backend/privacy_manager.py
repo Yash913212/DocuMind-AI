@@ -80,10 +80,12 @@ def get_file_privacy(filename: str) -> str:
 def set_file_privacy(filename: str, mode: str) -> str:
     """Assign a privacy mode ('private' or 'normal') to a document."""
     if mode not in ("private", "normal"):
-        mode = "normal"
+        raise ValueError("Invalid document privacy mode.")
     base_name = os.path.basename(filename)
     with _manifest_lock:
         manifest = _load_manifest()
+        if base_name in manifest and manifest[base_name] != mode:
+            raise ValueError("Documents are locked to their upload mode and cannot be moved between modes.")
         manifest[base_name] = mode
         _save_manifest(manifest)
     logger.info(f"Assigned privacy mode '{mode}' to document '{base_name}'")

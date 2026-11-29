@@ -22,6 +22,11 @@ from backend.config import (
     ENABLE_VISUAL_RETRIEVAL,
 )
 from backend.database import db_manager
+from backend.sensitive_content import (
+    SensitiveContentError, UNREADABLE_MESSAGE,
+    require_safe_normal_content, screen_extracted_document,
+)
+from backend.config import is_private_mode, get_privacy_mode, set_request_privacy_mode
 from backend.ingestion.docling_loader import (
     extract_image_text_with_docling,
     load_with_docling,
@@ -33,6 +38,16 @@ from backend.vision import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def local_vision(function, *args):
+    """Raw document images stay local even if OCR misses sensitive text."""
+    original_mode = get_privacy_mode()
+    set_request_privacy_mode("private")
+    try:
+        return function(*args)
+    finally:
+        set_request_privacy_mode(original_mode)
 
 
 def sse(data: dict) -> str:
@@ -57,6 +72,7 @@ async def process_document(
     document_id = str(uuid.uuid4())
 
     try:
+        require_safe_normal_content(filename)
         yield sse({"type": "progress", "phase": "upload", "percent": 25})
 
         if ext in [".png", ".jpg", ".jpeg", ".webp"]:
@@ -70,6 +86,8 @@ async def process_document(
             ):
                 yield event
 
+    except SensitiveContentError as exc:
+        yield sse({"type": "error", "code": "private_mode_required", "message": str(exc)})
     except Exception as exc:
         logger.error(f"Document processing error: {exc}", exc_info=True)
         yield sse({"type": "error", "message": f"Failed to process document: {str(exc)}"})
@@ -89,6 +107,7 @@ async def _process_with_docling(
     load_result = await asyncio.to_thread(
         load_with_docling, file_path, filename, document_id
     )
+    screen_extracted_document(filename, load_result)
     pages = load_result.pages
     doc_metadata = load_result.metadata
     text_splits = list(load_result.chunks)
@@ -215,12 +234,12 @@ async def _process_visual_pages(
             # Use vision model to analyze the page
             if ENABLE_DIAGRAM_ANALYSIS and page_data["figures"]:
                 analysis = await asyncio.to_thread(
-                    analyze_diagram, page_image
+                    local_vision, analyze_diagram, page_image
                 )
                 description = analysis.get("description", "")
             else:
                 analysis = await asyncio.to_thread(
-                    analyze_technical_page, page_image
+                    local_vision, analyze_technical_page, page_image
                 )
                 description = analysis.get("description", "")
 
@@ -268,8 +287,12 @@ async def _process_image(
     store_batch=db_manager.add_documents,
 ) -> AsyncGenerator[str, None]:
     """Process a standalone image file using vision analysis plus Docling text extraction."""
-    description = await asyncio.to_thread(describe_image, file_path)
     docling_text = await asyncio.to_thread(extract_image_text_with_docling, file_path, filename)
+    require_safe_normal_content(filename, docling_text)
+    if not is_private_mode() and not docling_text.strip():
+        raise SensitiveContentError(UNREADABLE_MESSAGE)
+    description = await asyncio.to_thread(local_vision, describe_image, file_path)
+    require_safe_normal_content(description)
 
     valid_description = (
         description
