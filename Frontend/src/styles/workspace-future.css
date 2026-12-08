@@ -32,3 +32,10 @@
 @media(max-width:639px){.chat-toolbar>div:last-child>button[aria-label="Open conversation history"]{flex:0 0 34px;padding-inline:4px}.chat-toolbar>div:last-child>button:last-child{flex:1.15}}
 
 .studio-brand{color:inherit;text-decoration:none}.chat-home-logo{display:inline-flex;flex-shrink:0;border-radius:6px}.chat-home-logo:focus-visible,.studio-brand:focus-visible{outline:2px solid #e10600;outline-offset:4px}
+.workspace-rail-toggle{height:38px;width:38px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:1px solid var(--future-line);border-radius:6px;background:transparent;color:var(--theme-text);transition:background .2s,border-color .2s}
+.workspace-rail-toggle:hover{background:var(--future-raised);border-color:var(--theme-text)}
+@media(min-width:640px){
+  .workspace-shell .studio-rail{transition:width .24s var(--future-ease),padding .24s var(--future-ease),opacity .2s ease;white-space:nowrap}
+  .workspace-shell .studio-rail.is-collapsed{width:0;padding:0;border-right:0;opacity:0;overflow:hidden;visibility:hidden;pointer-events:none}
+}
+@media(max-width:639px){.workspace-rail-toggle{display:none}}

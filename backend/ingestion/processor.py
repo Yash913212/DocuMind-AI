@@ -31,6 +31,7 @@ from backend.ingestion.docling_loader import (
     extract_image_text_with_docling,
     load_with_docling,
 )
+from backend.ingestion.ocr import extraction_warnings, requested_languages
 from backend.vision import (
     describe_image,
     analyze_technical_page,
@@ -129,9 +130,13 @@ async def _process_with_docling(
         })
 
     visual_docs: List[Document] = []
+    visual_status = {"enabled": False, "eligible": 0, "analyzed": 0, "failed": 0}
     if ext == ".pdf" and pages and (ENABLE_VISUAL_RETRIEVAL or ENABLE_DIAGRAM_ANALYSIS):
+        visual_status["enabled"] = True
+        yield sse({"type": "progress", "phase": "vision", "percent": 50,
+                   "detail": "Analyzing all eligible visual pages. Large documents may take several minutes."})
         visual_docs = await _process_visual_pages(
-            pages, file_path, filename, document_id
+            pages, file_path, filename, document_id, visual_status
         )
         if visual_docs:
             yield sse({
@@ -153,6 +158,8 @@ async def _process_with_docling(
     all_docs = text_splits + extra_splits
     for index, chunk in enumerate(all_docs):
         chunk.metadata["chunk_index"] = index
+        if ext == ".pdf":
+            chunk.metadata.update({f"visual_analysis_{key}": value for key, value in visual_status.items()})
 
     if not all_docs:
         yield sse({"type": "error", "message": "No extractable content found."})
@@ -184,8 +191,15 @@ async def _process_with_docling(
         "filename": filename,
         "chunks_added": total,
         "loader": "docling",
+        "ocr_languages": list(requested_languages()) or ["auto"],
     }
     if ext == ".pdf":
+        done_payload["visual_analysis"] = visual_status
+        if visual_status["failed"]:
+            done_payload["warning"] = (
+                f"Document indexed, but visual analysis succeeded for {visual_status['analyzed']} "
+                f"of {visual_status['eligible']} eligible pages. Restore the local vision model and re-upload to retry."
+            )
         done_payload["document_info"] = {
             "pages": doc_metadata.get("total_pages", len(pages)),
             "tables": doc_metadata.get("total_tables", 0),
@@ -197,6 +211,9 @@ async def _process_with_docling(
             "visual_chunks": sum(d.metadata.get("chunk_type") == "visual_page" for d in all_docs),
         }
 
+    warnings = extraction_warnings()
+    if warnings:
+        done_payload["warning"] = " ".join([done_payload.get("warning", "")] + warnings).strip()
     yield sse(done_payload)
 
 
@@ -205,6 +222,7 @@ async def _process_visual_pages(
     file_path: str,
     filename: str,
     document_id: str,
+    status: Dict = None,
 ) -> List[Document]:
     """
     Process pages that have visual content (images, diagrams, schematics)
@@ -216,18 +234,17 @@ async def _process_visual_pages(
     visual_pages = [
         p for p in pages
         if (p["figures"] or p["images"] or _page_likely_has_diagram(p))
-        and p.get("page_image_path")
     ]
-
-    # Limit vision API calls to avoid rate limits
-    max_visual_pages = min(len(visual_pages), 20)
-    visual_pages = visual_pages[:max_visual_pages]
+    if status is None:
+        status = {}
+    status.update(eligible=len(visual_pages), analyzed=0, failed=0)
 
     for page_data in visual_pages:
         page_num = page_data["page_number"]
         page_image = page_data.get("page_image_path")
 
         if not page_image or not os.path.exists(page_image):
+            status["failed"] += 1
             continue
 
         try:
@@ -262,8 +279,12 @@ async def _process_visual_pages(
                         metadata=visual_metadata,
                     )
                 )
+                status["analyzed"] += 1
+            else:
+                status["failed"] += 1
 
         except Exception as e:
+            status["failed"] += 1
             logger.warning(f"Vision analysis failed for page {page_num}: {e}")
 
     return visual_docs
@@ -339,4 +360,13 @@ async def _process_image(
         percent = 25 + int(75 * (i + len(batch)) / total)
         yield sse({"type": "progress", "phase": "embedding", "percent": min(percent, 100)})
 
-    yield sse({"type": "done", "filename": filename, "chunks_added": total, "loader": "docling"})
+    warnings = extraction_warnings()
+    if not valid_description:
+        warnings.append("Text was extracted, but visual analysis was unavailable. Start the local vision model and re-upload if you need diagram or scene understanding.")
+    if not docling_text.strip():
+        warnings.append("No text was extracted from this image. Only a visual description was indexed; check the language and scan quality.")
+    done = {"type": "done", "filename": filename, "chunks_added": total, "loader": "docling",
+            "ocr_languages": list(requested_languages()) or ["auto"]}
+    if warnings:
+        done["warning"] = " ".join(warnings)
+    yield sse(done)

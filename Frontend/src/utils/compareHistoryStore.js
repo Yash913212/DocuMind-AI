@@ -42,12 +42,8 @@ function writeAllEntries(entries) {
     storage.setItem(STORAGE_KEY, JSON.stringify(entries));
     return true;
   } catch {
-    try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(0, 20)));
-      return true;
-    } catch {
-      return false;
-    }
+    // Keep existing history intact if this result exceeds the browser quota.
+    return false;
   }
 }
 
@@ -82,6 +78,15 @@ export function saveCompareEntry({ doc_a, doc_b, privacyMode = "normal", result 
     similarities,
     total_changes: changes.length,
     changes,
+    comparison_version: result.comparison_version || 1,
+    relationship: result.relationship,
+    only_a: Array.isArray(result.only_a) ? result.only_a : [],
+    only_b: Array.isArray(result.only_b) ? result.only_b : [],
+    content_a: Array.isArray(result.content_a) ? result.content_a : [],
+    content_b: Array.isArray(result.content_b) ? result.content_b : [],
+    passages_a: result.passages_a || 0,
+    passages_b: result.passages_b || 0,
+    coverage_note: result.coverage_note || '',
   };
 
   const existing = readAllEntries();
@@ -94,7 +99,9 @@ export function saveCompareEntry({ doc_a, doc_b, privacyMode = "normal", result 
   const merged = [...sameMode, ...otherMode].sort(
     (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
   );
-  writeAllEntries(merged);
+  if (!writeAllEntries(merged)) {
+    return { entry: null, entries: loadCompareHistory(mode) };
+  }
 
   return {
     entry,

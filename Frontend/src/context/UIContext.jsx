@@ -25,6 +25,7 @@ export function UIProvider({ children }) {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorContent, setInspectorContent] = useState("");
   const [privacyMode, setPrivacyModeState] = useState("normal");
+  const [ocrLanguages, setOcrLanguages] = useState("auto");
   const [isModeLoading, setIsModeLoading] = useState(false);
   const [modeTransition, setModeTransition] = useState(null);
   const transitionTimerRef = useRef(null);
@@ -174,6 +175,8 @@ export function UIProvider({ children }) {
         openInspector,
         closeInspector,
         privacyMode,
+        ocrLanguages,
+        setOcrLanguages,
         setPrivacyMode,
         isModeLoading,
         modeTransition,

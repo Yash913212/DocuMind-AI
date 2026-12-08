@@ -68,3 +68,30 @@ test("compareHistoryStore saves, isolates by privacyMode, deletes, and clears en
   assert.equal(loadCompareHistory("normal").length, 0);
   assert.equal(loadCompareHistory("private").length, 1);
 });
+
+test("saves source contents, unmatched passages and coverage in the correct workspace", () => {
+  installMemoryStorage();
+  const result = {
+    comparison_version: 2, relationship: 'different', summary: 'No matching content.',
+    content_a: [{ content: 'An orchard harvest.', page: 1 }],
+    content_b: [{ content: 'Turbine maintenance.', page: 3 }],
+    only_a: [{ content: 'An orchard harvest.', page: 1 }],
+    only_b: [{ content: 'Turbine maintenance.', page: 3 }],
+    passages_a: 1, passages_b: 1, coverage_note: 'All indexed passages.',
+  };
+  saveCompareEntry({ doc_a: 'first.pdf', doc_b: 'second.pdf', privacyMode: 'private', result });
+  const saved = loadCompareHistory('private')[0];
+  for (const key of Object.keys(result)) assert.deepEqual(saved[key], result[key]);
+  assert.deepEqual(loadCompareHistory('normal'), []);
+});
+
+test("does not pretend a comparison was saved when browser storage is full", () => {
+  installMemoryStorage();
+  saveCompareEntry({ doc_a: 'old.pdf', doc_b: 'other.pdf', result: { summary: 'Previous result' } });
+  const previous = loadCompareHistory('normal');
+  globalThis.localStorage.setItem = () => { throw new Error('Quota exceeded'); };
+  const saved = saveCompareEntry({ doc_a: 'new.pdf', doc_b: 'other.pdf', result: { summary: 'New result' } });
+  assert.equal(saved.entry, null);
+  assert.deepEqual(saved.entries, previous);
+  assert.deepEqual(loadCompareHistory('normal'), previous);
+});

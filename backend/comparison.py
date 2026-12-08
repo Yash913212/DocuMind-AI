@@ -58,13 +58,8 @@ def _compute_chunk_similarity(ca: Dict, cb: Dict) -> float:
     union = len(words_a.union(words_b))
     jaccard = intersection / max(1, union)
 
-    # Page proximity factor
-    page_a = ca.get("metadata", {}).get("page", 0)
-    page_b = cb.get("metadata", {}).get("page", 0)
-    page_diff = abs(page_a - page_b) if isinstance(page_a, int) and isinstance(page_b, int) else 0
-    page_factor = 1.0 / (1.0 + 0.1 * page_diff)
+    return jaccard
 
-    return 0.75 * jaccard + 0.25 * page_factor
 
 
 def _align_chunks(chunks_a: List[Dict], chunks_b: List[Dict]) -> List[Tuple[Dict, Dict]]:
@@ -136,16 +131,9 @@ def _align_chunks(chunks_a: List[Dict], chunks_b: List[Dict]) -> List[Tuple[Dict
                 best_b_idx = orig_idx
                 best_cb = cb
 
-        if best_b_idx is not None and best_sim >= 0.15:
+        if best_b_idx is not None and best_sim >= 0.45:
             pairs.append((ca, best_cb))
             used_b.add(best_b_idx)
-        elif best_b_idx is not None and not pairs and len(remaining_a) == 1 and len(remaining_b) == 1:
-            pairs.append((ca, best_cb))
-            used_b.add(best_b_idx)
-
-    # Fallback if both documents have chunks but zero pairs met thresholds
-    if not pairs and chunks_a and chunks_b:
-        pairs.append((chunks_a[0], chunks_b[0]))
 
     return pairs
 
@@ -371,203 +359,17 @@ def _build_compare_summary(
 
 
 async def compare_documents(doc_a_name: str, doc_b_name: str) -> CompareResult:
-    """Compare two documents and identify both similarities and differences."""
-    chunks_a = db_manager.get_document_chunks(doc_a_name)
-    chunks_b = db_manager.get_document_chunks(doc_b_name)
+    """Compare all indexed content without an LLM inventing or omitting findings."""
+    import asyncio
+    from backend.content_comparison import compare_indexed_content
+    from backend.sensitive_content import require_safe_normal_content
 
-    if not chunks_a and not chunks_b:
-        return CompareResult(
-            doc_a=doc_a_name,
-            doc_b=doc_b_name,
-            summary=f"Neither '{doc_a_name}' nor '{doc_b_name}' has indexed content in the vector database.",
-            total_changes=0,
-            changes=[],
-            total_similarities=0,
-            similarities=[],
-            aligned_sections=0,
+    def compare():
+        chunks_a = db_manager.get_document_chunks(doc_a_name)
+        chunks_b = db_manager.get_document_chunks(doc_b_name)
+        require_safe_normal_content("\n".join(c.get("content", "") for c in chunks_a + chunks_b))
+        return compare_indexed_content(
+            doc_a_name, doc_b_name, chunks_a, chunks_b,
         )
 
-    if not chunks_a:
-        return CompareResult(
-            doc_a=doc_a_name,
-            doc_b=doc_b_name,
-            summary=f"Document A '{doc_a_name}' was not found in the database. Ensure it has been uploaded and indexed.",
-            total_changes=0,
-            changes=[],
-            total_similarities=0,
-            similarities=[],
-            aligned_sections=0,
-        )
-
-    if not chunks_b:
-        return CompareResult(
-            doc_a=doc_a_name,
-            doc_b=doc_b_name,
-            summary=f"Document B '{doc_b_name}' was not found in the database. Ensure it has been uploaded and indexed.",
-            total_changes=0,
-            changes=[],
-            total_similarities=0,
-            similarities=[],
-            aligned_sections=0,
-        )
-
-    pairs = _align_chunks(chunks_a, chunks_b)
-    llm = create_llm_instance()
-
-    all_similarities: List[SimilarityItem] = []
-    all_changes: List[ChangeItem] = []
-
-    # Limit comparison pairs to top 8 most informative sections to maintain fast response
-    selected_pairs = pairs[:8]
-
-    for ca, cb in selected_pairs:
-        text_a = ca.get("content", "")
-        text_b = cb.get("content", "")
-        meta_a = ca.get("metadata", {})
-        meta_b = cb.get("metadata", {})
-
-        page_a = meta_a.get("page")
-        page_b = meta_b.get("page")
-        page_a_num = (page_a + 1) if (isinstance(page_a, int) and page_a >= 0) else None
-        page_b_num = (page_b + 1) if (isinstance(page_b, int) and page_b >= 0) else None
-
-        # Identical chunks count as a verified similarity
-        if text_a.strip() and text_a.strip() == text_b.strip():
-            sec_title = meta_a.get("section") or meta_a.get("table_title") or "Identical Section"
-            snippet = re.sub(r"\s+", " ", text_a.strip())[:240]
-            all_similarities.append(
-                SimilarityItem(
-                    category="text",
-                    item=str(sec_title),
-                    shared_value=snippet,
-                    page_a=page_a_num,
-                    page_b=page_b_num,
-                    details="Exact textual match across both documents.",
-                )
-            )
-            continue
-
-        prompt = (
-            "You are a precise document comparison system.\n"
-            "Compare the two document excerpts below and extract BOTH:\n"
-            "1) **similarities**: shared topics, matching facts, common attributes, identical ratings, or aligned concepts present in BOTH excerpts.\n"
-            "2) **differences**: concrete differences where values, dates, entities, warnings, tables, labels, or statements differ or appear in only one document.\n\n"
-            "STRICT GROUNDING RULE: Only cite facts, values, names, and numbers explicitly present in the excerpts below. Never invent examples or unseen numbers. Never put identical/unchanged items into differences.\n\n"
-            f"--- DOCUMENT A ({doc_a_name}) ---\n"
-            f"{text_a[:2500]}\n\n"
-            f"--- DOCUMENT B ({doc_b_name}) ---\n"
-            f"{text_b[:2500]}\n\n"
-            "Classify difference categories as one of: 'value', 'warning', 'table', 'label', 'text'.\n"
-            "Assign difference severity as: 'critical' (safety/compliance/major tolerance changes), 'warning' (significant attribute or metric differences), or 'info' (other textual/metadata differences).\n"
-            "Classify similarity categories as one of: 'topic', 'value', 'warning', 'table', 'label', 'text'.\n\n"
-            "Return ONLY a valid JSON object matching this schema:\n"
-            "{\n"
-            '  "similarities": [\n'
-            "    {\n"
-            '      "category": "topic",\n'
-            '      "item": "<shared topic or attribute name>",\n'
-            '      "shared_value": "<summary of what matches in both documents>",\n'
-            '      "value_a": "<short quote/value from A>",\n'
-            '      "value_b": "<short quote/value from B>",\n'
-            '      "details": "<why they are similar>"\n'
-            "    }\n"
-            "  ],\n"
-            '  "differences": [\n'
-            "    {\n"
-            '      "category": "text",\n'
-            '      "item": "<attribute or topic that differs>",\n'
-            '      "old_value": "<exact value or statement in Document A, or null>",\n'
-            '      "new_value": "<exact value or statement in Document B, or null>",\n'
-            '      "severity": "info",\n'
-            '      "details": "<clear explanation of the difference>"\n'
-            "    }\n"
-            "  ]\n"
-            "}"
-        )
-
-        try:
-            response = await llm.ainvoke(prompt)
-            raw_text = response.content if hasattr(response, "content") else str(response)
-            sim_raw, diff_raw = _parse_llm_comparison_response(raw_text)
-            sims, diffs = _normalize_pair_comparison(
-                sim_raw, diff_raw, text_a, text_b, page_a_num, page_b_num
-            )
-            all_similarities.extend(sims)
-            all_changes.extend(diffs)
-        except Exception as e:
-            logger.warning(f"LLM comparison error on section pair: {e}")
-
-    # Deterministic numerical spec check (catches both matching specs and differing specs)
-    full_text_a = " ".join(c.get("content", "") for c in chunks_a[:6])
-    full_text_b = " ".join(c.get("content", "") for c in chunks_b[:6])
-    specs_a = _extract_numerical_specs(full_text_a)
-    specs_b = _extract_numerical_specs(full_text_b)
-
-    seen_sim_keys = {(_normalize_text(s.item), _normalize_text(s.shared_value or "")) for s in all_similarities}
-    seen_diff_keys = {
-        (_normalize_text(c.item), _normalize_text(c.old_value or ""), _normalize_text(c.new_value or ""))
-        for c in all_changes
-    }
-
-    for key, val_a in specs_a.items():
-        if key not in specs_b:
-            continue
-        val_b = specs_b[key]
-        if _normalize_text(val_a) == _normalize_text(val_b):
-            sim_key = (_normalize_text(key), _normalize_text(val_a))
-            if sim_key not in seen_sim_keys:
-                all_similarities.append(
-                    SimilarityItem(
-                        category="value",
-                        item=key,
-                        shared_value=val_a,
-                        value_a=val_a,
-                        value_b=val_b,
-                        details=f"Both documents specify {key}: {val_a}.",
-                    )
-                )
-                seen_sim_keys.add(sim_key)
-        else:
-            diff_key = (_normalize_text(key), _normalize_text(val_a), _normalize_text(val_b))
-            if diff_key not in seen_diff_keys:
-                all_changes.append(
-                    ChangeItem(
-                        category="value",
-                        item=key,
-                        old_value=val_a,
-                        new_value=val_b,
-                        severity="warning",
-                        details=f"Numerical value differs from {val_a} to {val_b}.",
-                    )
-                )
-                seen_diff_keys.add(diff_key)
-
-    # Deduplicate LLM outputs while preserving order
-    deduped_sims: List[SimilarityItem] = []
-    seen_s = set()
-    for sim in all_similarities:
-        sig = (_normalize_text(sim.item), _normalize_text(sim.shared_value or ""))
-        if sig not in seen_s:
-            seen_s.add(sig)
-            deduped_sims.append(sim)
-
-    deduped_changes: List[ChangeItem] = []
-    seen_c = set()
-    for chg in all_changes:
-        sig = (_normalize_text(chg.item), _normalize_text(chg.old_value or ""), _normalize_text(chg.new_value or ""))
-        if sig not in seen_c:
-            seen_c.add(sig)
-            deduped_changes.append(chg)
-
-    summary = _build_compare_summary(doc_a_name, doc_b_name, deduped_sims, deduped_changes, len(pairs))
-
-    return CompareResult(
-        doc_a=doc_a_name,
-        doc_b=doc_b_name,
-        summary=summary,
-        total_changes=len(deduped_changes),
-        changes=deduped_changes,
-        total_similarities=len(deduped_sims),
-        similarities=deduped_sims,
-        aligned_sections=len(pairs),
-    )
+    return await asyncio.to_thread(compare)

@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 
 from backend.config import DATA_DIR
 from backend.privacy_manager import get_file_privacy
+from backend.storage_errors import StorageOperationError
 
 logger = logging.getLogger(__name__)
 
@@ -46,12 +47,16 @@ def _load_conversations() -> Dict[str, List[Dict[str, Any]]]:
         try:
             with open(conv_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                if isinstance(data, dict):
+                if isinstance(data, dict) and all(
+                    isinstance(sessions, list) and all(isinstance(session, dict) for session in sessions)
+                    for sessions in data.values()
+                ):
                     return data
-                logger.warning("Document conversations file does not contain a JSON object.")
-        except Exception as e:
-            logger.warning(f"Error reading document conversations: {e}")
-    return {}
+                raise ValueError("Invalid conversation structure")
+        except (OSError, ValueError) as e:
+            raise StorageOperationError(
+                "Conversation history could not be read. The existing file has been preserved; restore it before saving again."
+            ) from e
 
 
 def _save_conversations(data: Dict[str, List[Dict[str, Any]]]) -> None:
@@ -71,6 +76,7 @@ def _save_conversations(data: Dict[str, List[Dict[str, Any]]]) -> None:
             os.replace(tmp_path, conv_path)
         except Exception as e:
             logger.error(f"Error saving document conversations: {e}")
+            raise StorageOperationError("Conversation history could not be saved. Check storage and retry.") from e
         finally:
             if tmp_path and os.path.exists(tmp_path):
                 os.unlink(tmp_path)
@@ -88,6 +94,34 @@ def get_conversations_for_document(
     if privacy_mode:
         return [c for c in doc_convs if (c.get("privacy_mode") or "normal") == privacy_mode]
     return doc_convs
+
+
+def delete_document_conversations(document_name: str) -> None:
+    """Remove only the deleted document's sessions, preserving the other workspace."""
+    with _conversations_lock:
+        conversations = _load_conversations()
+        conversations.pop(os.path.basename(document_name), None)
+        _save_conversations(conversations)
+
+
+def delete_workspace_conversations(mode: str, allowed_documents, session_id=None) -> int:
+    """Delete only active-workspace sessions, including their persisted copy."""
+    removed = 0
+    with _conversations_lock:
+        conversations = _load_conversations()
+        for name in allowed_documents:
+            sessions = conversations.get(name, [])
+            kept = [session for session in sessions if not (
+                (session.get("privacy_mode") or "normal") == mode
+                and (session_id is None or session.get("id") == session_id))]
+            removed += len(sessions) - len(kept)
+            if kept:
+                conversations[name] = kept
+            else:
+                conversations.pop(name, None)
+        if removed:
+            _save_conversations(conversations)
+    return removed
 
 
 def save_document_conversation(

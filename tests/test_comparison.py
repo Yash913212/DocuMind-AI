@@ -211,7 +211,7 @@ class TestComparisonEngine(unittest.TestCase):
         self.assertGreaterEqual(result.total_similarities, 2)  # Identical safety section + 480 V spec
         self.assertEqual(result.total_changes, 1)
         self.assertEqual(result.changes[0].item, "Hydraulic Test Pressure")
-        self.assertIn("similarity", result.summary.lower())
+        self.assertIn("matching portion", result.summary.lower())
         self.assertIn("difference", result.summary.lower())
 
 

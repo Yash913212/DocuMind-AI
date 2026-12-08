@@ -40,8 +40,8 @@ async def catalog_events(names, summarize, model):
     else:
         for name in names:
             yield sse({"type": "content", "token": f"\n\n**{name}**\n\n"})
-            rows = await hybrid_retriever.retrieve_document_summary(name, target_chunk_count=5)
             try:
+                rows = await hybrid_retriever.retrieve_document_summary(name, target_chunk_count=5)
                 require_safe_normal_content(name, "\n".join(doc.page_content for doc, _ in rows))
             except SensitiveContentError as exc:
                 yield sse({"type": "content", "token": str(exc)})

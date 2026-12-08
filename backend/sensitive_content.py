@@ -22,13 +22,17 @@ UNREADABLE_MESSAGE = (
 # Deliberately broad for the personal-document categories requested by the user.
 # General engineering references to banks, homes, or security are not sufficient.
 SENSITIVE_PATTERNS = tuple(re.compile(pattern, re.I) for pattern in (
+    # Common regional-language credential labels. Avoid ASCII word boundaries:
+    # Indic vowel marks are separate Unicode combining characters.
+    r"(?:పాస్\s*వర్డ్|పాస్వర్డ్|రహస్య\s*పదం|கடவுச்சொல்|पासवर्ड|contraseña|mot de passe|密码|密碼)[\"']?\s*[:=|]\s*\S+",
+    r"(?:బ్యాంకు|బ్యాంక్|வங்கி|बैंक)\s*(?:ఖాతా|ఖాతా\s*సంఖ్య|கணக்கு|खाता)",
     r"\b(?:bank|credit card|debit card|mortgage|loan)\s+(?:statement|account|number|details)\b",
     r"\b(?:account holder|account number|account no|routing number|iban|swift code|ifsc|cvv|cvc)\b",
     r"\b(?:salary slip|payslip|tax return|income tax|form 16|pan card|aadhaar|aadhar|social security|ssn|passport number)\b",
     r"\b(?:home|residential|billing|personal)\s+address\b",
     r"\b(?:property deed|title deed|rental agreement|lease agreement|utility bill|electricity bill|mortgage statement)\b",
     r"\b(?:my|your|their|personal|our)\s+(?:bank|credentials|password|pin|address|phone number|date of birth|financial details)\b",
-    r"\b(?:password|passwd|api[_ -]?key|access[_ -]?token|secret[_ -]?key|client[_ -]?secret|pin|otp)\s*[:=]\s*\S+",
+    r"\b(?:password|passwd|api[_ -]?key|access[_ -]?token|secret[_ -]?key|client[_ -]?secret|pin|otp)[\"']?\s*[:=|]\s*\S+",
     r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
     r"\b(?:sk-[a-zA-Z0-9_-]{16,}|AKIA[A-Z0-9]{16}|gh[pousr]_[a-zA-Z0-9]{20,})\b",
     r"\b\d{3}-\d{2}-\d{4}\b",
@@ -45,9 +49,10 @@ class SensitiveContentError(ValueError):
 def contains_sensitive_content(text):
     text = unicodedata.normalize("NFKC", str(text or ""))
     text = "".join(c for c in text if unicodedata.category(c) != "Cf")
-    text = re.sub(r"[\s_]+", " ", text)
-    if any(pattern.search(text) for pattern in SENSITIVE_PATTERNS):
+    normalized_labels = re.sub(r"[\s_]+", " ", text)
+    if any(pattern.search(text) or pattern.search(normalized_labels) for pattern in SENSITIVE_PATTERNS):
         return True
+    text = normalized_labels
     # Payment-card numbers, including numbers separated by spaces or hyphens.
     for match in re.finditer(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)", text):
         digits = [int(c) for c in match.group() if c.isdigit()]

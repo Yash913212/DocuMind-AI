@@ -9,6 +9,17 @@ the upload open until indexing is confirmed; the server sends keepalive events
 throughout extraction and publication. Restart the backend after code or
 configuration changes.
 
+Visual analysis attempts every eligible PDF page, with no 20-page cap. The
+completion message and document inspector show successful and failed page counts.
+If the local vision model fails, text can still be indexed; restore the model and
+re-upload to retry incomplete visual analysis.
+
+Storage failures return an error instead of reporting a successful delete or save.
+Failed index deletion retains the original file and privacy record for retry.
+Unreadable conversation history is preserved rather than replaced; restore a valid
+backup of `data/.document_conversations.json` before saving again. A failed automatic
+conversation save also displays a warning alongside the answer.
+
 If a deployment rejects files at 2 MB, check its reverse proxy or hosting request
 body limit as well as `MAX_UPLOAD_MB`. Allow at least 21 MB request bodies for
 20 MB files plus multipart overhead, disable response buffering for `/upload`,
@@ -316,7 +327,7 @@ DocuMind AI addresses these problems with page-aware extraction, source-linked a
 | **Verifiable Citations & Inspector** | **Implemented** | UI citation badges (`[1]`, `[2]`) categorized by element type (📊 Table, 🖼️ Figure, 👁️ Visual, 📝 Text) with `1200`-char source previews and page previews in an inspector drawer. |
 | **Persistent Multi-Session Chat** | **Implemented** | Client-side persistent session storage (`chatSessionStore.js`) with isolated session histories, real-time search, dynamic renaming, and state preservation. |
 | **Executive Cross-Session Summarizer** | **Implemented** | Comprehensive 3-tab multi-session intelligence synthesizer (`ConversationSummaryModal.jsx`) generating executive briefings, action checklists, and engineering parameters across all past chats. |
-| **Document Version Comparison & History** | **Implemented** | Side-by-side revision diffing detecting altered numerical limits, safety warnings, component IDs, and table ratings with dual citations plus a persistent comparison history drawer (`CompareHistoryDrawer.jsx`). |
+| **Document Version Comparison & History** | **Implemented** | Source-based matching portions, different passages, unmatched content, and full indexed contents side by side, with page references and mode-scoped history. |
 | **Interactive 3D Knowledge Graph** | **Implemented** | 3D force-directed network connecting components, specifications, figures, warnings, and procedures with relationship traversal. |
 | **3D Semantic Embedding Atlas** | **Implemented** | Interactive Three.js point cloud projecting 384D MiniLM embeddings into 3D Cartesian coordinates via PCA and K-Means. |
 | **Dual Operating Modes (Normal / Private)** | **Implemented** | Private Mode uses local ChromaDB and local Ollama, disables cloud inference fallbacks, and reports when Ollama is unavailable. Network isolation at the operating-system level is not provided. |
@@ -530,57 +541,16 @@ The **Semantic Embedding Atlas** (`/map` endpoint & `Frontend/src/pages/Knowledg
 
 ## 🔄 Document Version Comparison & Change Detection
 
-Engineering manuals evolve over equipment lifecycles (*Rev A* ──► *Rev B*). The comparison engine (`backend/comparison.py`) and user interface (`Frontend/src/pages/Compare.jsx`) identify critical technical changes across manual releases.
+Compare any two indexed files in the same workspace. `backend/content_comparison.py` checks every available extracted passage; the result does not depend on generated LLM descriptions or a sample of the first eight sections.
 
-```
-       Manual Revision A (Baseline)              Manual Revision B (Updated)
-      ┌─────────────────────────────┐           ┌─────────────────────────────┐
-      │ Section 3.1: Thermal Limits │           │ Section 3.1: Thermal Limits │
-      │ "Max continuous winding     │           │ "Max continuous winding     │
-      │  temperature: 80°C"         │           │  temperature: 90°C"         │
-      └──────────────┬──────────────┘           └──────────────┬──────────────┘
-                     │                                         │
-                     └───────────────────┬─────────────────────┘
-                                         ▼
-                         ┌───────────────────────────────┐
-                         │  Section & Chunk Alignment    │
-                         │  (Headers, Tables, Proximity) │
-                         └───────────────┬───────────────┘
-                                         ▼
-                         ┌───────────────────────────────┐
-                         │  Structured LLM + Regex Diff  │
-                         └───────────────┬───────────────┘
-                                         ▼
- ┌─────────────────────────────────────────────────────────────────────────────┐
- │ 🔴 CRITICAL CHANGE: Maximum Operating Temperature                           │
- │ Revision A: 80°C [Page 4]  ────────►  Revision B: 90°C [Page 4]             │
- │ Details: Continuous limit raised by 10°C due to Class H insulation upgrade. │
- └─────────────────────────────────────────────────────────────────────────────┘
- ┌─────────────────────────────────────────────────────────────────────────────┐
- │ 🔴 CRITICAL CHANGE: Residual Voltage Caution Notice                         │
- │ Revision A: "Wait 2 minutes" [Page 2] ──► Revision B: "Wait 10 min" [Page 3]│
- │ Details: Mandatory discharge delay extended for upgraded capacitor bank.    │
- └─────────────────────────────────────────────────────────────────────────────┘
- ┌─────────────────────────────────────────────────────────────────────────────┐
- │ 🟡 WARNING CHANGE: Relief Valve Setting (Table 4.1)                         │
- │ Revision A: 210 bar (3045 psi) [Page 7] ──► Revision B: 250 bar [Page 8]    │
- └─────────────────────────────────────────────────────────────────────────────┘
- ┌─────────────────────────────────────────────────────────────────────────────┐
- │ 🟡 WARNING CHANGE: Drive Motor Part Number                                  │
- │ Revision A: MOT-IND-400V-A [Page 5] ──► Revision B: MOT-IND-400V-B2 [Page 5]│
- └─────────────────────────────────────────────────────────────────────────────┘
-```
+- **Matching portions:** actual source passages present in both files, ignoring letter case and whitespace.
+- **Different portions:** closely worded passages shown side by side, including changed numbers and negation.
+- **Content without a match:** separate columns for passages without an exact or closely worded counterpart in the other file.
+- **Contents side by side:** all readable indexed chunks, with page references. Unrelated files open this view automatically instead of forcing a comparison between unrelated sections.
 
-### Detection Workflow
-1. **Chunk Alignment**: Pairs corresponding sections, tables, and figures across revisions using table captions, figure identifiers, section headers, and page proximity.
-2. **Differential Analysis**: Evaluates aligned pairs using the active LLM, classifying detected changes into:
-   - `value`: Numerical ratings, temperatures, pressures, tolerances, units.
-   - `warning`: Safety notices, hazard escalations, PPE requirements.
-   - `table`: Table row/column additions, rating alterations.
-   - `label`: Superseded component part numbers.
-   - `text`: Procedural and maintenance wording clarifications.
-3. **Regex Verification Fallback**: Secondary regex heuristic extracts measurements (`\d+(\.\d+)?\s*(?:°C|bar|psi|V|A|kW|rpm)`) to ensure numerical differences are caught even during concise LLM responses.
-4. **Side-by-Side UI Diff**: The Compare UI highlights old values in red strike-through containers and new values in green containers, providing direct citations linking to both PDF versions.
+Repeated extracted passages are counted once in the findings; the content view retains the original indexed chunks. Results are paginated in the browser. Missing extraction is reported as unavailable, never as proof that two files match. This is a textual comparison: it does not certify semantic equivalence, compare original image pixels, or assess the severity of a change. OCR omissions and missing image descriptions limit coverage.
+
+Normal/Private workspace checks and sensitive-content screening apply before comparison. The API accepts `doc_a`, `doc_b`, and optional `privacy_mode`; stale mode requests return 409. New saved histories preserve source content and coverage, while older histories prompt a fresh comparison. Browser quota failures leave existing history intact and show a message that the new result was not saved.
 
 ---
 
@@ -793,37 +763,20 @@ flowchart TB
 
 ---
 
-### 4. Document Revision Alignment & Diff Pipeline
+### 4. Document Content Comparison Pipeline
 
 ```mermaid
 flowchart TB
-    DocA["Baseline Manual (Rev A)"] --> FetchA["Fetch Chunks from ChromaDB"]
-    DocB["Updated Manual (Rev B)"] --> FetchB["Fetch Chunks from ChromaDB"]
-
-    FetchA --> AlignEngine["Chunk Alignment Engine (backend/comparison.py)"]
-    FetchB --> AlignEngine
-
-    AlignEngine --> MatchTable["1. Match by Table Caption / Title"]
-    AlignEngine --> MatchFig["2. Match by Figure ID"]
-    AlignEngine --> MatchSec["3. Match by Section Hierarchy"]
-    AlignEngine --> MatchSeq["4. Match by Sequential Page Proximity"]
-
-    MatchTable --> AlignedPairs["Aligned Section Pairs (Pair 1..N)"]
-    MatchFig --> AlignedPairs
-    MatchSec --> AlignedPairs
-    MatchSeq --> AlignedPairs
-
-    AlignedPairs --> LLMDiff["LLM Structural Diff Analysis"]
-    LLMDiff --> JSONParse["Parse Structured Change Items"]
-
-    AlignedPairs --> RegexDiff["Regex Numerical Spec Extractor (Fallback)"]
-    RegexDiff --> JSONParse
-
-    JSONParse --> ClassifyCat["Classify: Value, Warning, Table, Label, Text"]
-    ClassifyCat --> ClassifySev["Assign Severity: Critical, Warning, Info"]
-
-    ClassifySev --> CompResult["Construct CompareResult Schema"]
-    CompResult --> CompareUI["Render Side-by-Side Diff with Dual Citations"]
+    A["File A in active workspace"] --> Read["Read all indexed content and screen privacy"]
+    B["File B in active workspace"] --> Read
+    Read --> Source["Retain full chunks and page references"]
+    Source --> Passages["Split passages and deduplicate repeated text"]
+    Passages --> Exact["Find matching text across both files"]
+    Exact --> Related["Pair remaining closely worded passages"]
+    Related --> Results["Matches, differences, and unmatched passages"]
+    Source --> Contents["Independent side-by-side contents"]
+    Results --> UI["Paginated comparison UI and mode-scoped history"]
+    Contents --> UI
 ```
 
 ---
@@ -1303,19 +1256,19 @@ CROSS_ENCODER_TOP_N=25
 | `GET` | `/documents` | Lists all indexed documents with multimodal element counts (pages, tables, figures). |
 | `GET` | `/documents/{name}/info` | Retrieves detailed page, table, and figure metrics for a specific document. |
 | `DELETE` | `/documents/{name}` | Deletes a document, clears its embeddings, and purges associated image caches. |
-| `POST` | `/documents/{name}/privacy` | Toggles document classification between `normal` (public) and `private` (local vault). |
+| `POST` | `/documents/{name}/privacy` | Returns the existing classification; rejects moving a document between Normal and Private modes. |
 | `GET` | `/documents/{name}/conversations` | Retrieves saved conversation history threads for a specific document. |
 | `POST` | `/documents/{name}/conversations` | Appends a conversation turn to document-centric memory storage. |
 | `GET` | `/documents/{name}/pages/{num}` | Serves high-resolution rendered page images for inspector previews. |
 | `GET` | `/files/{name}` | Serves the original raw document file. |
 | `GET` | `/search` | Standalone hybrid search endpoint returning ranked chunks without LLM synthesis. |
 | `POST` | `/chat` | Server-Sent Events (SSE) streaming chat endpoint with citations, document memory, and technical verification. |
-| `POST` | `/compare` | Compares two document revisions, detecting altered numerical values, warnings, and tables with dual citations. |
+| `POST` | `/compare` | Compares all indexed passages in two files: matches, differences, unmatched content, and side-by-side sources. |
 | `GET` | `/knowledge-graph` | Retrieves 3D force-directed entity nodes and explicit relational edges. |
 | `GET` | `/map` | Returns 3D coordinate points and K-Means clusters for the semantic embedding atlas. |
 | `POST` | `/nlp/analyze` | Full NLP pipeline diagnostics: tokenization, intent classification, NER, relation extraction, and RRF rank fusion. |
 | `POST` | `/quiz` | Generates context-grounded multiple-choice quizzes and flashcards for operator training. |
-| `POST` | `/clear` | Purges all indexed vector data, documents, and caches. |
+| `POST` | `/clear` | Clears documents, index entries, and document conversations only in the active mode; preserves the other workspace. |
 
 ---
 
@@ -1491,7 +1444,7 @@ Docling's `DocumentConverter` and `HybridChunker` (`DOCLING_MAX_TOKENS=150`, ali
 
 | Format | Indexed content | Citation location |
 |:---|:---|:---|
-| PDF | Extracted layout text, TableFormer tables, figures, bounded page images; RapidOCR + offline fallback | Page number / Table / Figure |
+| PDF | Extracted layout text, TableFormer tables, figures, bounded page images; local multilingual Tesseract OCR | Page number / Table / Figure |
 | DOCX | Sections, paragraphs, lists, and linearized tables | Passage / Heading / Table number |
 | XLSX | Structured worksheet tables | Table / Sheet anchor |
 | PPTX | Slide text and tables | Slide number |
@@ -1501,11 +1454,47 @@ Page previews for PDFs (`/documents/{name}/pages/{num}`) are rendered on demand 
 
 Install the Python requirements with `pip install -r requirements.txt`. Docling downloads its layout and TableFormer weights locally (~505 MB) on first PDF run and operates offline afterward.
 
+### Multilingual PDF and Image OCR
+
+PDF text layers and Unicode document text retain their original language. Scanned PDFs and JPG/JPEG, PNG, and WebP images use local Tesseract OCR with script detection. In Library or Chat, choose **Document language → Telugu + English** for Telugu documents, **English**, or **Auto** for script detection. Other installed script families appear in the selector, including Tamil, Devanagari (Hindi), Arabic, Cyrillic, and Chinese. Language selection affects extraction, not translation.
+
+Install Tesseract 5 on each document server, then prepare the local models **before** uploads or Private mode:
+
+```powershell
+# Windows: install the OCR engine
+winget install --id UB-Mannheim.TesseractOCR --exact --source winget
+# From the repository, with its Python environment activated
+python scripts/setup-ocr.py --all-scripts
+```
+
+On Linux, install your distribution's `tesseract-ocr` package; on macOS, `brew install tesseract`. Run the same Python setup command afterward. The setup downloads about 346 MB of pinned, checksum-verified official model data into `data/ocr_models`; models are not committed to Git. Omitting `--all-scripts` installs only Telugu, English, Latin script, and orientation detection. OCR itself uses local files and never downloads language models during uploads. Docling layout/table models must also be cached for offline use.
+
+Optional environment settings: `TESSERACT_CMD` (executable path), `OCR_MODEL_DIR` (model directory), and `OCR_DEFAULT_LANGUAGES` (`auto`, `tel+eng`, or another installed combination). Use `--directory` with setup when configuring a custom model directory. `GET /ocr/languages` reports installed choices; `POST /upload?ocr_languages=tel%2Beng` selects languages for one upload. Both PDF and image extraction use the same selection, independently per request, in either workspace mode. Restart the backend after installation and re-upload older documents to extract their text again.
+
+Auto detects the dominant script in each image region. Short text, mixed scripts, handwriting, rotation, and poor scans can reduce accuracy; select the appropriate script explicitly when needed. If detection fails, Telugu + English is used with a warning. Missing models fail visibly instead of silently dropping OCR. No OCR system supports literally every language or guarantees perfect transcription; verify critical names and numbers against the source. Multilingual extraction also does not guarantee equally accurate retrieval or answers from the configured embedding and chat models.
+
+To run the real Telugu/English image and scanned-PDF regression test after installing models:
+
+```powershell
+$env:DOCUMIND_OCR_INTEGRATION = "1"
+python -m unittest tests.test_multilingual_ocr -v
+```
+
+The test uses Windows `Nirmala.ttc` by default. On another system, set `DOCUMIND_TELUGU_FONT` to an installed Telugu-capable font. The ordinary unit suite checks request isolation, model validation, and PDF/image configuration without enabling this optional integration test.
+
 ### Private Mode Behavior
 
-Private Mode runs entirely locally (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`): it uses locally cached Docling models, `all-MiniLM-L6-v2`, `BAAI/bge-reranker-base`, ChromaDB (`data/chroma_db/`), and local Ollama (`llama3.2:3b` + `moondream:latest`), disabling Groq/OpenRouter/HuggingFace fallbacks and DuckDuckGo web search. Moving an already-public document into Private Mode removes its live Supabase rows before changing its privacy label, and moving it back to Normal Mode syncs its local chunks to Supabase.
+Private Mode runs entirely locally (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`): it uses locally cached Docling models, `all-MiniLM-L6-v2`, `BAAI/bge-reranker-base`, ChromaDB (`data/chroma_db/`), and local Ollama (`llama3.2:3b` + `moondream:latest`), disabling Groq/OpenRouter/HuggingFace fallbacks and DuckDuckGo web search. Documents are locked to the mode in which they were uploaded. Normal documents cannot be accessed from Private mode, and Private documents cannot be accessed from Normal mode. The library no longer offers a move-between-modes action. Mode changes wait until active requests, including streamed uploads and answers, finish.
 
 Model weights and other required assets must already be cached locally before switching to Private Mode. The application cannot enforce host-level network isolation or guarantee deletion from cloud provider backups.
+
+### Sensitive Documents and Questions
+
+Normal mode screens locally extracted document text, questions, chat history, and retrieved content for common personal financial records, home records, identifiers, and credentials. Detected sensitive content is refused with guidance to upload or ask in Private mode. It is never moved automatically. Rejected uploads do not publish a file or searchable index; a rejected replacement preserves the previous revision. Raw upload images use local vision only, and unreadable images or scanned pages that cannot be screened are directed to Private mode.
+
+Private mode permits these documents and questions using local models and storage. Pasted personal information can also be processed privately without an uploaded file; answers must rely on the information provided. Local models must be available; a cloud fallback is not used when they are unavailable. Screening uses conservative rules and OCR, so it can miss unfamiliar wording, languages, or text that OCR reads incorrectly, and can reject harmless examples. It does not establish document ownership or authorization. Use Private mode deliberately for personal material rather than relying on automatic detection.
+
+Workspace modes are server-wide controls for a trusted, single-process deployment, not user authentication or separate user accounts. Existing cloud uploads are not retroactively erased; indexed content is screened when retrieved. The mode switch lock is process-local, so run one backend worker for this server-wide mode model.
 
 ### Retrieval and Citation Handling
 

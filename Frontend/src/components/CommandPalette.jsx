@@ -1,4 +1,5 @@
 import { StudioDialog } from "./StudioDialog";
+import { writeOptionalStorage } from "../utils/optionalStorage";
 import React, { useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -84,7 +85,7 @@ export function CommandPalette({ onClose, onNavigate }) {
       icon: Brain,
       shortcut: "N",
       action: () => {
-        sessionStorage.setItem('documind-open-lab', 'nlp');
+        writeOptionalStorage('sessionStorage', 'documind-open-lab', 'nlp');
         onNavigate('architecture');
         window.dispatchEvent(new CustomEvent('documind-open-lab', { detail: 'nlp' }));
       },

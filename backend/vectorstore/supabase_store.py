@@ -387,14 +387,14 @@ class SupabaseVectorStore:
     def delete_document(self, document_name: str) -> int:
         """Delete all chunks for a document from Supabase."""
         if not self.is_connected or not self.client:
-            return 0
+            raise RuntimeError("Supabase is unavailable; deletion cannot be confirmed.")
 
         try:
             res = self.client.table("documents").delete().eq("document_name", document_name).execute()
             return len(res.data or [])
         except Exception as e:
             logger.error(f"Error deleting document from Supabase: {e}")
-            return 0
+            raise
 
     def purge_document_for_privacy(self, document_name: str) -> int:
         """Delete a document's live rows and fail visibly if the purge cannot be confirmed."""

@@ -313,15 +313,10 @@ function World({ settled, step, still, leaf, motion, images, onReady, onError, c
     gl.domElement.addEventListener('webglcontextlost', lose);
     return () => { delete state.invalidate; gl.domElement.removeEventListener('webglcontextlost', lose); };
   }, [motion, invalidate, gl, onError]);
-  useFrame(state => {
+  useFrame(() => {
     const t = motion.current.time, approach = ramp(t, 0, 5), dive = ramp(t, 10.5, 16);
-    // ResizeObserver delivery can lag a continuous CSS resize. Synchronize the
-    // drawing buffer and projection before rendering each docking frame.
-    const bounds = t >= 17.8 ? gl.domElement.parentElement?.getBoundingClientRect() : null;
-    const width = bounds?.width || size.width, height = bounds?.height || size.height;
-    if (Math.abs(state.size.width - width) > .1 || Math.abs(state.size.height - height) > .1) {
-      state.setSize(width, height, bounds?.top, bounds?.left);
-    }
+    // Let the canvas ResizeObserver own sizing; avoid layout reads during rendering.
+    const { width, height } = size;
     const aspect = width / Math.max(1, height);
     const fit = Math.max(13.5, 4.8 / (Math.tan(THREE.MathUtils.degToRad(19)) * aspect));
     if (rim.current) {
@@ -350,5 +345,5 @@ function World({ settled, step, still, leaf, motion, images, onReady, onError, c
 }
 
 export default function BookScene(props: Props) {
-  return <Canvas resize={{ scroll: false, debounce: 0 }} frameloop={props.active ? 'always' : 'demand'} dpr={props.compact ? 1 : [1, 1.5]} camera={{ position: [0, .4, 12], fov: 38, near: .05, far: 90 }} gl={{ antialias: !props.compact, alpha: true, powerPreference: 'low-power' }} onCreated={({ gl }) => { gl.setClearColor(0x000000, 0); gl.toneMapping = THREE.ACESFilmicToneMapping; }}><World {...props} /></Canvas>;
+  return <Canvas resize={{ scroll: false, debounce: 0 }} frameloop="demand" dpr={props.compact ? 1 : [1, 1.5]} camera={{ position: [0, .4, 12], fov: 38, near: .05, far: 90 }} gl={{ antialias: !props.compact, alpha: true, powerPreference: 'low-power' }} onCreated={({ gl }) => { gl.setClearColor(0x000000, 0); gl.toneMapping = THREE.ACESFilmicToneMapping; }}><World {...props} /></Canvas>;
 }

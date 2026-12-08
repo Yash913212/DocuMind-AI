@@ -1,4 +1,5 @@
 import { navigateWorkspace } from "../utils/workspaceRoutes";
+import { readOptionalStorage, writeOptionalStorage } from "../utils/optionalStorage";
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { FileSearch, Database, ScanLine, MessageSquare, ArrowUpRight, RefreshCw, Workflow } from 'lucide-react';
 import { API_BASE } from '../config';
@@ -14,11 +15,11 @@ const steps = [
 ];
 export function Architecture() {
   const { privacyMode } = useUI();
-  const [data,setData]=useState(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[selected,setSelected]=useState(0),[lab,setLab]=useState(()=>sessionStorage.getItem("documind-open-lab") || null);
+  const [data,setData]=useState(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[selected,setSelected]=useState(0),[lab,setLab]=useState(()=>readOptionalStorage("sessionStorage", "documind-open-lab"));
   useEffect(()=>{const controller=new AbortController();const fetchArchitecture=async()=>{setError('');setData(null);try{const response=await fetch(`${API_BASE}/system/architecture`,{signal:controller.signal});if(!response.ok)throw new Error('Configuration unavailable');setData(await response.json());}catch(e){if(e.name!=='AbortError')setError('Connect the backend to read the active system configuration.');}};void fetchArchitecture();return()=>controller.abort();},[privacyMode,retry]);
-  useEffect(()=>{ const open=event=>setLab(event.detail); sessionStorage.removeItem('documind-open-lab'); window.addEventListener('documind-open-lab',open); return()=>window.removeEventListener('documind-open-lab',open); },[]);
+  useEffect(()=>{ const open=event=>setLab(event.detail); writeOptionalStorage('sessionStorage', 'documind-open-lab', null); window.addEventListener('documind-open-lab',open); return()=>window.removeEventListener('documind-open-lab',open); },[]);
   useEffect(()=>{ if(!lab)return; const frame=requestAnimationFrame(()=>document.querySelector('.architecture-lab')?.scrollIntoView({block:'start'}));return()=>cancelAnimationFrame(frame); },[lab]);
-  const openChat = query => { if(typeof query === 'string' && query.trim()) sessionStorage.setItem('documind-pending-question',JSON.stringify({question:query,document:'ALL',privacyMode}));navigateWorkspace("chat"); };
+  const openChat = query => { if(typeof query === 'string' && query.trim()) writeOptionalStorage('sessionStorage', 'documind-pending-question',JSON.stringify({question:query,document:'ALL',privacyMode}));navigateWorkspace("chat"); };
   const keys=['vector_backend','configured_backend','embedding_model','privacy_mode','private_storage'];
   const selectedStep=steps[selected], Icon=selectedStep.icon;
   return <section className="architecture-workspace workspace-scroll">

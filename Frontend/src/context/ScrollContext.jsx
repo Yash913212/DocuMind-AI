@@ -147,7 +147,7 @@ export function ScrollEngineProvider({ children }) {
       };
       tickerRef.current = tick;
       gsap.ticker.add(tick);
-      gsap.ticker.lagSmoothing(0);
+      // Keep GSAP lag smoothing enabled so a stalled frame does not jump the timeline.
 
       // Lenis uses native scrollTop; ScrollTrigger can read the container directly.
       ScrollTrigger.refresh();
@@ -164,7 +164,7 @@ export function ScrollEngineProvider({ children }) {
     const update = () => {
       const element = activeScrollerRef.current;
       destroyCurrentInstance();
-      if (element?.isConnected) registerScroller(element);
+      if (element === window || element?.isConnected) registerScroller(element);
     };
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);

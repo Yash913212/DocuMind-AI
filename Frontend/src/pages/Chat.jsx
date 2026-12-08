@@ -1,4 +1,6 @@
 import { navigateWorkspace } from "../utils/workspaceRoutes";
+import { OcrLanguageSelect } from "../components/OcrLanguageSelect";
+import { readOptionalStorage, writeOptionalStorage } from "../utils/optionalStorage";
 import { useWorkspaceMotion } from "../context/WorkspaceMotionContext";
 import { readEventStream } from "../utils/readEventStream";
 import { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
@@ -124,7 +126,7 @@ function CompassSpinner({ isSpinning }) {
 }
 
 export function Chat() {
-  const { openInspector, beginActivity, updateActivity, privacyMode, setPrivacyMode, isModeLoading, modeError, appHealth, documentsError, documents: allDocuments, refreshDocuments } = useUI();
+  const { openInspector, beginActivity, updateActivity, privacyMode, setPrivacyMode, isModeLoading, modeError, appHealth, documentsError, documents: allDocuments, refreshDocuments, ocrLanguages } = useUI();
   const reducedPreference = useReducedMotion();
   const { paused } = useWorkspaceMotion();
   const reduceMotion = reducedPreference || paused;
@@ -275,6 +277,7 @@ export function Chat() {
               if (latest.messages && latest.messages.length > 0) {
                 docSession.messages = latest.messages;
                 docSession.title = latest.title || docSession.title;
+                docSession.backendSessionId = latest.id;
                 saveSession(docSession);
               }
             }
@@ -408,7 +411,15 @@ export function Chat() {
     }
   }, [privacyMode, technicalMode]);
 
-  const handleDeleteSession = (sessionId) => {
+  const handleDeleteSession = async (sessionId) => {
+    if (isLoading || isUploading || isModeLoading) return toast.error("Finish the current operation before deleting history.");
+    const session = sessions.find(item => item.id === sessionId && (item.privacyMode || "normal") === privacyMode);
+    if (!session) return;
+    try {
+      for (const id of new Set([sessionId, session.backendSessionId].filter(Boolean))) {
+        const response = await fetch(`${API_BASE}/conversations?privacy_mode=${privacyMode}&session_id=${encodeURIComponent(id)}`, { method: "DELETE" });
+        if (!response.ok) throw new Error("Could not delete server history. Check the backend and try again.");
+      }
     const updated = deleteSession(sessionId);
     setSessions(updated);
 
@@ -428,6 +439,7 @@ export function Chat() {
       }
     }
     toast.success("Conversation deleted");
+    } catch (error) { toast.error(error.message || "Could not delete the conversation."); }
   };
 
   const handleUpdateTitle = (sessionId, newTitle) => {
@@ -435,7 +447,11 @@ export function Chat() {
     setSessions(getStoredSessions());
   };
 
-  const handleClearAllSessions = () => {
+  const handleClearAllSessions = async () => {
+    if (isLoading || isUploading || isModeLoading) return toast.error("Finish the current operation before clearing history.");
+    try {
+    const response = await fetch(`${API_BASE}/conversations?privacy_mode=${privacyMode}`, { method: "DELETE" });
+    if (!response.ok) throw new Error("Could not clear server history. Check the backend and try again.");
     const remaining = clearAllSessions(privacyMode);
     setSessions(remaining);
     if (remaining.length > 0) {
@@ -443,6 +459,8 @@ export function Chat() {
       setActiveDocument("ALL");
       setMessages([]);
     }
+    toast.success("History cleared for this workspace");
+    } catch (error) { toast.error(error.message || "Could not clear history."); }
   };
 
   const handleDragEnter = (e) => {
@@ -489,7 +507,7 @@ export function Chat() {
     setUploadProgress({ phase: "uploading", percent: 0 });
 
     try {
-      const response = await fetch(`${API_BASE}/upload?privacy_mode=${privacyMode}`, {
+      const response = await fetch(`${API_BASE}/upload?privacy_mode=${privacyMode}&ocr_languages=${encodeURIComponent(ocrLanguages)}`, {
         method: "POST",
         body: formData,
         signal: controller.signal,
@@ -508,7 +526,7 @@ export function Chat() {
           completed = true;
           await refreshDocuments();
           setActiveDocument(data.filename || file.name);
-          setMessages(prev => [...prev, { role: 'assistant', content: `**${data.filename || file.name}** is indexed. Ask a question about this document.`, sources: [] }]);
+          setMessages(prev => [...prev, { role: 'assistant', content: `**${data.filename || file.name}** is indexed. ${data.warning || 'Ask a question about this document.'}`, sources: [] }]);
           updateActivity(operation, { phase: 'done', label: 'Document indexed', detail: `${data.chunks_added} chunks stored` });
           window.dispatchEvent(new Event('documentUpdated'));
         }
@@ -579,14 +597,18 @@ export function Chat() {
         signal: controller.signal,
         body: JSON.stringify({ 
           query, 
-          history, 
+          history,
+          session_id: currentSessionId,
           document: targetDocument === "ALL" ? null : targetDocument,
           privacy_mode: privacyMode,
           technical_mode: technicalMode
         }),
       });
 
-      if (!response.ok) throw new Error("Chat request failed");
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(typeof error.detail === "string" ? error.detail : "Chat request failed");
+      }
 
       let completed = false;
       for await (const data of readEventStream(response.body)) {
@@ -644,9 +666,9 @@ export function Chat() {
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-    const raw = sessionStorage.getItem('documind-pending-question');
+    const raw = readOptionalStorage('sessionStorage', 'documind-pending-question');
     if (!raw) return;
-    sessionStorage.removeItem('documind-pending-question');
+    writeOptionalStorage('sessionStorage', 'documind-pending-question', null);
     try {
       const pending = JSON.parse(raw);
       if (pending.privacyMode !== privacyMode) { toast.error('The document policy changed. Generate the question again in this workspace.'); return; }
@@ -732,6 +754,7 @@ export function Chat() {
           }
         }} />
       {privacyMode === "private" && appHealth?.ollamaOnline === false && !isComposerMinimized && <p role="status" className="text-sm">Start Ollama on the computer running DocuMind to get private answers.</p>}
+      {!isComposerMinimized && <OcrLanguageSelect compact disabled={isLoading || isUploading} />}
       <div className="question-actions">
         <button className="desk-attach" type="button" aria-label="Attach a document to this conversation"
           disabled={isLoading || isUploading} onClick={(event) => {

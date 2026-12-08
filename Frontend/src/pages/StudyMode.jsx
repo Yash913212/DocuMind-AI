@@ -1,4 +1,5 @@
 import { navigateWorkspace } from "../utils/workspaceRoutes";
+import { writeOptionalStorage } from "../utils/optionalStorage";
 import { WorkspaceEntrance } from "../components/WorkspaceEntrance";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -344,7 +345,7 @@ export function StudyMode() {
             >
               <Flashcard card={cards[currentIndex]} onSwipe={handleSwipe} />
               <button className="block mx-auto mt-6 px-5 py-3 border border-brass/40 text-sm" onClick={() => {
-                sessionStorage.setItem('documind-pending-question', JSON.stringify({ question: cards[currentIndex].front, document: selectedDoc, privacyMode }));
+                writeOptionalStorage('sessionStorage', 'documind-pending-question', JSON.stringify({ question: cards[currentIndex].front, document: selectedDoc, privacyMode }));
                 navigateWorkspace("chat");
               }}>Ask this question with document evidence ↗</button>
             </motion.div>

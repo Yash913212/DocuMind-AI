@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from fastapi.testclient import TestClient
 from langchain_core.documents import Document
 
-from backend import api, privacy_manager
+from backend import api, privacy_manager, conversation_manager
 from backend.config import set_privacy_mode, set_request_privacy_mode, get_privacy_mode
 from backend.ingestion.docling_loader import DoclingLoadResult
 from backend.ingestion.processor import process_document, local_vision
@@ -34,10 +34,15 @@ class SensitiveContentTests(unittest.TestCase):
             "Bank statement for November", "Account number: 1234567890",
             "home_address: 10 Example Street", "rental agreement",
             "PASSWORD = sample-secret", "api_key: sample-secret",
+            '"password": "sample-secret"', "password | sample-secret",
+            "ghp_abcdefghijklmnopqrstuvwxyz123456",
             "-----BEGIN PRIVATE KEY-----", "4111 1111 1111 1111",
             "SSN 123-45-6789", "Aadhaar card", "ABCDE1234F",
             "What is my bank balance?", "show the password",
             "bank\u200b statement", "bank\nstatement",
+            "పాస్వర్డ్: sample-secret", "బ్యాంకు ఖాతా సంఖ్య: 1234567890",
+            "கடவுச்சொல்: sample-secret", "पासवर्ड: sample-secret",
+            "密码: sample-secret",
         ):
             with self.subTest(text=text):
                 self.assertTrue(contains_sensitive_content(text))
@@ -46,7 +51,8 @@ class SensitiveContentTests(unittest.TestCase):
 
     def test_general_engineering_documents_still_allowed(self):
         for text in ("A capacitor bank supplies 48V DC.", "Home automation controller manual",
-                     "Password security best practices", "Operating voltage: 24V"):
+                     "Password security best practices", "Operating voltage: 24V",
+                     "తెలుగు భాషలో పత్రం", "నీటి పంపు ఒత్తిడి 25 బార్."):
             self.assertFalse(contains_sensitive_content(text))
             require_safe_normal_content(text)
 
@@ -75,6 +81,7 @@ class PrivacyRouteTests(SensitiveContentTests):
         self.root = Path(self.stack.enter_context(tempfile.TemporaryDirectory()))
         self.stack.enter_context(patch.object(api, "DATA_DIR", str(self.root)))
         self.stack.enter_context(patch.object(privacy_manager, "PRIVACY_MANIFEST_FILE", str(self.root / "privacy.json")))
+        self.stack.enter_context(patch.object(conversation_manager, "CONVERSATIONS_FILE", str(self.root / "conversations.json")))
         self.ready = self.stack.enter_context(patch.object(api, "ensure_rag_ready", new_callable=AsyncMock))
         self.model = self.stack.enter_context(patch.object(api, "llm_instance", Mock()))
         self.client = TestClient(api.app)
@@ -101,6 +108,25 @@ class PrivacyRouteTests(SensitiveContentTests):
             with self.assertRaises(ValueError):
                 privacy_manager.set_file_privacy(name, destination)
 
+    def test_clear_preserves_other_workspace_files_and_history(self):
+        for mode, active, hidden in (("normal", "normal.pdf", "private.pdf"), ("private", "private.pdf", "normal.pdf")):
+            set_privacy_mode(mode)
+            privacy_manager.set_file_privacy(active, mode)
+            privacy_manager.set_file_privacy(hidden, "private" if mode == "normal" else "normal")
+            (self.root / active).write_bytes(b"fixture")
+            (self.root / hidden).write_bytes(b"fixture")
+            conversation_manager.save_document_conversation(active, {"id": "active", "messages": []})
+            conversation_manager.save_document_conversation(hidden, {"id": "hidden", "messages": []})
+            with patch.object(api.db_manager, "delete_document", return_value=1) as delete:
+                response = self.client.post("/clear")
+                self.assertEqual(response.status_code, 200)
+                delete.assert_called_once_with(active)
+            self.assertFalse((self.root / active).exists())
+            self.assertTrue((self.root / hidden).exists())
+            self.assertEqual(conversation_manager.get_conversations_for_document(active), [])
+            self.assertTrue(conversation_manager.get_conversations_for_document(hidden))
+            self.assertNotEqual(privacy_manager.get_file_privacy(hidden), "unknown")
+
     def test_cross_mode_file_access_and_actions_are_denied(self):
         for mode, hidden in (("normal", "private.pdf"), ("private", "normal.pdf")):
             set_privacy_mode(mode)
@@ -113,19 +139,88 @@ class PrivacyRouteTests(SensitiveContentTests):
 
     def test_private_sensitive_question_reaches_private_processing(self):
         set_privacy_mode("private")
+        chain = Mock()
+        async def answer(inputs):
+            yield "The provided details do not include an account balance."
+        chain.astream = answer
         with patch.object(api, "resolve_target_document", return_value="private.pdf"), \
              patch.object(api.hybrid_retriever, "retrieve", new_callable=AsyncMock, return_value=[]) as retrieve, \
+             patch.object(api, "qa_chain_technical", chain), \
+             patch.object(api, "save_document_conversation"), \
              patch.object(api, "classify_query_type", return_value="factual"):
             response = self.client.post("/chat", json={"query": "What is my bank balance?", "document": "private.pdf", "privacy_mode": "private"})
             self.assertEqual(response.status_code, 200)
             retrieve.assert_awaited_once()
             self.assertNotIn(PRIVATE_ONLY_MESSAGE, response.text)
+            self.assertIn("do not include an account balance", response.text)
             self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_pasted_personal_information_can_be_processed_privately_without_files(self):
+        set_privacy_mode("private")
+        captured = []
+        chain = Mock()
+        async def answer(inputs):
+            captured.append(inputs)
+            yield "Your supplied bank statement shows a balance of 100."
+        chain.astream = answer
+        with patch.object(api, "get_documents_for_mode", return_value=[]), \
+             patch.object(api, "resolve_target_document", return_value=None), \
+             patch.object(api.hybrid_retriever, "retrieve", new_callable=AsyncMock, return_value=[]), \
+             patch.object(api, "qa_chain_technical", chain), \
+             patch.object(api, "classify_query_type", return_value="factual"), \
+             patch.object(api, "DDGS") as web:
+            response = self.client.post("/chat", json={"query": "My bank statement says balance 100. Explain it.", "privacy_mode": "private"})
+        self.assertIn("shows a balance of 100", response.text)
+        self.assertIn("balance 100", captured[0]["context"][0].page_content)
+        web.assert_not_called()
 
     def test_sensitive_search_and_analysis_refused(self):
         self.assertEqual(self.client.get("/search", params={"q": "my password"}).status_code, 403)
         self.assertEqual(self.client.post("/nlp/analyze", json={"text": "password: example-secret"}).status_code, 403)
         self.ready.assert_not_called()
+
+    def test_private_summary_followup_uses_pasted_information(self):
+        set_privacy_mode("private")
+        captured = []
+        chain = Mock()
+        async def answer(inputs):
+            captured.append(inputs)
+            yield "The provided balance is 100."
+        chain.astream = answer
+        with patch.object(api, "get_documents_for_mode", return_value=[]), \
+             patch.object(api, "resolve_target_document", return_value=None), \
+             patch.object(api.hybrid_retriever, "retrieve", new_callable=AsyncMock, return_value=[]), \
+             patch.object(api, "qa_chain_technical", chain), \
+             patch.object(api, "indexed_names", return_value=[]) as inventory:
+            response = self.client.post("/chat", json={
+                "query": "Summarize", "privacy_mode": "private",
+                "history": [{"role": "user", "content": "My bank statement balance is 100."}],
+            })
+        self.assertIn("provided balance is 100", response.text)
+        self.assertIn("balance is 100", captured[0]["context"][0].page_content)
+        inventory.assert_not_called()
+
+    def test_mode_conflict_has_cors_headers(self):
+        self.client.get("/mode")  # Build the ASGI middleware stack.
+        layer = api.app.middleware_stack
+        while not isinstance(layer, ModeIsolationMiddleware):
+            layer = layer.app
+        layer.active += 1
+        try:
+            response = self.client.post("/mode", json={"mode": "private"}, headers={"Origin": api.CORS_ORIGINS[0]})
+        finally:
+            layer.active -= 1
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.headers.get("access-control-allow-origin"), api.CORS_ORIGINS[0])
+
+    def test_legacy_sensitive_retrieval_never_falls_back_to_web(self):
+        with patch.object(api, "classify_query_type", return_value="factual"), \
+             patch.object(api.hybrid_retriever, "retrieve", new_callable=AsyncMock, side_effect=SensitiveContentError()), \
+             patch.object(api, "DDGS") as web:
+            response = self.client.post("/chat", json={"query": "Explain this record", "document": "normal.pdf"})
+            self.assertEqual(response.status_code, 403)
+            self.assertIn("Private mode", response.json()["detail"])
+            web.assert_not_called()
 
 
 class PipelinePrivacyTests(unittest.IsolatedAsyncioTestCase):
@@ -147,6 +242,17 @@ class PipelinePrivacyTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("123456789", str(events))
         vision.assert_not_called()
         store.assert_not_called()
+
+    async def test_document_search_does_not_screen_unrelated_documents(self):
+        from backend.retrieval.hybrid import HybridRetriever
+        chunks = [{"content": "Pump operating voltage 24V", "metadata": {"source": "manual.pdf"}}]
+        with patch("backend.retrieval.hybrid.db_manager.get_document_chunks", return_value=chunks) as selected, \
+             patch("backend.retrieval.hybrid.db_manager.get_all_chunks", side_effect=SensitiveContentError()) as all_chunks, \
+             patch("backend.privacy_manager.is_document_allowed_in_current_mode", return_value=True):
+            result = await HybridRetriever()._lexical_retrieval("operating voltage", 5, {"source": "manual.pdf"})
+        self.assertTrue(result)
+        selected.assert_called_once_with("manual.pdf")
+        all_chunks.assert_not_called()
 
     async def test_private_extraction_indexes_sensitive_content(self):
         set_privacy_mode("private")

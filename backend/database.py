@@ -8,6 +8,7 @@ Supports:
 """
 
 import logging
+import math
 import json
 import os
 import shutil
@@ -32,11 +33,18 @@ from backend.config import (
 from backend.vectorstore.pgvector_store import PGVectorStore
 from backend.vectorstore.supabase_store import SupabaseVectorStore
 from backend.sensitive_content import require_safe_normal_content, screen_index_results
+from backend.storage_errors import StorageOperationError
 
 logger = logging.getLogger(__name__)
 
 
 _index_lock = threading.RLock()
+
+
+def distance_relevance(distance: float) -> float:
+    """Bound Chroma distance rankings without treating them as probabilities."""
+    distance = float(distance)
+    return 1.0 / (1.0 + max(0.0, distance)) if math.isfinite(distance) else 0.0
 
 
 def synchronized_index(method):
@@ -72,7 +80,7 @@ class DatabaseManager:
         logger.info(f"Initializing embedding model: {EMBEDDING_MODEL} (device: cpu)...")
         self.embedding = HuggingFaceEmbeddings(
             model_name=EMBEDDING_MODEL,
-            model_kwargs={'device': 'cpu', 'local_files_only': is_private_mode()},
+            model_kwargs={'device': 'cpu', 'local_files_only': is_private_mode() or os.environ.get("HF_HUB_OFFLINE") == "1"},
         )
 
         if not is_private_mode():
@@ -94,6 +102,7 @@ class DatabaseManager:
             collection_name="documents",
             embedding_function=self.embedding,
             persist_directory=CHROMA_DB_DIR,
+            relevance_score_fn=distance_relevance,
         )
         return self.vectorstore
 
@@ -506,11 +515,17 @@ class DatabaseManager:
         """Delete all chunks for a document. Returns count of deleted chunks."""
         deleted = 0
         active_store = self._get_active_store()
+        configured_remote = VECTOR_STORE_BACKEND == "pgvector" or (
+            VECTOR_STORE_BACKEND == "supabase" and SUPABASE_URL and SUPABASE_KEY
+        )
+        if not is_private_mode() and configured_remote and active_store is None:
+            raise StorageOperationError("The remote index is unavailable. Reconnect it before deleting this document.")
         if active_store:
             try:
                 deleted = active_store.delete_document(document_name)
             except Exception as e:
                 logger.warning(f"{self.active_backend} delete_document failed: {e}")
+                raise StorageOperationError("Document index deletion failed. The file and privacy record were retained; retry deletion.") from e
 
         if self.vectorstore is not None:
             try:
@@ -529,6 +544,7 @@ class DatabaseManager:
                         deleted = len(ids_to_delete)
             except Exception as e:
                 logger.error(f"Error deleting document from ChromaDB: {e}")
+                raise StorageOperationError("Local index deletion failed. The file and privacy record were retained; retry deletion.") from e
         return deleted
 
     @synchronized_index

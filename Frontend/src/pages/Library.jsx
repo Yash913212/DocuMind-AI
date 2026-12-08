@@ -27,6 +27,7 @@ import { useScrollerRef } from "../context/ScrollContext";
 import { openDocumentChat } from "../utils/chatSessionStore";
 import { Reveal } from "../components/CinematicFX";
 import { WorkspaceEntrance } from "../components/WorkspaceEntrance";
+import { OcrLanguageSelect } from "../components/OcrLanguageSelect";
 import { StudioDialog } from "../components/StudioDialog";
 import { workspaceMotion } from "../utils/workspaceMotion";
 
@@ -61,7 +62,7 @@ function FileCard({ file, index, onDelete, onInfo, onCompare, activeMode }) {
 }
 
 export function Library({ onCompare }) {
-  const { beginActivity, updateActivity } = useUI();
+  const { beginActivity, updateActivity, ocrLanguages } = useUI();
   const uploadRequest = useRef(null);
   useEffect(() => () => uploadRequest.current?.abort(), []);
   const [scrollerRef] = useScrollerRef();
@@ -154,7 +155,8 @@ Before opening the pump casing or conducting mechanical inspections:
         refreshDocuments(privacyMode);
         window.dispatchEvent(new Event("documentUpdated"));
       } else {
-        toast.error("Failed to delete document");
+        const error = await res.json().catch(() => ({}));
+        toast.error(typeof error.detail === "string" ? error.detail : "Failed to delete document");
       }
     } catch (err) {
       console.error(err);
@@ -172,7 +174,7 @@ Before opening the pump casing or conducting mechanical inspections:
     setUploadProgress({ phase: "uploading", percent: 0 });
 
     try {
-      const response = await fetch(`${API_BASE}/upload?privacy_mode=${privacyMode}`, {
+      const response = await fetch(`${API_BASE}/upload?privacy_mode=${privacyMode}&ocr_languages=${encodeURIComponent(ocrLanguages)}`, {
         method: "POST",
         body: formData,
         signal: controller.signal,
@@ -191,7 +193,11 @@ Before opening the pump casing or conducting mechanical inspections:
         } else if (data.type === "done") {
           completed = true;
           updateActivity(operation, { phase: "done", label: "Document indexed", detail: `${data.chunks_added} chunks stored` });
-          toast.success(`Indexed ${data.filename} (${data.chunks_added} chunks) in ${privacyMode === "private" ? "Private mode" : "Normal mode"}`);
+          if (data.warning) {
+            toast(data.warning, { icon: "⚠️", duration: 10000 });
+          } else {
+            toast.success(`Indexed ${data.filename} (${data.chunks_added} chunks) in ${privacyMode === "private" ? "Private mode" : "Normal mode"}`);
+          }
           await refreshDocuments(privacyMode);
           window.dispatchEvent(new Event("documentUpdated"));
         } else if (data.type === "error") {
@@ -295,6 +301,7 @@ Before opening the pump casing or conducting mechanical inspections:
         description="Collect your manuals, drawings and notes. Search, inspect and build on what you know.">
         <button className="studio-button studio-button-primary" disabled={uploadDisabled} onClick={() => fileInputRef.current?.click()}><Plus size={17} /> Add document <ArrowUpRight size={18} /></button>
       </WorkspaceEntrance>
+      <OcrLanguageSelect disabled={uploadDisabled} />
       <input type="file" ref={fileInputRef} onChange={e => { if (e.target.files?.[0]) processFile(e.target.files[0]); }} accept=".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv,.jpg,.jpeg,.png,.webp" className="hidden" />
 
       <div className="library-mode-bar" role="group" aria-label="Document privacy mode">
@@ -394,6 +401,13 @@ Before opening the pump casing or conducting mechanical inspections:
             </div>
 
             {/* Past Inquiries & Questions Section */}
+            {selectedDocInfo.visual_analysis && (
+              <p className="mb-4 text-sm text-[var(--theme-muted)]" role="status">
+                {selectedDocInfo.visual_analysis.enabled
+                  ? `Visual analysis: ${selectedDocInfo.visual_analysis.analyzed} of ${selectedDocInfo.visual_analysis.eligible} eligible pages completed.${selectedDocInfo.visual_analysis.failed ? ' Some pages failed. Restore the local vision model and re-upload this document to retry.' : ''}`
+                  : 'Visual analysis was disabled for this upload.'}
+              </p>
+            )}
             <div className="mb-6 p-4 rounded-lg bg-[var(--theme-bg)] border border-[var(--theme-border)]">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">

@@ -73,6 +73,8 @@ class UploadRevisionTests(unittest.TestCase):
             with patch("backend.privacy_manager.get_privacy_mode", return_value=mode):
                 self.manager.vectorstore._collection.delete(where={"document_name": "manual.txt"})
                 (self.root / "manual.txt").unlink(missing_ok=True)
+                # This is a fresh upload in the next workspace, not a mode move.
+                api.delete_file_privacy("manual.txt")
                 self.assertEqual(self.upload(b"The delay is 14 seconds.")[-1]["type"], "done")
                 self.assertEqual(self.upload(b"The delay is 27 seconds.")[-1]["type"], "done")
                 self.assertEqual(self.text(), ["The delay is 27 seconds."])
@@ -83,6 +85,30 @@ class UploadRevisionTests(unittest.TestCase):
         self.assertEqual(self.upload(b"")[-1]["type"], "error")
         self.assertEqual(self.text(), ["The delay is 14 seconds."])
         self.assertEqual((self.root / "manual.txt").read_text(), "The delay is 14 seconds.")
+
+    def test_sensitive_upload_is_not_published_in_normal_mode(self):
+        events = self.upload(b"Bank statement. Account number: 123456789.", "personal.txt")
+        self.assertEqual(events[-1]["code"], "private_mode_required")
+        self.assertFalse((self.root / "personal.txt").exists())
+        self.assertEqual(self.text(), [])
+        self.assertEqual(api.get_file_privacy("personal.txt"), "unknown")
+        self.assertNotIn("123456789", str(events))
+
+    def test_sensitive_replacement_preserves_safe_revision(self):
+        self.upload(b"The delay is 14 seconds.")
+        events = self.upload(b"Bank statement. Account number: 123456789.")
+        self.assertEqual(events[-1]["code"], "private_mode_required")
+        self.assertEqual(self.text(), ["The delay is 14 seconds."])
+        self.assertEqual((self.root / "manual.txt").read_text(), "The delay is 14 seconds.")
+
+    def test_sensitive_private_upload_remains_in_private_workspace(self):
+        set_privacy_mode("private")
+        events = self.upload(b"Bank statement. Account number: 123456789.", "personal.txt")
+        self.assertEqual(events[-1]["type"], "done")
+        self.assertTrue(self.manager.get_document_chunks("personal.txt"))
+        set_privacy_mode("normal")
+        self.assertEqual(self.manager.get_document_chunks("personal.txt"), [])
+        self.assertEqual(self.client.get("/files/personal.txt").status_code, 404)
 
     def test_replacement_removes_legacy_duplicate_chunks(self):
         from langchain_core.documents import Document

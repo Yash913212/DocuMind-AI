@@ -18,13 +18,13 @@ const links = [
   { id: "study", icon: Layers, label: "Generate questions", short: "Study" },
   { id: "architecture", icon: Workflow, label: "Architecture", short: "System" },
 ];
-export function Rail({ activeView, onOpenCommandPalette }) {
+export function Rail({ activeView, onOpenCommandPalette, collapsed = false }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreActive = links.slice(3).some(link => link.id === activeView);
   const { privacyMode, setPrivacyMode, documents, isModeLoading } = useUI();
   return <>
-    <nav className="studio-rail" aria-label="Primary workspace navigation">
+    <nav id="workspace-rail" className={`studio-rail ${collapsed ? "is-collapsed" : ""}`} aria-label="Primary workspace navigation" aria-hidden={collapsed || undefined}>
       <a className="studio-brand" href="/" aria-label="DocuMind AI main website"><DocuMindLogo size={32} /><span>DocuMind<small>ENGINEERING INTELLIGENCE</small></span></a>
       <button className="studio-search" onClick={onOpenCommandPalette} aria-label="Open command palette"><Search size={16} /><span>Find your next step</span><kbd>⌘ K</kbd></button>
       <div className="studio-nav-label">EXPLORE <span>{String(links.findIndex(link=>link.id===activeView)+1).padStart(2,"0")} / 07</span></div>
@@ -34,7 +34,7 @@ export function Rail({ activeView, onOpenCommandPalette }) {
       </Link>)}</div>
       <div className="studio-rail-bottom">
         <div className="studio-rail-note"><span>FROM SOURCE<br />TO UNDERSTANDING.</span><ArrowUpRight size={22} /></div>
-        <button className="studio-utility" disabled={isModeLoading} onClick={() => setPrivacyMode(privacyMode === "private" ? "normal" : "private")} aria-label={privacyMode === "private" ? "Switch to normal mode" : "Switch to private mode"}>{privacyMode === "private" ? <Lock size={17} /> : <Globe size={17} />}<span>{privacyMode === "private" ? "Private workspace" : "Normal workspace"}</span></button>
+        <button className="studio-utility" disabled={isModeLoading} onClick={() => setPrivacyMode(privacyMode === "private" ? "normal" : "private")} aria-label={privacyMode === "private" ? "Switch to normal mode" : "Switch to private mode"}>{privacyMode === "private" ? <Globe size={17} /> : <Lock size={17} />}<span>{privacyMode === "private" ? "Switch to normal mode" : "Switch to private mode"}</span></button>
         <button className="studio-utility" onClick={() => setSettingsOpen(true)} aria-label="Open appearance and engine settings"><Settings size={17} /><span>Appearance & engine</span></button>
       </div>
       <button type="button" className="studio-nav-more" data-active={moreActive} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)}>

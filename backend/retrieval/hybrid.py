@@ -20,6 +20,7 @@ from backend.config import (
     CROSS_ENCODER_TOP_N,
 )
 from backend.database import db_manager
+from backend.sensitive_content import SensitiveContentError
 from backend.retrieval.reranker import reranker
 
 logger = logging.getLogger(__name__)
@@ -162,12 +163,16 @@ class HybridRetriever:
                     for q_doc, q_score in query_chunks:
                         if q_doc.page_content not in existing_texts:
                             results.append((q_doc, max(0.5, float(q_score))))
+                except SensitiveContentError:
+                    raise
                 except Exception as e:
                     logger.debug(f"Query enhancement in summary retrieval skipped: {e}")
 
             # Sort chronologically by page number so the LLM reads through the document in order
             results.sort(key=lambda entry: reading_order(entry[0].metadata))
             return results
+        except SensitiveContentError:
+            raise
         except Exception as e:
             logger.error(f"Error in retrieve_document_summary: {e}", exc_info=True)
             return []
@@ -254,6 +259,8 @@ class HybridRetriever:
         all_candidates = []
         ranked_lists = []
         for result in results_lists:
+            if isinstance(result, SensitiveContentError):
+                raise result
             if isinstance(result, Exception):
                 logger.warning(f"Retrieval sub-task failed: {result}")
                 continue
@@ -415,6 +422,8 @@ class HybridRetriever:
                 db_manager.similarity_search, query, k=k, filter_dict=filter_dict if filter_dict else None
             )
             return results
+        except SensitiveContentError:
+            raise
         except Exception as e:
             logger.error(f"Text retrieval failed: {e}")
             return []
@@ -425,6 +434,8 @@ class HybridRetriever:
         """BM25 search over the active local/cloud index with mode-safe filtering."""
         try:
             return await asyncio.to_thread(self._lexical_retrieval_sync, query, k, filter_dict)
+        except SensitiveContentError:
+            raise
         except Exception as e:
             logger.warning("BM25 retrieval failed: %s", e)
             return []
@@ -434,9 +445,10 @@ class HybridRetriever:
         from backend.nlp import _rank_lexically
         from backend.privacy_manager import is_document_allowed_in_current_mode
 
-        chunks = db_manager.get_all_chunks()
-        filtered = []
         expected_source = (filter_dict or {}).get("source")
+        chunks = (db_manager.get_document_chunks(os.path.basename(expected_source))
+                  if expected_source else db_manager.get_all_chunks())
+        filtered = []
         for chunk in chunks:
             meta = chunk.get("metadata") or {}
             if expected_source and os.path.basename(meta.get("source", "")) != os.path.basename(expected_source):
@@ -482,6 +494,8 @@ class HybridRetriever:
             # Return table results first, then others up to k
             combined = table_results + other_results
             return combined[:k]
+        except SensitiveContentError:
+            raise
         except Exception as e:
             logger.error(f"Table retrieval failed: {e}")
             return []
@@ -510,6 +524,8 @@ class HybridRetriever:
 
             combined = visual_results + other_results
             return combined[:k]
+        except SensitiveContentError:
+            raise
         except Exception as e:
             logger.error(f"Visual retrieval failed: {e}")
             return []

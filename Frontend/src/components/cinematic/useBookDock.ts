@@ -92,8 +92,9 @@ export function useBookDock(
       previous = pose;
       // Only this controller writes the portal's screen coordinates and scene pose.
       // oxlint-disable-next-line react/immutability
-      scene.style.setProperty('left', x + 'px');
-      scene.style.setProperty('top', y + 'px');
+      scene.style.setProperty('left', '0px');
+      scene.style.setProperty('top', '0px');
+      scene.style.setProperty('transform', `translate3d(${x}px, ${y}px, 0)`);
       scene.style.setProperty('width', w + 'px');
       scene.style.setProperty('height', h + 'px');
       scene.style.setProperty('--book-close', String(1 - travel * (1 - close)));
@@ -131,7 +132,7 @@ export function useBookDock(
       mutations.disconnect(); if (thread) thread.style.opacity = '0';
       observer.disconnect(); cancelAnimationFrame(frame);
       window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule);
-      for (const key of ['left', 'top', 'width', 'height', '--book-close', '--book-bank', '--extract']) scene.style.removeProperty(key);
+      for (const key of ['left', 'top', 'transform', 'width', 'height', '--book-close', '--book-bank', '--extract']) scene.style.removeProperty(key);
       delete scene.dataset.dock; delete scene.dataset.scene;
     };
   }, [slot, stage, motion, active, still, onStep]);

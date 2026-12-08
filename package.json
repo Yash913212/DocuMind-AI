@@ -4,6 +4,8 @@
   "description": "DocuMind AI \u2014 Multimodal Engineering Document Intelligence",
   "private": true,
   "scripts": {
+    "review:check": "node scripts/run-python.cjs scripts/review-check.py",
+    "review:smoke": "node scripts/run-python.cjs scripts/review-smoke.py --allow-workspace-changes",
     "dev:frontend": "cd Frontend && npm run dev",
     "dev:backend": "node scripts/run-python.cjs -m uvicorn api:app --reload --host 127.0.0.1 --port 8000",
     "build:frontend": "cd Frontend && npm run build",

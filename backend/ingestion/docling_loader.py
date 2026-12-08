@@ -26,12 +26,13 @@ from backend.config import (
     PAGE_IMAGE_DPI,
 )
 from backend.ingestion import pdf_processor
+from backend.ingestion.ocr import ocr_options, requested_languages, warn
 from backend.sensitive_content import require_safe_normal_content
 
 logger = logging.getLogger(__name__)
 
 _CONVERTER_LOCK = threading.Lock()
-_CONVERTERS: Dict[bool, Any] = {}
+_CONVERTERS: Dict[tuple, Any] = {}
 _CHUNKER_LOCK = threading.Lock()
 _CHUNKER: Any = None
 
@@ -49,13 +50,14 @@ class DoclingLoadResult:
 def _get_converter(do_ocr: bool = True):
     """Return a cached thread-safe Docling DocumentConverter."""
     with _CONVERTER_LOCK:
-        converter = _CONVERTERS.get(do_ocr)
+        key = (do_ocr, requested_languages() if do_ocr else ())
+        converter = _CONVERTERS.get(key)
         if converter is not None:
             return converter
 
         from docling.datamodel.base_models import InputFormat
         from docling.datamodel.pipeline_options import PdfPipelineOptions
-        from docling.document_converter import DocumentConverter, PdfFormatOption
+        from docling.document_converter import DocumentConverter, PdfFormatOption, ImageFormatOption
 
         images_scale = min(2.0, max(1.0, PAGE_IMAGE_DPI / 72.0))
         pdf_options = PdfPipelineOptions(
@@ -65,12 +67,18 @@ def _get_converter(do_ocr: bool = True):
             generate_picture_images=True,
             images_scale=images_scale,
         )
+        if do_ocr:
+            pdf_options.ocr_options = ocr_options()
         converter = DocumentConverter(
             format_options={
                 InputFormat.PDF: PdfFormatOption(pipeline_options=pdf_options),
+                InputFormat.IMAGE: ImageFormatOption(pipeline_options=pdf_options),
             }
         )
-        _CONVERTERS[do_ocr] = converter
+        # Bound the number of cached language combinations in a long-lived server.
+        if len(_CONVERTERS) >= 3:
+            _CONVERTERS.pop(next(iter(_CONVERTERS)))
+        _CONVERTERS[key] = converter
         return converter
 
 
@@ -89,7 +97,7 @@ def _get_chunker():
             )
             from transformers import AutoTokenizer
 
-            hf_tok = AutoTokenizer.from_pretrained(EMBEDDING_MODEL)
+            hf_tok = AutoTokenizer.from_pretrained(EMBEDDING_MODEL, local_files_only=os.environ.get("HF_HUB_OFFLINE") == "1")
             tokenizer = HuggingFaceTokenizer(
                 tokenizer=hf_tok,
                 max_tokens=DOCLING_MAX_TOKENS,
@@ -110,9 +118,15 @@ def _convert_source(file_path: str, filename: str):
     from docling.datamodel.base_models import DocumentStream
     from docling.exceptions import ConversionError
 
-    converter = _get_converter(do_ocr=DOCLING_DO_OCR)
+    ext = os.path.splitext(filename)[1].lower()
+    converter = _get_converter(do_ocr=DOCLING_DO_OCR and ext in (".pdf", ".png", ".jpg", ".jpeg", ".webp"))
     try:
-        return converter.convert(file_path)
+        result = converter.convert(file_path)
+        for message in getattr(result, "_documind_ocr_warnings", []):
+            warn(message)
+        if getattr(result, "errors", []):
+            warn("Some document regions could not be extracted. Check the source and re-upload after correcting the extraction problem.")
+        return result
     except ConversionError:
         ext = os.path.splitext(filename)[1].lower()
         if ext in (".txt", ".md"):
@@ -121,12 +135,6 @@ def _convert_source(file_path: str, filename: str):
             stem = os.path.splitext(filename)[0] or "document"
             stream = DocumentStream(name=f"{stem}.md", stream=BytesIO(raw_bytes))
             return converter.convert(stream)
-        raise
-    except Exception as exc:
-        # If OCR model download fails in offline/private mode, retry without OCR.
-        if DOCLING_DO_OCR and "offline" in str(exc).lower():
-            logger.warning("Docling OCR unavailable offline; retrying without OCR: %s", exc)
-            return _get_converter(do_ocr=False).convert(file_path)
         raise
 
 
@@ -397,9 +405,5 @@ def load_with_docling(
 
 def extract_image_text_with_docling(file_path: str, filename: str) -> str:
     """Use Docling to extract OCR/layout text from a standalone image file."""
-    try:
-        result = _convert_source(file_path, filename)
-        return (result.document.export_to_markdown() or "").strip()
-    except Exception as exc:
-        logger.debug("Docling image extraction skipped for %s: %s", filename, exc)
-        return ""
+    result = _convert_source(file_path, filename)
+    return (result.document.export_to_markdown() or "").strip()

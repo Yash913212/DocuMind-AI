@@ -147,8 +147,9 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
       // Keep one canvas alive. Its camera fits the viewport at every dock size.
       if (t >= 17.8 && stage.current && slot.current) {
         const dock = ramp(t, 17.8, 20), rect = slot.current.getBoundingClientRect();
-        stage.current.style.left = `${rect.left * dock}px`;
-        stage.current.style.top = `${rect.top * dock}px`;
+        stage.current.style.left = '0px';
+        stage.current.style.top = '0px';
+        stage.current.style.transform = `translate3d(${rect.left * dock}px, ${rect.top * dock}px, 0)`;
         stage.current.style.width = `${innerWidth + (rect.width - innerWidth) * dock}px`;
         stage.current.style.height = `${innerHeight + (rect.height - innerHeight) * dock}px`;
         slot.current.closest<HTMLElement>('.landing')?.style.setProperty('--intro-reveal', String(ramp(t, 18, 19.6)));
@@ -173,6 +174,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
   const replay = () => {
     if (reduced || sitePaused || mode === 'fallback') return;
     window.scrollTo({ top: 0, behavior: 'instant' });
+    stage.current?.style.removeProperty('transform');
     motion.current.time = 0; motion.current.scroll = 0; motion.current.close = 0; motion.current.leafLift = 0; motion.current.reveal = 0; motion.current.insight = 0; motion.current.flight = 0; motion.current.bank = 0; motion.current.fan = 0; motion.current.drift = 0; motion.current.invalidate?.(); setChapter(0); setPaused(false); setMode('loading'); onActiveChange(true);
   };
   const toggleSound = async () => {

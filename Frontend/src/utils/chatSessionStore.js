@@ -89,6 +89,7 @@ export function saveSession(session) {
     }
 
     const updatedSession = {
+      ...(existingIndex >= 0 ? sessions[existingIndex] : {}),
       ...session,
       title: title || "Engineering Inquiry",
       updatedAt: new Date().toISOString(),
@@ -157,7 +158,7 @@ export function deleteSession(id) {
     return filtered;
   } catch (err) {
     console.error("Failed to delete session", err);
-    return getStoredSessions();
+    throw new Error("Browser history could not be updated. Check browser storage and retry.");
   }
 }
 
@@ -190,7 +191,7 @@ export function clearAllSessions(privacyMode) {
     return getStoredSessions();
   } catch (err) {
     console.error("Failed to clear sessions", err);
-    return [];
+    throw new Error("Browser history could not be cleared. Check browser storage and retry.");
   }
 }
 
@@ -329,7 +330,7 @@ export function generateAllSessionsSummary(sessions = []) {
   });
 
   markdownReport += `## 5. Strategic Conclusions\n`;
-  markdownReport += `All recorded interactions demonstrate multimodal citation integrity across structured technical tables, diagrams, and textual specifications. Continuous grounding ensures strict alignment with technical documentation without hallucinations.\n`;
+  markdownReport += `This report summarizes stored conversations and detected values. It does not verify answer accuracy or citation support; check important statements against the original documents.\n`;
 
   return {
     totalSessions: activeSessions.length,
@@ -397,6 +398,7 @@ export async function openDocumentChat(documentName, privacyMode = "normal") {
           if (latestBackend.messages && latestBackend.messages.length > 0) {
             session.messages = latestBackend.messages;
             session.title = latestBackend.title || session.title;
+            session.backendSessionId = latestBackend.id;
             saveSession(session);
           }
         }

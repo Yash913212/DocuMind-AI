@@ -344,7 +344,7 @@ class PGVectorStore:
     def delete_document(self, document_name: str) -> int:
         """Delete all chunks for a document."""
         if not self.is_connected or not self.SessionLocal:
-            return 0
+            raise RuntimeError("PostgreSQL is unavailable; deletion cannot be confirmed.")
 
         session = self.SessionLocal()
         try:
@@ -356,7 +356,7 @@ class PGVectorStore:
         except Exception as e:
             session.rollback()
             logger.error(f"Error deleting document from pgvector: {e}")
-            return 0
+            raise
         finally:
             session.close()
 

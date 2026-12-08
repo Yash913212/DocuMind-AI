@@ -1,27 +1,28 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { readOptionalStorage, writeOptionalStorage } from "../utils/optionalStorage";
 
 const ThemeContext = createContext();
 
 export function ThemeProvider({ children }) {
   const [themeMode, setThemeMode] = useState(() => {
-    const storedMode = localStorage.getItem("themeMode");
+    const storedMode = readOptionalStorage("localStorage", "themeMode");
     return ["light", "dark"].includes(storedMode) ? storedMode : "light";
   });
 
   const [accent, setAccent] = useState(() => {
-    const storedAccent = localStorage.getItem("themeAccent");
+    const storedAccent = readOptionalStorage("localStorage", "themeAccent");
     return ["red", "silver"].includes(storedAccent) ? storedAccent : "red";
   });
 
   const [themeTransition, setThemeTransition] = useState(null);
 
   useEffect(() => {
-    localStorage.setItem("themeMode", themeMode);
+    writeOptionalStorage("localStorage", "themeMode", themeMode);
     document.documentElement.setAttribute("data-theme", themeMode);
   }, [themeMode]);
 
   useEffect(() => {
-    localStorage.setItem("themeAccent", accent);
+    writeOptionalStorage("localStorage", "themeAccent", accent);
     // Apply the selected accent as a CSS variable on the root
     document.documentElement.style.setProperty(
       "--theme-accent",

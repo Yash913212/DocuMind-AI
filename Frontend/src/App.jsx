@@ -27,7 +27,7 @@ const Compare = lazy(() => import("./pages/Compare").then((m) => ({ default: m.C
 const KnowledgeMap = lazy(() => import("./pages/KnowledgeMap").then((m) => ({ default: m.KnowledgeMap })));
 const StudyMode = lazy(() => import("./pages/StudyMode").then((m) => ({ default: m.StudyMode })));
 
-import { BookOpen, Pause, Play, Route } from "lucide-react";
+import { BookOpen, Menu, Pause, Play, Route } from "lucide-react";
 import { WorkspaceMotionProvider, useWorkspaceMotion } from "./context/WorkspaceMotionContext";
 import { WorkspaceEffects } from "./components/WorkspaceEffects";
 import "./styles/workspace-future.css";
@@ -45,6 +45,7 @@ function AppContent() {
   const [bookOpen, setBookOpen] = useState(false);
   const [journeyOpen, setJourneyOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [railCollapsed, setRailCollapsed] = useState(false);
   const reduceMotion = useReducedMotion();
 
   const navigateTo = useCallback((viewId) => {
@@ -90,10 +91,11 @@ function AppContent() {
       <Rail
         activeView={activeView}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        collapsed={railCollapsed}
       />
 
       <main data-view={activeView} id="workspace-main" className="workspace-main flex-1 min-w-0 relative overflow-hidden flex flex-col">
-        <div className="workspace-topbar"><div className="workspace-location"><span className="workspace-breadcrumb">WORKSPACE <span>/</span> {String(VALID_VIEWS.indexOf(activeView)+1).padStart(2,'0')}</span><strong>{viewLabels[activeView]}</strong></div><WorkspaceStatus /><div className="workspace-header-actions"><button className="workspace-motion-toggle" onClick={toggle} aria-label={paused ? 'Enable workspace animations' : 'Pause workspace animations'} aria-pressed={paused} title={paused ? 'Enable motion' : 'Pause motion'}>{paused ? <Play size={15}/> : <Pause size={15}/>}</button><button aria-label={journeyOpen ? "Close AI journey map" : "Open AI journey map"} id="workspace-journey-toggle" className="workspace-book-toggle" onClick={() => setJourneyOpen(v => !v)} aria-expanded={journeyOpen}><Route size={16}/><span>Journey Map</span></button><button aria-label={bookOpen ? "Close intelligence book" : "Open intelligence book"} id="workspace-book-toggle" className="workspace-book-toggle" onClick={()=>setBookOpen(v=>!v)} aria-expanded={bookOpen} aria-controls="intelligence-book"><BookOpen size={17}/><span>Book</span></button><button className="workspace-launcher" onClick={() => setCommandPaletteOpen(true)} aria-label="Open command palette">⌘ K</button></div></div>
+        <div className="workspace-topbar"><button type="button" className="workspace-rail-toggle" onClick={() => setRailCollapsed((v) => !v)} aria-label={railCollapsed ? "Open workspace sidebar" : "Close workspace sidebar"} aria-expanded={!railCollapsed} aria-controls="workspace-rail" title={railCollapsed ? "Open sidebar" : "Close sidebar"}><Menu size={17} /></button><div className="workspace-location"><span className="workspace-breadcrumb">WORKSPACE <span>/</span> {String(VALID_VIEWS.indexOf(activeView)+1).padStart(2,'0')}</span><strong>{viewLabels[activeView]}</strong></div><WorkspaceStatus /><div className="workspace-header-actions"><button className="workspace-motion-toggle" onClick={toggle} aria-label={paused ? 'Enable workspace animations' : 'Pause workspace animations'} aria-pressed={paused} title={paused ? 'Enable motion' : 'Pause motion'}>{paused ? <Play size={15}/> : <Pause size={15}/>}</button><button aria-label={journeyOpen ? "Close AI journey map" : "Open AI journey map"} id="workspace-journey-toggle" className="workspace-book-toggle" onClick={() => setJourneyOpen(v => !v)} aria-expanded={journeyOpen}><Route size={16}/><span>Journey Map</span></button><button aria-label={bookOpen ? "Close intelligence book" : "Open intelligence book"} id="workspace-book-toggle" className="workspace-book-toggle" onClick={()=>setBookOpen(v=>!v)} aria-expanded={bookOpen} aria-controls="intelligence-book"><BookOpen size={17}/><span>Book</span></button><button className="workspace-launcher" onClick={() => setCommandPaletteOpen(true)} aria-label="Open command palette">⌘ K</button></div></div>
         <WorkspaceEffects />
         {!paused && !reduceMotion && <motion.div
             key={`page-sweep-${activeView}`}

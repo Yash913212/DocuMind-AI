@@ -2,6 +2,13 @@ import { WORKSPACE_ROUTES } from './src/utils/workspaceRoutes.js';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: '/:path*', headers: [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+    ] }];
+  },
   // Existing JSX workspace views are components, not Next.js Pages Router routes.
   pageExtensions: ['ts', 'tsx'],
   // Resolve old bookmarks before the dynamic workspace page is rendered or cached.

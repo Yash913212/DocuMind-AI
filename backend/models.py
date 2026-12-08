@@ -2,7 +2,7 @@
 Pydantic models for request/response schemas.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -19,14 +19,15 @@ class ChatRequest(BaseModel):
     history: Optional[List[ChatMessage]] = None
     technical_mode: bool = False
     privacy_mode: Optional[str] = None
+    session_id: Optional[str] = Field(default=None, max_length=200)
 
 
 # ── Quiz ──
 
 class QuizRequest(BaseModel):
     document: str
-    count: int = 5
-    kind: str = "quiz"  # or "flashcards"
+    count: int = Field(default=5, ge=1, le=20)
+    kind: Literal["quiz", "flashcards"] = "quiz"
 
 
 # ── Technical Query ──
@@ -136,6 +137,7 @@ class ModeResponse(BaseModel):
 class CompareRequest(BaseModel):
     doc_a: str
     doc_b: str
+    privacy_mode: Optional[str] = Field(default=None, pattern="^(normal|private)$")
 
 
 class ChangeItem(BaseModel):
@@ -160,6 +162,13 @@ class SimilarityItem(BaseModel):
     details: Optional[str] = None
 
 
+class ComparisonPassage(BaseModel):
+    content: str
+    page: Optional[int] = None
+    title: str = ""
+    kind: str = "text"
+
+
 class CompareResult(BaseModel):
     doc_a: str
     doc_b: str
@@ -169,6 +178,15 @@ class CompareResult(BaseModel):
     total_similarities: int = 0
     similarities: List[SimilarityItem] = Field(default_factory=list)
     aligned_sections: int = 0
+    comparison_version: int = 2
+    relationship: str = "unavailable"
+    only_a: List[ComparisonPassage] = Field(default_factory=list)
+    only_b: List[ComparisonPassage] = Field(default_factory=list)
+    content_a: List[ComparisonPassage] = Field(default_factory=list)
+    content_b: List[ComparisonPassage] = Field(default_factory=list)
+    passages_a: int = 0
+    passages_b: int = 0
+    coverage_note: str = ""
 
 
 # ── NLP Intelligence Analysis ──

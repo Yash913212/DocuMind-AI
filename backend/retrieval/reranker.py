@@ -7,6 +7,7 @@ Implements deep semantic cross-attention scoring using transformer Cross-Encoder
 
 import logging
 import math
+import os
 from typing import List, Optional, Tuple
 from langchain_core.documents import Document
 
@@ -61,7 +62,7 @@ class CrossEncoderReranker:
             from sentence_transformers import CrossEncoder
 
             logger.info(f"Loading Cross-Encoder model '{self.model_name}' on CPU...")
-            self._model = CrossEncoder(self.model_name, device="cpu", local_files_only=is_private_mode())
+            self._model = CrossEncoder(self.model_name, device="cpu", local_files_only=is_private_mode() or os.environ.get("HF_HUB_OFFLINE") == "1")
             logger.info(f"Cross-Encoder model '{self.model_name}' loaded successfully.")
             return self._model
         except Exception as e:
