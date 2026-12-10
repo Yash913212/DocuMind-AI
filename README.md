@@ -1,5 +1,13 @@
 # 🧭 DocuMind AI: Advanced Multimodal Engineering Document Intelligence
 
+## Local review and verification
+
+This project is prepared for a single-user review on your computer. Keep the
+services bound to `127.0.0.1`. Normal and Private mode are separate document
+workspaces, not separate authenticated user accounts. See
+[the local review guide](docs/local-review.md) for startup, readiness checks,
+workflow checks, and known limitations.
+
 ## Large document uploads
 
 The backend accepts files up to 50 MB by default (`MAX_UPLOAD_MB`), including
@@ -174,7 +182,7 @@ Open **Terminal 2** from the repository root:
 cd Frontend
 
 # 2. Install Node.js packages
-npm install
+npm ci
 
 # 3. Start the Next.js development server
 npm run dev
@@ -1132,7 +1140,7 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
 # Start FastAPI backend server
-uvicorn api:app --reload --port 8000
+python -m uvicorn api:app --reload --host 127.0.0.1 --port 8000
 ```
 Interactive Swagger API documentation will be available at `http://localhost:8000/docs`.
 
@@ -1148,7 +1156,7 @@ npm ci
 
 # Start Next.js 16 development server
 npm run dev
-# Browser opens at http://localhost:3000
+# Open http://127.0.0.1:3000 in your browser
 ```
 
 Alternatively, from the project root:
@@ -1161,17 +1169,17 @@ npm run dev:backend    # Starts FastAPI uvicorn backend (http://localhost:8000)
 
 ### 5. Automated Verification & Code Hygiene Checks
 
-Run full-stack validation from root or `Frontend/`:
+Run these commands from the repository root:
 
 ```bash
-# Full stack automated tests (42 backend + 34 frontend = 76 tests)
+# Full stack automated tests; the runner reports current totals
 npm test
 
-# Frontend high-speed Oxlint linter (0 errors, 0 warnings)
+# Frontend lint
 npm run lint:frontend
 
-# Frontend TypeScript check (0 errors)
-cd Frontend && npm run typecheck
+# Frontend TypeScript check, from the repository root
+npm --prefix Frontend run typecheck
 
 # Production build
 npm run build:frontend        # Next.js 16 production build
