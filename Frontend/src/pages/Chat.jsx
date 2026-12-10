@@ -863,7 +863,7 @@ export function Chat() {
               className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
             >
               <div
-                className={`max-w-[90%] sm:max-w-[85%] font-body group ${
+                className={`min-w-0 max-w-[90%] sm:max-w-[85%] font-body group ${
                   m.role === "user"
                     ? "user-msg-bubble text-white rounded-2xl rounded-tr-sm p-4 w-auto"
                     : "glass-card text-parchment p-5 rounded-2xl rounded-tl-sm border border-fog/15 shadow-md w-full"

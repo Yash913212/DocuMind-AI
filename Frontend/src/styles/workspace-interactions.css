@@ -50,6 +50,21 @@
 .collection-filters { flex-wrap: wrap; }
 .collection-footer { flex-wrap: wrap; }
 .workspace-location strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-breadcrumb { white-space: nowrap; }
+.workspace-header-actions { flex-shrink: 0; }
+.workspace-shell .markdown-body { min-width: 0; overflow-wrap: anywhere; }
+.workspace-shell .markdown-body pre { white-space: pre; overflow-x: auto; }
+.workspace-shell .markdown-body table { display: block; max-width: 100%; overflow-x: auto; }
+
+/* Keep the title readable when the desktop rail first appears on tablets. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .workspace-topbar { gap: 8px; padding-inline: 16px; }
+  .workspace-location { flex: 1; }
+  .workspace-header-actions .workspace-book-toggle span { display: none; }
+  .workspace-header-actions .workspace-book-toggle { padding-inline: 10px; }
+  .workspace-topbar .workspace-status { flex: 0 0 auto; padding: 4px; }
+  .workspace-topbar .workspace-status > :not(button) { display: none; }
+}
 .workspace-shell .intelligence-book {
   width: min(310px, 100%);
   background: var(--theme-bg);
