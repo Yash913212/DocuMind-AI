@@ -8,6 +8,7 @@ import {
 } from "framer-motion";
 
 import { workspaceMotion } from "../utils/workspaceMotion";
+import { useWorkspaceMotion } from "../context/WorkspaceMotionContext";
 const CINEMATIC_EASE = workspaceMotion.ease;
 
 export function CinematicLayer() {
@@ -26,19 +27,22 @@ export function Reveal({
   amount = workspaceMotion.threshold,
   once = true,
 }) {
-  const reduceMotion = useReducedMotion();
+  const reducedPreference = useReducedMotion();
+  const { paused } = useWorkspaceMotion();
+  const reduceMotion = reducedPreference || paused;
 
   return (
     <motion.div
       className={className}
       initial={reduceMotion ? false : { opacity: 0, y }}
+      animate={reduceMotion ? { opacity: 1, y: 0 } : undefined}
       whileInView={
         reduceMotion
           ? undefined
           : { opacity: 1, y: 0 }
       }
       viewport={{ once, amount }}
-      transition={{ duration: workspaceMotion.reveal, delay, ease: CINEMATIC_EASE }}
+      transition={{ duration: reduceMotion ? 0 : workspaceMotion.reveal, delay: reduceMotion ? 0 : delay, ease: CINEMATIC_EASE }}
     >
       {children}
     </motion.div>
@@ -46,13 +50,15 @@ export function Reveal({
 }
 
 export function CountUp({ value = 0, duration = 1.5, className = "" }) {
-  const reduceMotion = useReducedMotion();
+  const reducedPreference = useReducedMotion();
+  const { paused } = useWorkspaceMotion();
+  const reduceMotion = reducedPreference || paused;
   const ref = useRef(null);
   const inView = useInView(ref, { once: true, amount: 0.6 });
   const [display, setDisplay] = useState(() => (reduceMotion ? value : 0));
 
   useEffect(() => {
-    if (!inView) return;
+    if (!inView || reduceMotion) return;
 
     let frame;
     let startTime;
@@ -73,7 +79,7 @@ export function CountUp({ value = 0, duration = 1.5, className = "" }) {
 
   return (
     <span ref={ref} className={className}>
-      {display.toLocaleString("en-US")}
+      {(reduceMotion ? value : display).toLocaleString("en-US")}
     </span>
   );
 }

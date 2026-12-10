@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import { shouldRenderAtmosphere } from "../utils/motionPreferences";
+import { useWorkspaceMotion } from "../context/WorkspaceMotionContext";
 
 const CinematicLayer = lazy(() =>
   import("./CinematicFX").then((module) => ({ default: module.CinematicLayer })),
@@ -8,6 +9,7 @@ const CinematicLayer = lazy(() =>
 
 export function MotionSafeLayer() {
   const reduceMotion = useReducedMotion();
+  const { paused } = useWorkspaceMotion();
   const [isShellReady, setIsShellReady] = useState(false);
 
   useEffect(() => {
@@ -16,7 +18,7 @@ export function MotionSafeLayer() {
     return () => cancelAnimationFrame(frameId);
   }, [reduceMotion]);
 
-  if (!shouldRenderAtmosphere({ isShellReady, reduceMotion })) return null;
+  if (!shouldRenderAtmosphere({ isShellReady, reduceMotion, paused })) return null;
 
   return (
     <Suspense fallback={null}>

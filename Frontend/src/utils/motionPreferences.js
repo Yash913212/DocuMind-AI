@@ -1,3 +1,3 @@
-export function shouldRenderAtmosphere({ isShellReady, reduceMotion }) {
-  return Boolean(isShellReady) && !reduceMotion;
+export function shouldRenderAtmosphere({ isShellReady, reduceMotion, paused = false }) {
+  return Boolean(isShellReady) && !reduceMotion && !paused;
 }
