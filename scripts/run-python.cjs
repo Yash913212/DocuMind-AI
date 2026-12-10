@@ -10,6 +10,18 @@ if (!fs.existsSync(python)) {
   process.exit(1);
 }
 const args = process.argv.slice(2);
+if (args[0] === "--test") {
+  const scan = directory => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const filename = path.join(directory, entry.name);
+      if (entry.isDirectory() && entry.name !== "__pycache__") scan(filename);
+      else if (entry.isFile() && entry.name.endsWith(".py") && fs.readFileSync(filename).includes(0)) {
+        throw new Error(`Python source contains null bytes: ${path.relative(root, filename)}`);
+      }
+    }
+  };
+  for (const directory of ["backend", "tests"]) scan(path.join(root, directory));
+}
 const testing = args[0] === "--test";
 const temporaryData = testing ? fs.mkdtempSync(path.join(os.tmpdir(), "documind-tests-")) : null;
 const environment = { ...process.env };
