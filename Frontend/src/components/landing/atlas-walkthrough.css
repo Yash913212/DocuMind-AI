@@ -3,7 +3,7 @@
   background: radial-gradient(ellipse at 50% 42%, #484848, #2a2a2a 50%, #191919);
 }
 .landing .book-stage-docked {
-  position: fixed; inset: auto; z-index: 12;
+  position: absolute; inset: 0; z-index: 2;
   background: transparent; pointer-events: none;
 }
 .book-stage-docked .book-stage-grid, .book-stage-docked .book-atmosphere { display: none; }
@@ -41,14 +41,14 @@
 }
 @keyframes atlas-breathe { to { transform: scale(1.17); opacity: .6; } }
 .atlas-annotation {
-  position: relative; max-width: 32rem; margin: -4px auto 0; padding: 20px 6% 24px;
+  position: relative; min-width: 0; overflow-wrap: anywhere; max-width: 32rem; margin: 0 auto; padding: 20px 6% 24px;
   border-top: 1px solid #2a2a2a73; background: linear-gradient(165deg,#d7d5d1a6,transparent 75%);
-  transform-origin: top left; animation: unfold-note .58s cubic-bezier(.2,.75,.15,1) both;
+  transform-origin: top left; animation: unfold-note .28s cubic-bezier(.2,.75,.15,1) both;
 }
 .atlas-annotation::before {
   content: ''; position: absolute; left: 6%; top: -1px; width: 34px; height: 3px; background: #e10600;
 }
-@keyframes unfold-note { from { opacity: 0; transform: perspective(700px) rotateX(-21deg) translateY(-12px); } }
+@keyframes unfold-note { from { opacity: 0; transform: perspective(700px) rotateX(-6deg) translateY(5px); } }
 .atlas-byline { display: flex; justify-content: space-between; gap: 8px; font: 10px/1.4 ui-monospace, monospace; letter-spacing: .09em; text-transform: uppercase; }
 .landing .atlas-annotation h3 { margin: 12px 0 8px; color: #2a2a2a; font: 500 clamp(23px, 2.5vw, 40px)/1.06 Georgia, serif; letter-spacing: -.035em; }
 .landing .atlas-annotation p { max-width: 47ch; font: 450 14px/1.6 'Manrope', sans-serif; color: #383838; }
@@ -130,14 +130,14 @@
   .landing .atlas-annotation h3 { margin: 4px 0; font-size: 18px; }
   .landing .atlas-annotation p { font-size: 11px; line-height: 1.4; }
   .atlas-sections .story-chapter, .atlas-sections .story-chapter:first-child { min-height: 58svh; padding: 44px 0; }
-  .atlas-sections :is(section[id], [id^="example-tab"], #source-preview) { scroll-margin-top: 142px; }
+  .atlas-sections :is(section[id], [id^="example-tab"], #source-preview) { scroll-margin-top: max(240px, calc(17svh + 110px)); }
   .final-inner { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .atlas-shelf { width: min(100%, 320px); height: 220px; margin-inline: auto; }
   .atlas-static-spread p { display: none; }
 }
 @media (max-height: 540px) {
   .atlas-aperture { height: 80px; }
-  .atlas-guide { top: 78px; }
+  .atlas-guide { position: relative; top: auto; }
   .atlas-annotation { padding-bottom: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -150,8 +150,9 @@
   position: absolute; z-index: 5; top: 0; left: 50%; width: min(62%, 258px); height: 25%;
   display: grid; grid-template-columns: minmax(0, 1fr); min-height: min-content;
   place-items: end center; pointer-events: none; perspective: 650px;
-  opacity: var(--extract, 0); transform-origin: center bottom;
-  transform: translate(-50%,calc((1 - var(--extract,0)) * 45%)) rotateX(calc((1 - var(--extract,0)) * -16deg)) scale(calc(.92 + var(--extract,0) * .08));
+  opacity: clamp(0, calc((var(--extract, 0) - .72) * 4), 1);
+  transform-origin: center bottom;
+  transform: translate(-50%,calc((var(--extract,0) - 1) * 20%)) rotateX(calc((1 - var(--extract,0)) * -16deg));
 }
 .extract-slip { grid-area: 1/1; width: fit-content; min-width: 0; max-width: 100%; overflow-wrap: anywhere; transform-origin: center bottom; }
 .extract-slip > div {

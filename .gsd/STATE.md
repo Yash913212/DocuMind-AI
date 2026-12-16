@@ -12,3 +12,6 @@ Added scroll-linked reading spines and page progress, one-time staggered text an
 
 ## Book scroll motion redesign complete
 Implemented reversible quintic-eased travel with chapter-specific reading angles, curved lift and sway, four staggered curling pages, dynamic depth shadow, gentler mobile poses, and sideways unfolding evidence notes. Replay clears the new pose fields; reduced-motion/pause clears decorative movement. Verified lint/types/build and 46 frontend tests including handoff continuity, reverse sampling, mobile/still behavior, and page cascade endpoints. Browser: 1440x900 and 390x844; visible page fan and bank, reverse scroll to cover, single canvas, pause/resume, native atlas reader and retrieval tab, intro replay and skip; no runtime errors or horizontal overflow. Preview remains on port 3100.
+
+## In-place chapter turns complete
+The book folds and reopens inside each chapter. A single portal moves with the native layout. Evidence slips replace one another, and keyboard navigation interrupts wheel easing. Verified responsive scroll, Home and End, 47 tests, lint, types and production build.

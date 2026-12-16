@@ -88,6 +88,15 @@ export default function LandingPage() {
     setStep(id);
   };
   const [stageHost, setStageHost] = useState<HTMLDivElement | null>(null);
+  // The portal target can move between spreads without remounting WebGL.
+  const stageRoot = useCallback((root: HTMLDivElement | null) => {
+    if (!root) return;
+    const host = document.createElement('div');
+    root.appendChild(host);
+    setStageHost(host);
+    return () => host.remove();
+  }, []);
+
   const leaf = useMemo(() => selectedLeaf(step, reading), [step, reading]);
   const menuButton = useRef<HTMLButtonElement>(null);
   const menuPanel = useRef<HTMLDivElement>(null);
@@ -137,9 +146,17 @@ export default function LandingPage() {
       if (!page) return;
       const desktop = Boolean(media.conditions?.desktop);
       // Touch uses native scrolling. Desktop interpolation shares GSAP's ticker.
-      const lenis = desktop ? new Lenis({ duration: .85, anchors: true, smoothWheel: true,
+      const lenis = desktop ? new Lenis({ duration: .62, anchors: true, smoothWheel: true,
         prevent: node => Boolean(node.closest('dialog, [role="dialog"], .mobile-menu')) }) : null;
       lenis?.on('scroll', ScrollTrigger.update);
+      // Release wheel momentum before the browser handles a navigation key.
+      const releaseWheel = (event: KeyboardEvent) => {
+        if (event.defaultPrevented || lenis?.isScrolling !== 'smooth') return;
+        if (!['Home', 'End', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) return;
+        lenis.stop();
+        lenis.start();
+      };
+      if (lenis) window.addEventListener('keydown', releaseWheel);
       const tick = (time: number) => lenis?.raf(time * 1000);
       const syncVisibility = () => {
         gsap.ticker.remove(tick);
@@ -180,11 +197,11 @@ export default function LandingPage() {
             const sequence = element.matches('.story-chapter, .section-intro, .faq-list, .final-copy');
             if (sequence) {
               gsap.fromTo(Array.from(element.children), { y: 18, opacity: .45 },
-                { y: 0, opacity: 1, stagger: .065, duration: .65, ease: 'power3.out', clearProps: 'transform,opacity' });
+                { y: 0, opacity: 1, stagger: .045, duration: .48, ease: 'power3.out', clearProps: 'transform,opacity' });
             } else {
               const card = element.matches('.capability-card, .workflow-step');
-              gsap.fromTo(element, { y: card ? 26 : 18, opacity: .6, rotation: card && desktop ? -.6 : 0, scale: card ? .985 : 1 },
-                { y: 0, opacity: 1, rotation: 0, scale: 1, duration: .7, ease: 'power3.out', clearProps: 'transform,opacity' });
+              gsap.fromTo(element, { y: card ? 16 : 12, opacity: .6, rotation: card && desktop ? -.6 : 0, scale: card ? .985 : 1 },
+                { y: 0, opacity: 1, rotation: 0, scale: 1, duration: .5, ease: 'power3.out', clearProps: 'transform,opacity' });
             }
           });
         });
@@ -192,6 +209,7 @@ export default function LandingPage() {
       page.querySelectorAll('[data-reveal], .story-chapter, .final-copy').forEach(el => revealObserver.observe(el));
       return () => {
         disposed = true;
+        window.removeEventListener('keydown', releaseWheel);
         revealObserver.disconnect(); context.revert(); lenis?.destroy(); gsap.ticker.remove(tick);
         document.removeEventListener('visibilitychange', syncVisibility);
         page.classList.remove('scroll-enhanced');
@@ -202,7 +220,7 @@ export default function LandingPage() {
 
   return <div className={`landing ${paused ? 'motion-paused' : ''} ${cinemaActive ? 'cinema-active' : ''}`} ref={root} data-reading-step={step}>
     <div className="scroll-journey" aria-hidden="true"><span className="scroll-journey-fill" /></div>
-    <div ref={setStageHost} /><svg aria-hidden="true" className="living-thread"><path pathLength="1" /></svg>
+    <div ref={stageRoot} /><svg aria-hidden="true" className="living-thread"><path pathLength="1" /></svg>
     <a className="skip-link button-sm" href="#main-content">Skip to content</a>
     <header className="landing-header" inert={cinemaActive || undefined}><Brand /><nav aria-label="Main navigation" className="desktop-nav">{navigation.map(item => <a className="caption-4" key={item.href} href={item.href} aria-current={activeSection === item.href.slice(1) ? 'location' : undefined}>{item.label}</a>)}</nav><a href={workspace} className="header-cta button-sm">Open workspace <ArrowUpRight size={16} /></a><button className={`menu-toggle ${menuOpen ? 'is-open' : ''}`} ref={menuButton} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} aria-controls="mobile-menu" onClick={() => setMenuOpen(!menuOpen)}><span /><span /></button></header>
     {menuOpen && <div className="mobile-menu" id="mobile-menu" ref={menuPanel} role="dialog" aria-modal="true" aria-label="Navigation"><span className="eyebrow caption-3">Explore DocuMind</span>{navigation.map((item, i) => <a href={item.href} className="heading-4" key={item.href} style={{ animationDelay: `${i * 60}ms` }} onClick={() => { setMenuOpen(false); document.querySelector(item.href)?.scrollIntoView(); }}>{item.label}<ArrowUpRight size={28} /></a>)}<CTA /><p className="caption-4">Engineering intelligence.<br />Grounded in evidence.</p></div>}

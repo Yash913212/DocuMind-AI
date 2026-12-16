@@ -19,5 +19,5 @@ export function ramp(time: number, start: number, end: number) {
 // from that exact pose, including when the visitor skips the intro.
 export function coverAngle(motion: CinemaMotion) {
   return ramp(motion.time, 3.2, 6.4) * (1 - ramp(motion.time, 16, 18.5) * (1 - motion.scroll))
-    * (1 - motion.close) * (1 - motion.flight * .22);
+    * (1 - motion.close) * (1 - motion.flight * .78);
 }

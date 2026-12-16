@@ -11,7 +11,7 @@ test('chapter handoffs preserve the preceding resting angle without a camera jum
     const start = bookScrollPose(chapter, 0, { from });
     assert.equal(start.pitch, end.pitch);
     assert.equal(start.yaw, end.yaw);
-    for (const field of ['flight', 'lift', 'sway', 'roll', 'fan', 'zoom']) {
+    for (const field of ['flight', 'roll', 'fan', 'zoom']) {
       assert.equal(Math.abs(start[field]), 0);
       assert.equal(Math.abs(bookScrollPose(chapter, 1, { from })[field]), 0);
     }
@@ -28,8 +28,7 @@ test('forward and reversed scroll positions produce identical bounded poses', ()
         assert.ok(Number.isFinite(pose[field]));
         assert.ok(Math.abs(pose[field] - reverse[100 - i][field]) < 1e-12);
       }
-      assert.ok(pose.lift <= .20);
-      assert.ok(Math.abs(pose.sway) <= .045);
+      assert.ok(pose.visibility >= 0 && pose.visibility <= 1);
       assert.ok(Math.abs(pose.yaw) < 1);
     });
   }
@@ -39,10 +38,10 @@ test('mobile attenuates the motion and still mode eliminates all decorative move
   for (const chapter of chapters) {
     const desktop = bookScrollPose(chapter, .5);
     const mobile = bookScrollPose(chapter, .5, { compact: true });
-    assert.ok(mobile.lift < desktop.lift);
+    assert.ok(Math.abs(mobile.roll) < Math.abs(desktop.roll));
     for (const phase of [0, .25, .5, .75, 1]) {
       const pose = bookScrollPose(chapter, phase, { still: true });
-      for (const field of Object.keys(pose).filter(key => key !== 'progress')) assert.equal(Math.abs(pose[field]), 0);
+      for (const field of Object.keys(pose).filter(key => key !== 'progress' && key !== 'visibility')) assert.equal(Math.abs(pose[field]), 0);
     }
   }
 });
@@ -54,4 +53,15 @@ test('page waves are staggered and return flat at both ends of the transition', 
     assert.equal(pageCascade(.5, index, 0), 0);
   }
   assert.notEqual(pageCascade(.25, 0, 1), pageCascade(.25, 3, 1));
+});
+
+test('the spread disappears only at the column switch and stays visible when paused', () => {
+  for (const chapter of chapters) {
+    assert.equal(bookScrollPose(chapter, .5).visibility, 0);
+    assert.equal(bookScrollPose(chapter, .5).flight, 1);
+    assert.equal(bookScrollPose(chapter, .5, { still: true }).visibility, 1);
+    for (const phase of [0, .35, .65, 1]) assert.equal(bookScrollPose(chapter, phase).visibility, 1);
+    assert.ok(bookScrollPose(chapter, .499).visibility < .001);
+    assert.ok(bookScrollPose(chapter, .501).visibility < .001);
+  }
 });

@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { evidenceExamples } from '../../data/evidenceExamples';
 import { connections, type LeafId, type ReadingState } from './atlasWalkthrough';
 
@@ -30,14 +30,11 @@ export function BookExhibit({ step, reading, paused }: { step: LeafId; reading: 
   const animated = !paused && !reduced;
   return <div className="book-extract" aria-hidden="true">
     <div className="extract-stem" />
-    <AnimatePresence initial={false} mode="sync">
-      <motion.div key={key} className="extract-slip"
-        initial={animated ? { opacity: 0, x: -18, y: 8, rotateX: -12, rotateZ: -3, scale: .98 } : false}
-        animate={{ opacity: 1, x: 0, y: 0, rotateX: 0, rotateZ: 0, scale: 1 }}
-        exit={{ opacity: 0, x: animated ? 24 : 0, y: 0, rotateZ: animated ? 2 : 0 }}
-        transition={{ duration: animated ? .44 : 0, ease: [.22, 1, .36, 1] }}>
-        <Specimen step={step} reading={reading} />
-      </motion.div>
-    </AnimatePresence>
+    <motion.div key={key} className="extract-slip"
+      initial={animated ? { opacity: 0, y: 6, rotateX: -9 } : false}
+      animate={{ opacity: 1, y: 0, rotateX: 0 }}
+      transition={{ duration: animated ? .24 : 0, ease: [.22, 1, .36, 1] }}>
+      <Specimen step={step} reading={reading} />
+    </motion.div>
   </div>;
 }

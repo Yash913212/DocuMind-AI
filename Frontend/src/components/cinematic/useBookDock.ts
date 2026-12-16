@@ -22,7 +22,12 @@ export function useBookDock(
     const markers = Array.from(page.querySelectorAll<HTMLElement>('[data-atlas-step]'));
     const thread = page.querySelector<SVGPathElement>('.living-thread path');
     let lastStep: string | undefined;
-    let frame = 0, previous = '';
+    let frame = 0, previousRender = '';
+
+    const host = scene.parentElement;
+    const home = host?.parentElement;
+    if (!host || !home) return;
+    for (const key of ['left', 'top', 'transform', 'width', 'height']) scene.style.removeProperty(key);
 
     const place = () => {
       frame = 0;
@@ -53,7 +58,12 @@ export function useBookDock(
       const from = source.getBoundingClientRect();
       const to = dest?.aperture.getBoundingClientRect() ?? from;
       const chapter = dest?.anchor.getBoundingClientRect();
-      const phase = chapter ? ramp(height - chapter.top, height * .08, height * .83) : 0;
+      // Switch only at the invisible spine. Use actual illustration bounds
+      // so a heading above the illustration never becomes part of the path.
+      const start = height * .92;
+      const remaining = Math.max(0, document.documentElement.scrollHeight - height - scrollY);
+      const end = Math.min(start - 1, Math.max(height * .32, to.top - remaining));
+      const phase = chapter ? clamp((start - to.top) / (start - end)) : 0;
       const direction = Math.sign(to.left - from.left);
       const movement = bookScrollPose(dest?.name ?? 'hero', phase, {
         from: stops[index - 1]?.name ?? 'hero', compact: innerWidth <= 800, still, direction,
@@ -64,37 +74,41 @@ export function useBookDock(
       const shelving = dest?.name === 'shelf';
       const travel = index === 0 ? t : Number(index > 0);
       const close = shelving ? t : 0;
-      const aperture = (key: 'left' | 'top' | 'width' | 'height') => mix(from[key], to[key], t);
-      const x = aperture('left') + movement.sway * Math.min(innerWidth, 1000);
-      const y = aperture('top') - Math.min(150, height * movement.lift);
-      const w = aperture('width'), h = aperture('height');
+      const incoming = phase >= .5;
+      const { left: x, top: y, width: w, height: h } = incoming ? to : from;
       const emerging = ramp(sightline - marker.getBoundingClientRect().top, -12, height * .19);
       const reveal = still ? travel * (1 - close) : travel * (1 - close) * (1 - flight) * (.3 + .7 * emerging);
       const elevated = (name?: string) => Number(name === 'insight' || name === 'reading-room');
       const insight = mix(elevated(stops[index - 1]?.name), elevated(dest?.name), t);
-      const pose = [reveal, insight, id, x, y, w, h, flight, travel, close, drift, movement.pitch, movement.yaw, movement.roll].join(',');
+      const leafLift = still ? 0 : (1 - emerging) * travel * (1 - close);
+      const render = [id, w, h, reveal, insight, flight, travel, close, drift, leafLift,
+        movement.pitch, movement.yaw, movement.roll, movement.turnProgress, movement.turnStrength].join(',');
+
       if (thread) {
         const selected = page.dataset.readingStep ?? id;
-        const target = page.querySelector<HTMLElement>('[data-thread-target="' + selected + '"]')?.getBoundingClientRect();
+        const element = page.querySelector<HTMLElement>('[data-thread-target="' + selected + '"]');
+        const target = element?.getBoundingClientRect();
+        const column = element?.closest('.atlas-sections')?.getBoundingClientRect();
         const visible = target && target.top > 82 && target.top < height * .91 && innerWidth > 800 && reveal > .65;
         thread.style.opacity = visible ? String(reveal * .65) : '0';
         if (visible && target) {
           const sx = x + w * .52, sy = y + h * .30;
-          const tx = target.left > sx ? target.left : target.right, ty = target.top + target.height / 2;
+          const edge = column ?? target;
+          const tx = edge.left > sx ? edge.left - 6 : edge.right + 6, ty = target.top + target.height / 2;
           const mid = (sx + tx) / 2;
           thread.setAttribute('d', `M${sx} ${sy} C${mid} ${sy},${mid} ${ty},${tx} ${ty}`);
         }
       }
-      if (pose === previous) return;
-      previous = pose;
-      // Only this controller writes the portal's screen coordinates and scene pose.
+      // Let native scrolling and sticky positioning carry the book. Moving
+      // only the unmanaged portal host preserves the canvas and React tree.
+      const dock = incoming && dest ? dest.aperture : source;
+      if (host.parentElement !== dock) dock.appendChild(host);
+      if (render === previousRender) return;
+      previousRender = render;
+      // The scroll controller owns these presentation properties.
       // oxlint-disable-next-line react/immutability
-      scene.style.setProperty('left', '0px');
-      scene.style.setProperty('top', '0px');
-      scene.style.setProperty('transform', `translate3d(${x}px, ${y}px, 0)`);
-      scene.style.setProperty('width', w + 'px');
-      scene.style.setProperty('height', h + 'px');
-      scene.style.setProperty('--book-close', String(1 - travel * (1 - close)));
+      scene.style.setProperty('opacity', String(movement.visibility));
+      scene.style.setProperty('--book-close', String(1 - travel * (1 - close) * (1 - flight * .78)));
       scene.style.setProperty('--extract', String(reveal));
       scene.style.setProperty('--book-bank', (movement.roll * 180 / Math.PI) + 'deg');
       scene.style.setProperty('--book-flight', String(flight));
@@ -102,11 +116,11 @@ export function useBookDock(
       // The portal is positioned imperatively between React commits.
       // oxlint-disable-next-line react/immutability
       scene.dataset.dock = !travel ? 'hero' : close === 1 ? 'shelf' : flight > .01 ? 'travel' : 'reader';
-      scene.dataset.scene = dest?.name ?? 'hero';
+      scene.dataset.scene = (incoming ? dest : stops[index - 1])?.name ?? 'hero';
       Object.assign(motion.current, { scroll: travel, close, bank: 0, fan: movement.fan, drift, flight, reveal,
         pitch: movement.pitch, yaw: movement.yaw, roll: movement.roll, zoom: movement.zoom,
         turnProgress: movement.turnProgress, turnStrength: movement.turnStrength,
-        leafLift: still ? 0 : (1 - emerging) * travel * (1 - close), insight });
+        leafLift, insight });
       motion.current.invalidate?.();
     };
     function schedule() { if (!frame) frame = requestAnimationFrame(place); }
@@ -133,8 +147,9 @@ export function useBookDock(
       window.removeEventListener('hashchange', releaseChoice); window.removeEventListener('keydown', keyScroll);
       mutations.disconnect(); if (thread) thread.style.opacity = '0';
       observer.disconnect(); cancelAnimationFrame(frame);
+      home.appendChild(host);
       window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule);
-      for (const key of ['left', 'top', 'transform', 'width', 'height', '--book-close', '--book-bank', '--book-flight', '--book-depth', '--extract']) scene.style.removeProperty(key);
+      for (const key of ['left', 'top', 'transform', 'width', 'height', 'opacity', '--book-close', '--book-bank', '--book-flight', '--book-depth', '--extract']) scene.style.removeProperty(key);
       delete scene.dataset.dock; delete scene.dataset.scene;
     };
   }, [slot, stage, motion, active, still, onStep]);

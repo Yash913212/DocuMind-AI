@@ -31,3 +31,6 @@ Create an atlas-inspired scroll experience with chapter reading spines, staggere
 
 ## Book scroll motion redesign — FINALIZED
 Replace the book scroll transitions with reversible curved flight, distinct chapter reading angles, staggered page cascades, depth/shadow changes and unfolding evidence slips. Preserve the initial intro, reading controls, one canvas, pause/reduced-motion and WebGL fallback. Derive the pose from scroll position without a continuous idle render loop. Test endpoint continuity, mobile bounds, scroll reversal, pause, anchors, build, types and existing frontend checks.
+
+## In-place chapter turns — FINALIZED
+Keep the atlas inside dedicated illustration bounds, fold at the spine and reopen on scroll, preserve readable text and show one evidence slip at a time. Check responsive scrolling, motion controls and frontend checks.
