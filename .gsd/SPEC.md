@@ -25,3 +25,6 @@ Replace mechanical-engine/pump artwork in the animated book with RAG diagrams an
 
 ## Named page routes — FINALIZED
 Give all seven workspace tools canonical named paths under /workspace with matching page titles and real navigation links. Preserve shared providers across page changes, main-site logo behavior, public pages/anchors, old hash bookmarks and short-route redirects. Update imperative tool/document actions and route documentation, including the downloadable guide. Verify direct loads, refresh, browser history, legacy links, invalid-route 404s, mobile navigation and shared-shell retention.
+
+## Landing scroll choreography — FINALIZED
+Create an atlas-inspired scroll experience with chapter reading spines, staggered text reveals, settling document cards, subtle illustration parallax and page progress. Preserve the book introduction and all links and controls. Keep touch scrolling native, honor pause and reduced motion, clean up observers and ticker callbacks, and validate desktop/mobile navigation, content visibility, console, build, lint and types.

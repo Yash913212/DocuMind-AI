@@ -15,6 +15,7 @@ import { AtlasChapter } from '../cinematic/AtlasGuide';
 import { connections, missingEvidence, selectedLeaf, type LeafId, type ReadingState } from '../cinematic/atlasWalkthrough';
 import './cinematic-hero.css';
 import './atlas-walkthrough.css';
+import './scroll-choreography.css';
 
 const workspace = '/workspace/documents';
 const navigation = [{ href: '#intelligence', label: 'The intelligence' }, { href: '#architecture', label: 'Architecture' }, { href: '#workflow', label: 'Workflow' }, { href: '#questions', label: 'Questions' }];
@@ -95,6 +96,7 @@ export default function LandingPage() {
   const [activeSection, setActiveSection] = useState('');
   const [cinemaActive, setCinemaActive] = useState(false);
   const presentedCinema = useRef(false);
+  const revealedElements = useRef(new WeakSet<Element>());
   const onCinemaActive = useCallback((active: boolean) => setCinemaActive(active), []);
 
   useEffect(() => {
@@ -129,12 +131,23 @@ export default function LandingPage() {
     const sections = root.current?.querySelectorAll<HTMLElement>('section[id]') || [];
     const sectionObserver = new IntersectionObserver(entries => { entries.forEach(entry => { if (entry.isIntersecting) setActiveSection(entry.target.id); }); }, { rootMargin: '-20% 0px -50% 0px' });
     sections.forEach(section => sectionObserver.observe(section));
-    mm.add('(prefers-reduced-motion: no-preference)', () => {
-      if (paused) return;
-      const lenis = new Lenis({ duration: 1.1, easing: (t: number) => 1 - Math.pow(1 - t, 4), anchors: true, smoothWheel: true });
-      lenis.on('scroll', ScrollTrigger.update);
-      const tick = (time: number) => lenis.raf(time * 1000);
-      gsap.ticker.add(tick);
+    mm.add({ motion: '(prefers-reduced-motion: no-preference)', desktop: '(min-width: 801px) and (hover: hover) and (pointer: fine)' }, media => {
+      if (paused || !media.conditions?.motion) return;
+      const page = root.current;
+      if (!page) return;
+      const desktop = Boolean(media.conditions?.desktop);
+      // Touch uses native scrolling. Desktop interpolation shares GSAP's ticker.
+      const lenis = desktop ? new Lenis({ duration: .85, anchors: true, smoothWheel: true,
+        prevent: node => Boolean(node.closest('dialog, [role="dialog"], .mobile-menu')) }) : null;
+      lenis?.on('scroll', ScrollTrigger.update);
+      const tick = (time: number) => lenis?.raf(time * 1000);
+      const syncVisibility = () => {
+        gsap.ticker.remove(tick);
+        if (lenis && !document.hidden) gsap.ticker.add(tick);
+      };
+      syncVisibility();
+      document.addEventListener('visibilitychange', syncVisibility);
+      page.classList.add('scroll-enhanced');
       const context = gsap.context(() => {
         if (!presentedCinema.current) {
         const entrance = gsap.timeline({ defaults: { ease: 'power3.out' } });
@@ -142,16 +155,53 @@ export default function LandingPage() {
           .from('[data-hero]', { y: 16, opacity: 0, stagger: .08, duration: .7, clearProps: 'transform,opacity' }, .2);
         }
         gsap.fromTo('.hero-progress-fill', { scaleX: 0 }, { scaleX: 1, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
-        gsap.fromTo('.tagline-word', { opacity: .28 }, { opacity: 1, stagger: .15, ease: 'power3.out', scrollTrigger: { trigger: '.tagline', start: 'top 72%', end: 'bottom 60%', scrub: .6 } });
+        gsap.fromTo('.scroll-journey-fill', { scaleX: 0 }, { scaleX: 1, ease: 'none', scrollTrigger: { trigger: page, start: 'top top', end: 'bottom bottom', scrub: .2 } });
+        gsap.fromTo('.tagline-word', { opacity: .5 }, { opacity: 1, stagger: .12, ease: 'none', scrollTrigger: { trigger: '.tagline', start: 'top 78%', end: 'center 48%', scrub: .3 } });
+        page.querySelectorAll<HTMLElement>('.story-chapter').forEach(chapter => {
+          gsap.fromTo(chapter, { '--chapter-progress': 0 }, { '--chapter-progress': 1, ease: 'none',
+            scrollTrigger: { trigger: chapter, start: 'top 72%', end: 'bottom 45%', scrub: .25 } });
+        });
+        // Parallax belongs to the artwork; the book dock and reading panels retain their own geometry.
+        if (desktop) page.querySelectorAll<HTMLElement>('.revision-demo, .knowledge-visual, .privacy-icon').forEach(art => {
+          gsap.fromTo(art, { y: 10 }, { y: -10, ease: 'none',
+            scrollTrigger: { trigger: art.parentElement, start: 'top bottom', end: 'bottom top', scrub: .4 } });
+        });
       }, root);
-      const revealObserver = new IntersectionObserver(entries => { entries.forEach(entry => { if (entry.isIntersecting) { context.add(() => { gsap.fromTo(entry.target, { y: 32, opacity: 0 }, { y: 0, opacity: 1, duration: .8, ease: 'power3.out', clearProps: 'transform,opacity' }); }); revealObserver.unobserve(entry.target); } }); }, { threshold: .1 });
-      root.current?.querySelectorAll('[data-reveal]').forEach(el => revealObserver.observe(el));
-      return () => { revealObserver.disconnect(); context.revert(); lenis.destroy(); gsap.ticker.remove(tick); };
+      let disposed = false;
+      const revealObserver = new IntersectionObserver(entries => {
+        if (disposed) return;
+        entries.forEach(entry => {
+          if (!entry.isIntersecting) return;
+          revealObserver.unobserve(entry.target);
+          if (revealedElements.current.has(entry.target)) return;
+          revealedElements.current.add(entry.target);
+          context.add(() => {
+            const element = entry.target as HTMLElement;
+            const sequence = element.matches('.story-chapter, .section-intro, .faq-list, .final-copy');
+            if (sequence) {
+              gsap.fromTo(Array.from(element.children), { y: 18, opacity: .45 },
+                { y: 0, opacity: 1, stagger: .065, duration: .65, ease: 'power3.out', clearProps: 'transform,opacity' });
+            } else {
+              const card = element.matches('.capability-card, .workflow-step');
+              gsap.fromTo(element, { y: card ? 26 : 18, opacity: .6, rotation: card && desktop ? -.6 : 0, scale: card ? .985 : 1 },
+                { y: 0, opacity: 1, rotation: 0, scale: 1, duration: .7, ease: 'power3.out', clearProps: 'transform,opacity' });
+            }
+          });
+        });
+      }, { threshold: .1 });
+      page.querySelectorAll('[data-reveal], .story-chapter, .final-copy').forEach(el => revealObserver.observe(el));
+      return () => {
+        disposed = true;
+        revealObserver.disconnect(); context.revert(); lenis?.destroy(); gsap.ticker.remove(tick);
+        document.removeEventListener('visibilitychange', syncVisibility);
+        page.classList.remove('scroll-enhanced');
+      };
     });
     return () => { mm.revert(); sectionObserver.disconnect(); };
   }, [paused, cinemaActive]);
 
   return <div className={`landing ${paused ? 'motion-paused' : ''} ${cinemaActive ? 'cinema-active' : ''}`} ref={root} data-reading-step={step}>
+    <div className="scroll-journey" aria-hidden="true"><span className="scroll-journey-fill" /></div>
     <div ref={setStageHost} /><svg aria-hidden="true" className="living-thread"><path pathLength="1" /></svg>
     <a className="skip-link button-sm" href="#main-content">Skip to content</a>
     <header className="landing-header" inert={cinemaActive || undefined}><Brand /><nav aria-label="Main navigation" className="desktop-nav">{navigation.map(item => <a className="caption-4" key={item.href} href={item.href} aria-current={activeSection === item.href.slice(1) ? 'location' : undefined}>{item.label}</a>)}</nav><a href={workspace} className="header-cta button-sm">Open workspace <ArrowUpRight size={16} /></a><button className={`menu-toggle ${menuOpen ? 'is-open' : ''}`} ref={menuButton} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} aria-controls="mobile-menu" onClick={() => setMenuOpen(!menuOpen)}><span /><span /></button></header>

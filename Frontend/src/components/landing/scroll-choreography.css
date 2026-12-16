@@ -1,0 +1,56 @@
+/* A reading spine connects the atlas chapters without moving the reading surface. */
+.landing .scroll-journey {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 3px;
+  z-index: 60;
+  pointer-events: none;
+  background: #2a2a2a12;
+  visibility: hidden;
+}
+.landing.scroll-enhanced:not(.cinema-active) .scroll-journey { visibility: visible; }
+.scroll-journey-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--dm-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.landing .story-chapter { position: relative; padding-inline-start: 28px; }
+.landing .story-chapter::before,
+.landing .story-chapter::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 48px;
+  bottom: 32px;
+  width: 2px;
+  pointer-events: none;
+  background: var(--dm-line);
+  transform-origin: top;
+}
+.landing .story-chapter::after {
+  background: var(--dm-accent);
+  transform: scaleY(var(--chapter-progress, 0));
+}
+.landing .story-eyebrow {
+  display: block;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--dm-line);
+}
+/* Stable line spacing keeps animated words readable and selectable. */
+.landing .tagline-word { display: inline-block; margin-inline-end: .22em; }
+.landing .tagline-word:last-child { margin-inline-end: 0; }
+.landing .capability-card { transition: border-color .25s ease, box-shadow .25s ease; }
+.landing .capability-card:hover { transform: none; border-color: #e1060060; }
+.landing.motion-paused .scroll-journey { visibility: hidden; }
+.landing.motion-paused .story-chapter::after { transform: scaleY(1); }
+@media (max-width: 800px) {
+  .landing .story-chapter { padding-inline-start: 22px; }
+  .landing .scroll-journey { height: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing .scroll-journey { display: none; }
+  .landing .story-chapter::after { transform: scaleY(1); }
+}
