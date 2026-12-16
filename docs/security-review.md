@@ -1,12 +1,12 @@
 # DocuMind security review and remediation
 
-Reviewed November 24, 2026. The whole-project source review identified 14 findings before the changes below. The main deployment assumption is a single user running DocuMind on their own computer. Normal and Private are inference and storage policies. A shared installation also needs user identity and access controls.
+Originally reviewed November 24, 2026. Conversation-deletion status updated December 16, 2026. Historical dependency results below have not been re-audited in this update. The whole-project source review identified 14 findings before the changes below. The main deployment assumption is a single user running DocuMind on their own computer. Normal and Private are inference and storage policies. A shared installation also needs user identity and access controls.
 
 ## Priorities for a shared deployment
 
 1. **Protect accounts and administrative actions.** Put the frontend and API behind authenticated access. Authorize every document operation against its workspace and reserve deletion, mode changes and library-wide clearing for appropriate roles. Keep the API on loopback until these controls exist.
 2. **Contain document processing.** Run parsing, image decoding, OCR and model jobs in bounded workers. Limit request bytes at ingress, expanded Office content, PDF pages, decoded pixels, concurrent jobs and processing time. Verify that over-budget jobs terminate and release temporary files.
-3. **Finish deletion across storage layers.** Give chats stable server-side IDs. Delete the authorized server and browser records together, then confirm that reopening the document cannot restore a deleted chat.
+3. **Preserve deletion across storage layers.** Server and browser history deletion now share session IDs and the active workspace scope. Keep the persistence-failure and mode-isolation regression checks when changing these paths. Per-user authorization remains required for shared deployments.
 4. **Coordinate remote writes across processes.** Run migrations only while ingestion and classification changes are paused. Before enabling multiple workers, introduce per-document locks and versioned writes shared by the API and migration process. Confirm removal from each previously used remote store before acknowledging a Private transition.
 
 ## Source findings
@@ -23,7 +23,7 @@ Reviewed November 24, 2026. The whole-project source review identified 14 findin
 | Graph and library caches could cross visibility changes | Graph keys now include mode, cache invalidation isolates in-flight writes, and the library validates mode before cache hits. Cross-process invalidation is required if multiple workers are introduced. |
 | Conversation writes and statistics could cross modes | Writes validate the document and requested mode. Stored session matching and library statistics are scoped by mode. Per-user session ownership requires authentication. |
 | Uploaded documents could exhaust host resources | PDF page and OCR render sizes are now bounded before rasterization. Ingress and worker budgets for pages, Office expansion and embedded image decoding remain open. |
-| Deleted conversations could reappear | Server-side history deletion remains open. Clearing browser history alone does not permanently erase a document conversation. |
+| Deleted conversations could reappear | Chat deletion now calls `DELETE /conversations` for the active mode and session before clearing browser records. Workspace-wide deletion uses the same endpoint without a session ID. Server failures keep browser history available for retry; persistence tests cover failed writes and preserving the other mode. |
 | Untrusted Markdown could load external images | Chat and summary Markdown suppress images. The source inspector permits only page preview URLs on the configured DocuMind API. |
 | A mode switch could redirect private map excerpts | A map request now captures its privacy context and inference client before computing cluster labels. |
 | Concurrent ingestion could republish private chunks | In-process document updates and uploads now reject conflicts during a privacy change. The direct PostgreSQL path refuses to confirm a purge when its store is unavailable. Shared-worker and migration coordination remains open. |
