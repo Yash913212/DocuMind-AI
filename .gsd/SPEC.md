@@ -28,3 +28,6 @@ Give all seven workspace tools canonical named paths under /workspace with match
 
 ## Landing scroll choreography — FINALIZED
 Create an atlas-inspired scroll experience with chapter reading spines, staggered text reveals, settling document cards, subtle illustration parallax and page progress. Preserve the book introduction and all links and controls. Keep touch scrolling native, honor pause and reduced motion, clean up observers and ticker callbacks, and validate desktop/mobile navigation, content visibility, console, build, lint and types.
+
+## Book scroll motion redesign — FINALIZED
+Replace the book scroll transitions with reversible curved flight, distinct chapter reading angles, staggered page cascades, depth/shadow changes and unfolding evidence slips. Preserve the initial intro, reading controls, one canvas, pause/reduced-motion and WebGL fallback. Derive the pose from scroll position without a continuous idle render loop. Test endpoint continuity, mobile bounds, scroll reversal, pause, anchors, build, types and existing frontend checks.

@@ -7,6 +7,13 @@
   background: transparent; pointer-events: none;
 }
 .book-stage-docked .book-stage-grid, .book-stage-docked .book-atmosphere { display: none; }
+.landing .book-stage-docked::before {
+  content: ''; position: absolute; z-index: 1; pointer-events: none;
+  left: 22%; right: 16%; bottom: 10%; height: 9%;
+  background: radial-gradient(ellipse, #2a2a2a50, transparent 68%);
+  opacity: calc(.65 - var(--book-flight, 0) * .4);
+  transform: scale(calc(1 - var(--book-flight, 0) * .28));
+}
 .atlas-journey { max-width: 1600px; margin: auto; padding-inline: clamp(20px, 4vw, 68px); }
 .atlas-chapter {
   --visual-col: 1; --text-col: 2;
@@ -90,7 +97,7 @@
 .atlas-paperbook {
   width: min(84%, 115cqh); aspect-ratio: 1.45; position: relative;
   transform-style: preserve-3d;
-  transform: translateX(calc(-25% * var(--book-close, 1))) rotateZ(calc(-3deg + var(--book-bank, 0deg)));
+  transform: translateX(calc(-25% * var(--book-close, 1))) rotateZ(calc(-3deg + var(--book-bank, 0deg))) scale(calc(1 + var(--book-depth, 0)));
 }
 .atlas-static { container-type: size; }
 .atlas-static-spread { display: flex; width: 100%; height: 100%; filter: drop-shadow(3px 6px 6px #0004); }
@@ -144,7 +151,7 @@
   display: grid; grid-template-columns: minmax(0, 1fr); min-height: min-content;
   place-items: end center; pointer-events: none; perspective: 650px;
   opacity: var(--extract, 0); transform-origin: center bottom;
-  transform: translate(-50%,calc((1 - var(--extract,0)) * 105%)) scale(calc(.55 + var(--extract,0) * .45));
+  transform: translate(-50%,calc((1 - var(--extract,0)) * 45%)) rotateX(calc((1 - var(--extract,0)) * -16deg)) scale(calc(.92 + var(--extract,0) * .08));
 }
 .extract-slip { grid-area: 1/1; width: fit-content; min-width: 0; max-width: 100%; overflow-wrap: anywhere; transform-origin: center bottom; }
 .extract-slip > div {

@@ -173,6 +173,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
 
   const replay = () => {
     if (reduced || sitePaused || mode === 'fallback') return;
+    Object.assign(motion.current, { pitch: 0, yaw: 0, roll: 0, zoom: 0, turnProgress: 0, turnStrength: 0 });
     window.scrollTo({ top: 0, behavior: 'instant' });
     stage.current?.style.removeProperty('transform');
     motion.current.time = 0; motion.current.scroll = 0; motion.current.close = 0; motion.current.leafLift = 0; motion.current.reveal = 0; motion.current.insight = 0; motion.current.flight = 0; motion.current.bank = 0; motion.current.fan = 0; motion.current.drift = 0; motion.current.invalidate?.(); setChapter(0); setPaused(false); setMode('loading'); onActiveChange(true);

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { drawAtlasPlate } from './atlasPlate';
 import type { LeafId, AtlasLeaf } from './atlasWalkthrough';
 import { coverAngle, ramp, type CinemaMotion } from './timeline';
+import { pageCascade } from './bookScrollMotion';
 
 const SILVER = '#C0C0C0', CHARCOAL = '#2A2A2A', RED = '#E10600';
 const worldOffset = (t: number) => -36 * ramp(t, 14.2, 16);
@@ -47,8 +48,12 @@ function TurningPage({ index, texture, plate, motion }: { plate?: THREE.Texture;
     if (back.current) back.current.map = plate && motion.current.scroll > .45 ? plate : reverse;
     const opening = coverAngle(motion.current);
     const stagger = t >= 16 ? ramp(opening, .06 + index * .08, .89 + index * .03) : 1;
-    const turn = ramp(t, 5.2 + index * .65, 7.6 + index * .65) * stagger * (1 - motion.current.fan * (.10 + index * .14));
+    const ripple = pageCascade(motion.current.turnProgress ?? 0, index, motion.current.turnStrength ?? 0);
+    const baseTurn = ramp(t, 5.2 + index * .65, 7.6 + index * .65) * stagger * (1 - motion.current.fan * (.10 + index * .14));
+    const turn = Math.max(0, baseTurn - ripple * .48);
     pivot.current.rotation.y = -turn * Math.PI * .985;
+    pivot.current.rotation.z = Math.sin(index + (motion.current.turnProgress ?? 0) * Math.PI * 2) * ripple * .055;
+    pivot.current.position.z = .24 + index * .009 + ripple * .14;
     if (turn === previousTurn.current) return;
     previousTurn.current = turn;
     const position = geometry.attributes.position;
@@ -111,12 +116,12 @@ function RagBook({ step, motion, cover, indexPage, page, readingPage, plate, sti
     const { reveal, insight } = motion.current;
     if (spine.current) spine.current.opacity = .85 * scroll * (1 - motion.current.close);
     const zoom = finish * (.45 + scroll * .17) - flight * .22;
-    book.current.scale.setScalar(.78 + emerge * .22 + zoom - reveal * .27);
+    book.current.scale.setScalar(.78 + emerge * .22 + zoom - reveal * .27 + (motion.current.zoom ?? 0));
     book.current.position.set(open * 1.44 * book.current.scale.x, .72 - finish * .16 + drift * .08 - reveal * 1.0, worldOffset(t));
     book.current.rotation.set(
-      -.16 + open * .09 + flight * .30 - insight * .29,
-      -.5 + emerge * .18 + open * .23 + bank * .58 + drift * .09,
-      -.10 + open * .08 - bank * .20 + drift * .035,
+      -.16 + open * .09 + flight * .30 - insight * .29 + (motion.current.pitch ?? 0),
+      -.5 + emerge * .18 + open * .23 + bank * .58 + drift * .09 + (motion.current.yaw ?? 0),
+      -.10 + open * .08 - bank * .20 + drift * .035 + (motion.current.roll ?? 0),
     );
     hinge.current.rotation.y = -open * Math.PI * 1.02;
     hinge.current.position.z = .32 - open * .17;
@@ -324,7 +329,7 @@ function World({ settled, step, still, leaf, motion, images, onReady, onError, c
       rim.current.intensity = 2.5 + sweep * 2 + motion.current.insight * .65;
       rim.current.position.x = 4 - 7 * sweep;
     }
-    camera.position.set(Math.sin(dive * Math.PI) * .25 + motion.current.bank * .4, .5 + motion.current.insight * 1.35, fit + (1 - approach) * 2 - dive * 36);
+    camera.position.set(Math.sin(dive * Math.PI) * .25 + motion.current.bank * .4 + (motion.current.yaw ?? 0) * .18, .5 + motion.current.insight * 1.35, fit + (1 - approach) * 2 - dive * 36);
     camera.lookAt(0, .5, camera.position.z - 15);
     if (!ready.current) { ready.current = true; onReady(); }
   });

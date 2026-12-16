@@ -32,10 +32,10 @@ export function BookExhibit({ step, reading, paused }: { step: LeafId; reading: 
     <div className="extract-stem" />
     <AnimatePresence initial={false} mode="sync">
       <motion.div key={key} className="extract-slip"
-        initial={animated ? { opacity: 0, y: 24, rotateX: -32, scale: .82 } : false}
-        animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
-        exit={{ opacity: 0, y: animated ? 19 : 0, scale: animated ? .82 : 1 }}
-        transition={{ duration: animated ? .32 : 0 }}>
+        initial={animated ? { opacity: 0, x: -18, y: 8, rotateX: -12, rotateZ: -3, scale: .98 } : false}
+        animate={{ opacity: 1, x: 0, y: 0, rotateX: 0, rotateZ: 0, scale: 1 }}
+        exit={{ opacity: 0, x: animated ? 24 : 0, y: 0, rotateZ: animated ? 2 : 0 }}
+        transition={{ duration: animated ? .44 : 0, ease: [.22, 1, .36, 1] }}>
         <Specimen step={step} reading={reading} />
       </motion.div>
     </AnimatePresence>
