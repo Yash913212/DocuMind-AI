@@ -107,6 +107,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
+FOLLOWUP_TIMEOUT_SECONDS = 3.0
 
 # ── Global State ──
 qa_chain = None
@@ -348,7 +349,12 @@ async def chat(request: ChatRequest):
         r"(?:(?:please|can you|could you|give me|show me|provide|what is|what's)\s+)*"
         r"(?:a |the |brief |short |overall )*(?:summary|summari[sz]e|recap|overview)"
         r"(?: (?:them|it|everything|please|for me|of them|of it))*[?!. ]*", request.query.strip(), re.I))
-    if not private_user_context and (inventory or (is_summary and (plural_summary or (generic_summary and not target_document)))):
+    has_private_history = active_mode == "private" and any(
+        m.role == "user" and m.content.strip() for m in (request.history or [])
+    )
+    if inventory or (is_summary and (plural_summary or (
+        generic_summary and not target_document and not has_private_history
+    ))):
         names = await asyncio.to_thread(indexed_names)
         return StreamingResponse(catalog_events(names, is_summary, answer_llm), media_type="text/event-stream")
 
@@ -616,14 +622,17 @@ async def chat(request: ChatRequest):
                 f"Based on the following conversation and answer, suggest 3 short follow-up questions the user could ask. "
                 f"Return ONLY a JSON array of strings.\n\nAnswer: {full_answer}\n\nQuestions:"
             )
-            sug_result = await asyncio.to_thread(answer_llm.invoke, suggestion_prompt)
+            sug_result = await asyncio.wait_for(
+                answer_llm.ainvoke(suggestion_prompt), timeout=FOLLOWUP_TIMEOUT_SECONDS
+            )
             sug_text = sug_result.content if hasattr(sug_result, "content") else str(sug_result)
             match = re.search(r"\[.*\]", sug_text, re.DOTALL)
-            suggestions = (
-                json.loads(match.group(0))
-                if match
-                else ["Can you elaborate?", "What are the key takeaways?", "Tell me more."]
-            )
+            suggestions = json.loads(match.group(0)) if match else []
+            if not isinstance(suggestions, list) or not suggestions or any(
+                not isinstance(item, str) or not item.strip() for item in suggestions
+            ):
+                raise ValueError("Invalid follow-up questions")
+            suggestions = [item.strip()[:200] for item in suggestions[:3]]
         except Exception:
             suggestions = ["Can you elaborate?", "What are the key takeaways?", "Tell me more."]
 

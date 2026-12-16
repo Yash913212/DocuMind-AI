@@ -200,6 +200,61 @@ class PrivacyRouteTests(SensitiveContentTests):
         self.assertIn("balance is 100", captured[0]["context"][0].page_content)
         inventory.assert_not_called()
 
+    def test_private_inventory_uses_the_catalog_even_with_prior_personal_information(self):
+        set_privacy_mode("private")
+        with patch.object(api, "resolve_target_document", return_value=None), \
+             patch.object(api, "indexed_names", return_value=["private.pdf"]) as inventory, \
+             patch.object(api, "classify_query_type") as classify:
+            for history in ([], [{"role": "user", "content": "My balance is 100."}]):
+                response = self.client.post("/chat", json={
+                    "query": "What are the documents?", "privacy_mode": "private", "history": history,
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("private.pdf", response.text)
+                self.assertIn('"query_type": "inventory"', response.text)
+                self.assertNotIn("normal.pdf", response.text)
+                self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertEqual(inventory.call_count, 2)
+            classify.assert_not_called()
+            self.model.invoke.assert_not_called()
+
+    def test_private_summary_without_pasted_history_uses_the_catalog(self):
+        set_privacy_mode("private")
+        with patch.object(api, "resolve_target_document", return_value=None), \
+             patch.object(api, "indexed_names", return_value=[]) as inventory:
+            response = self.client.post("/chat", json={"query": "Summarize", "privacy_mode": "private"})
+        inventory.assert_called_once()
+        self.assertIn("no indexed documents", response.text)
+
+    def test_stalled_followups_are_cancelled_and_the_answer_finishes(self):
+        set_privacy_mode("private")
+        cancelled = []
+
+        async def stalled_followups(prompt):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.append(True)
+
+        async def answer(inputs):
+            yield "The supplied balance is 100."
+
+        chain = Mock()
+        chain.astream = answer
+        self.model.ainvoke = AsyncMock(side_effect=stalled_followups)
+        with patch.object(api, "FOLLOWUP_TIMEOUT_SECONDS", 0.01), \
+             patch.object(api, "resolve_target_document", return_value=None), \
+             patch.object(api.hybrid_retriever, "retrieve", new_callable=AsyncMock, return_value=[]), \
+             patch.object(api, "qa_chain_technical", chain), \
+             patch.object(api, "classify_query_type", return_value="factual"):
+            response = self.client.post("/chat", json={"query": "My balance is 100. Explain it.", "privacy_mode": "private"})
+        self.assertEqual(cancelled, [True])
+        events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+        self.assertIn("supplied balance is 100", response.text)
+        self.assertEqual(events[-1]["type"], "end")
+        self.assertEqual(events[-1]["suggestions"], ["Can you elaborate?", "What are the key takeaways?", "Tell me more."])
+        self.model.ainvoke.assert_awaited_once()
+
     def test_mode_conflict_has_cors_headers(self):
         self.client.get("/mode")  # Build the ASGI middleware stack.
         layer = api.app.middleware_stack
