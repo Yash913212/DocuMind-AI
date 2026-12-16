@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw
 root=Path(__file__).resolve().parents[2]
 doc=pymupdf.open(root/'output/pdf/DocuMind-AI-Project-Guide.pdf')
 assert len(doc)==16
-out=root/'tmp/pdfs';out.mkdir(exist_ok=True)
+out=root/'tmp/pdfs';out.mkdir(parents=True,exist_ok=True)
 for i,page in enumerate(doc):
  page.get_pixmap(matrix=pymupdf.Matrix(1.15,1.15)).save(out/f'page-{i+1:02}.png')
  for block in page.get_text('blocks'):

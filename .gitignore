@@ -58,3 +58,8 @@ Thumbs.db
 .agents/
 .superpowers/
 skills-lock.json
+
+# Local runtime logs, audit snapshots, and regenerated PDF review images
+/*.log
+/production-*-audit.json
+/tmp/pdfs/
