@@ -14,3 +14,10 @@ Logo navigation and project guide increment (20 November 2026): complete. Both w
 Intro transition refinement (21 November 2026): complete. Continuous scene and caption fades, curved sequential page turns, lifting blueprint panels, restrained archive passage, responsive camera fitting and synchronized canvas docking. Removed circular platform/tunnel sphere, final-frame size jump and repeated homepage text entrance. Intro controls exit before site navigation enters. Build/lint/types and eight browser workflow checks pass; final mobile handoff timing checked separately. Evidence: docs/qa/intro-refinement/review.md.
 
 RAG atlas content increment (21 November 2026): complete. Replaced mechanical book illustrations with separate RAG indexing and answering flowchart textures and a matching cover. Updated turning/floating pages, scroll story, workspace book and related decorative artwork. Build/lint/types and five browser checks pass; desktop/mobile and static-cover renders visually reviewed. Evidence: docs/qa/rag-book/review.md.
+
+## Local review readiness
+
+1. Unify API configuration, provide a review launcher and check the compiled website against the live server.
+2. Test Unicode scoring and grounded answers across selected files and library-wide retrieval.
+3. Improve the landing experience, document progress, chat evidence, privacy controls and map responsiveness.
+4. Verify the production build, regression tests, isolated workflows and the desktop and mobile browser experience. Record results in the local review guide.

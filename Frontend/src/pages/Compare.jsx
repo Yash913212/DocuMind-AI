@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useUI } from "../context/UIContext";
 import { useScrollEngine, useScrollerRef } from "../context/ScrollContext";
+import { printReport, comparisonReport } from "../utils/reviewEvidence";
 import { API_BASE } from "../config";
 import { CompareHistoryDrawer } from "../components/CompareHistoryDrawer";
 import {
@@ -27,7 +28,7 @@ import {
 export function Compare({ baseline = "" }) {
   const [scrollerRef] = useScrollerRef();
   const { lenis } = useScrollEngine();
-  const { openInspector, documents, isDocsLoading, privacyMode } = useUI();
+  const { openInspector, documents, isDocsLoading, privacyMode, beginActivity, updateActivity } = useUI();
   const [chosenA, setDocA] = useState(baseline);
   const [chosenB, setDocB] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -91,6 +92,7 @@ export function Compare({ baseline = "" }) {
     pendingRequest.current?.abort();
     const controller = new AbortController();
     pendingRequest.current = controller;
+    const operation = beginActivity("compare", "Matching passages");
     try {
       const res = await fetch(`${API_BASE}/compare`, {
         method: "POST",
@@ -107,6 +109,7 @@ export function Compare({ baseline = "" }) {
       const data = await res.json();
       if (controller.signal.aborted) return;
       setResult(data);
+      updateActivity(operation, { phase: "done", label: "Comparison ready" });
       const { entry, entries } = saveCompareEntry({
         doc_a: docA,
         doc_b: docB,
@@ -117,6 +120,7 @@ export function Compare({ baseline = "" }) {
       setActiveHistoryId(entry?.id || null);
       if (!entry) setError('The comparison is ready, but browser storage is full or unavailable. This result was not saved to history.');
     } catch (err) {
+      updateActivity(operation, { phase: "error", label: "Comparison stopped" });
       if (controller.signal.aborted) return;
       setError(err.message || "Could not compare these files. Check the document service and try again.");
     } finally {
@@ -266,6 +270,7 @@ export function Compare({ baseline = "" }) {
           </div>
         )}
 
+        {result && <button className="studio-button" onClick={() => printReport("DocuMind comparison", comparisonReport(result))}>Print findings / Save PDF</button>}
         {result && <ComparisonResults key={activeHistoryId || 'current'} result={result} onInspect={openInspector} />}
       </main>
 

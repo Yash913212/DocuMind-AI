@@ -21,6 +21,11 @@ from backend.sensitive_content import (
 
 
 class SensitiveContentTests(unittest.TestCase):
+    def test_regional_private_records(self):
+        for text in ["నా పిన్", "ఇంటి చిరునామా", "ఆధార్ నంబర్", "खाता संख्या", "வீட்டு முகவரி"]:
+            self.assertTrue(contains_sensitive_content(text), text)
+        self.assertFalse(contains_sensitive_content("నీటి పంపు ఒత్తిడి 25 బార్."))
+
     def setUp(self):
         set_request_privacy_mode(None)
         set_privacy_mode("normal")
@@ -62,6 +67,18 @@ class SensitiveContentTests(unittest.TestCase):
         set_privacy_mode("normal")
         self.assertEqual(local_vision(get_privacy_mode), "private")
         self.assertEqual(get_privacy_mode(), "normal")
+
+    def test_map_excludes_entire_restricted_documents(self):
+        from backend.sensitive_content import screen_map_documents
+        @screen_map_documents
+        def rows():
+            return dict(documents=["Intro", "Public data", "Bank statement"],
+                        metadatas=[{"source": f} for f in ("a", "b", "a")],
+                        embeddings=[[1], [2], [3]], ids=["1", "2", "3"])
+        self.assertEqual(rows(), dict(documents=["Public data"], metadatas=[{"source": "b"}],
+                                     embeddings=[[2]], ids=["2"], restricted=True))
+        set_privacy_mode("private")
+        self.assertEqual(len(rows()["documents"]), 3)
 
     def test_legacy_index_cannot_supply_sensitive_content_in_normal_mode(self):
         @screen_index_results
@@ -137,14 +154,24 @@ class PrivacyRouteTests(SensitiveContentTests):
             self.assertEqual(self.client.post("/chat", json={"query": "Explain this", "document": hidden}).status_code, 404)
             self.assertEqual(self.client.post("/compare", json={"doc_a": hidden, "doc_b": hidden}).status_code, 404)
 
+    def test_no_document_evidence_declines_without_generation(self):
+        with patch.object(api.hybrid_retriever, "retrieve", new_callable=AsyncMock, return_value=[]), \
+             patch.object(api, "classify_query_type", return_value="factual"), \
+             patch.object(api, "qa_chain_technical") as chain, patch.object(api, "DDGS") as web:
+            response = self.client.post("/chat", json={"query": "Describe the pump", "document": "normal.pdf"})
+        self.assertIn("couldn't find a supporting passage", response.text)
+        chain.astream.assert_not_called()
+        web.assert_not_called()
+
     def test_private_sensitive_question_reaches_private_processing(self):
         set_privacy_mode("private")
         chain = Mock()
         async def answer(inputs):
             yield "The provided details do not include an account balance."
         chain.astream = answer
+        evidence = Document(page_content="Bank statement for May.", metadata={"source": "private.pdf"})
         with patch.object(api, "resolve_target_document", return_value="private.pdf"), \
-             patch.object(api.hybrid_retriever, "retrieve", new_callable=AsyncMock, return_value=[]) as retrieve, \
+             patch.object(api.hybrid_retriever, "retrieve", new_callable=AsyncMock, return_value=[(evidence, 1.0)]) as retrieve, \
              patch.object(api, "qa_chain_technical", chain), \
              patch.object(api, "save_document_conversation"), \
              patch.object(api, "classify_query_type", return_value="factual"):
@@ -267,6 +294,16 @@ class PrivacyRouteTests(SensitiveContentTests):
             layer.active -= 1
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.headers.get("access-control-allow-origin"), api.CORS_ORIGINS[0])
+
+    def test_library_graph_uses_filtered_rows_without_a_second_unscoped_read(self):
+        rows = dict(ids=[], documents=[], metadatas=[], embeddings=[], restricted=True)
+        with patch("backend.knowledge_graph._GRAPH_CACHE", {}), \
+             patch.object(api.db_manager, "get_all_with_embeddings", return_value=rows), \
+             patch.object(api.db_manager, "get_all_chunks", side_effect=SensitiveContentError()) as unsafe:
+            response = self.client.get("/knowledge-graph")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"nodes": [], "edges": [], "restricted": True})
+        unsafe.assert_not_called()
 
     def test_legacy_sensitive_retrieval_never_falls_back_to_web(self):
         with patch.object(api, "classify_query_type", return_value="factual"), \

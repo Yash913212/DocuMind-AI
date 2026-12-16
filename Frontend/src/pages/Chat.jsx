@@ -30,6 +30,9 @@ import { copyText } from "../utils/clipboard";
 import remarkGfm from "remark-gfm";
 import toast from "react-hot-toast";
 import { API_BASE } from "../config";
+import { IndexingProgress } from "../components/IndexingProgress";
+import { LocalDictation } from "../components/LocalDictation";
+import { printReport, evidenceLabel } from "../utils/reviewEvidence";
 import {
   getStoredSessions,
   getActiveSessionId,
@@ -156,6 +159,7 @@ export function Chat() {
   const [technicalMode, setTechnicalMode] = useState(() => initialActive?.technicalMode !== undefined ? initialActive.technicalMode : true);
 
   const [input, setInput] = useState("");
+  const [webSearch, setWebSearch] = useState(false);
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -383,6 +387,7 @@ export function Chat() {
   useEffect(() => {
     if (prevPrivacyModeRef.current !== privacyMode) {
       prevPrivacyModeRef.current = privacyMode;
+      setWebSearch(false);
       const isPriv = privacyMode === "private";
       const fresh = createNewSession({
         title: isPriv ? "Private Session (Local routing)" : "New Conversation",
@@ -519,7 +524,7 @@ export function Chat() {
       let completed = false;
       for await (const data of readEventStream(response.body)) {
         if (data.type === 'progress') {
-          setUploadProgress({ phase: data.phase, percent: data.percent });
+          setUploadProgress({ phase: data.phase, percent: data.percent, detail: data.detail });
           updateActivity(operation, { phase: 'indexing', backendPhase: data.phase, percent: data.percent, label: data.phase, detail: data.detail || file.name });
         } else if (data.type === 'error') {
           throw new Error(data.message || 'Document indexing failed.');
@@ -549,11 +554,16 @@ export function Chat() {
     if (e) e.preventDefault();
     const query = forcedInput || input;
     if (!query.trim() || isLoading) return;
+    if (appHealth?.tone === "unavailable" || documentsError) {
+      toast.error("Reconnect your document library before asking a question.");
+      return;
+    }
     const targetDocument = forcedDocument || activeDocument;
     if (forcedDocument) setActiveDocument(forcedDocument);
     requestRef.current?.abort();
     const controller = new AbortController(); requestRef.current = controller;
     const operation = beginActivity("chat", "Requesting document context…", { detail: query });
+    const started = performance.now();
     let sourceCount = 0, answerText = "", lastVisualUpdate = 0;
 
     const newMsg = { role: "user", content: query, timestamp: new Date().toISOString() };
@@ -576,20 +586,21 @@ export function Chat() {
     // Ensure active session exists
     let activeId = forcedDocument ? null : currentSessionId;
     if (!activeId) {
-      const fresh = createNewSession({ document: targetDocument, technicalMode });
+      const fresh = createNewSession({ document: targetDocument, technicalMode, privacyMode });
       activeId = fresh.id;
       setCurrentSessionId(activeId);
       setActiveSessionId(activeId);
     }
 
-    // Persist user prompt immediately
-    saveSession({
-      id: activeId,
-      document: targetDocument,
-      technicalMode,
-      privacyMode,
-      messages: initialUpdated.map((m) => ({ ...m, isStreaming: false })),
+    // Keep a request-local transcript so React render retries and mode
+    // switches cannot save messages from a different conversation.
+    let reply = initialUpdated[initialUpdated.length - 1];
+    const transcript = () => [...conversationMessages, newMsg, reply];
+    const persist = () => saveSession({
+      id: activeId, document: targetDocument, technicalMode, privacyMode,
+      messages: [...conversationMessages, newMsg, { ...reply, isStreaming: false }],
     });
+    persist();
 
     try {
       const response = await fetch(`${API_BASE}/chat`, {
@@ -599,7 +610,8 @@ export function Chat() {
         body: JSON.stringify({ 
           query, 
           history,
-          session_id: currentSessionId,
+          session_id: activeId,
+          allow_web: privacyMode === "normal" && targetDocument === "ALL" && webSearch,
           document: targetDocument === "ALL" ? null : targetDocument,
           privacy_mode: privacyMode,
           technical_mode: technicalMode
@@ -614,6 +626,7 @@ export function Chat() {
       let completed = false;
       for await (const data of readEventStream(response.body)) {
         if (data.type === 'error' || (data.type === 'end' && data.status === 'error')) throw new Error(data.error || data.message || 'The model could not complete the answer.');
+        if (data.type === 'warning') toast(data.message);
         if (data.type === 'sources') {
           sourceCount = data.sources?.length || 0;
           updateActivity(operation, { phase: 'retrieved', sources: data.sources || [], label: sourceCount ? `${sourceCount} context sources retrieved` : 'No document sources returned' });
@@ -628,40 +641,26 @@ export function Chat() {
           setSuggestions(data.suggestions || []);
           updateActivity(operation, { phase: 'done', label: 'Answer received', answerPreview: answerText.slice(0, 160), detail: sourceCount ? 'Review the cited evidence in the conversation.' : 'No document evidence was returned for this answer.' });
         }
-        setMessages(prev => {
-          const copy = [...prev], last = { ...copy[copy.length - 1] };
-          if (data.type === 'sources') last.sources = data.sources || [];
-          if (data.type === 'content') last.content += data.token || '';
-          if (data.type === 'end') last.isStreaming = false;
-          copy[copy.length - 1] = last;
-          return copy;
-        });
+        if (data.type === 'sources') reply = { ...reply, sources: data.sources || [] };
+        if (data.type === 'content') reply = { ...reply, content: answerText };
+        if (data.type === 'end') reply = { ...reply, isStreaming: false, seconds: ((performance.now() - started) / 1000).toFixed(1) };
+        if (!controller.signal.aborted) setMessages(transcript());
       }
       if (!completed) throw new Error('The answer stream ended before completion. You can retry your question.');
     } catch (err) {
-      console.error(err);
-      updateActivity(operation, { phase: "error", label: "Answer interrupted", detail: err.message });
-      setMessages((prev) => {
-        const copy = [...prev];
-        const last = { ...copy[copy.length - 1] };
-        last.content += `\n\n*${err.message || "Unable to connect to the backend."}*`;
-        copy[copy.length - 1] = last;
-        last.isStreaming = false;
-        return copy;
-      });
+      const reason = controller.signal.aborted ? "Answer interrupted." : err.message || "Unable to connect to the backend.";
+      updateActivity(operation, { phase: "error", label: "Answer interrupted", detail: reason });
+      reply = { ...reply, content: reply.content + "\n\n*" + reason + "*", isStreaming: false };
+      if (!controller.signal.aborted) setMessages(transcript());
     } finally {
-      setIsLoading(false);
-      setMessages((latest) => {
-        saveSession({
-          id: activeId,
-          document: targetDocument,
-          technicalMode,
-          privacyMode,
-          messages: latest.map((m) => ({ ...m, isStreaming: false })),
-        });
-        setSessions(getStoredSessions());
-        return latest;
-      });
+      const saved = persist();
+      if (requestRef.current === controller) {
+        setIsLoading(false);
+        if (!controller.signal.aborted) {
+          if (!saved) toast.error("Browser history could not be saved. Check available storage.");
+          setSessions(getStoredSessions());
+        }
+      }
     }
   };
 
@@ -681,38 +680,10 @@ export function Chat() {
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleCitationClick = (source) => {
+  const handleCitationClick = (source, answer) => {
     if (!source) return;
-    beginActivity("source", "Source selected", { phase: "selected", detail: source.document || source.label, sources: [source] });
-    const presentation = getSourcePresentation(source);
-    
-    let content = `## Source: ${source.document || 'Unknown'}\n\n`;
-    if (presentation.canPreviewPage) {
-      content += `**Page:** Page ${source.page_number}\n\n`;
-    } else if (source.source_anchor) {
-      content += `**Location:** ${source.source_anchor}\n\n`;
-    } else if (source.page) {
-      content += `**Location:** ${source.page}\n\n`;
-    }
-    content += `**Type:** ${source.chunk_type || 'text'}\n\n`;
-    
-    if (source.section) content += `**Section:** ${source.section}\n\n`;
-    if (source.table_title) content += `**Table:** ${source.table_title}\n\n`;
-    if (source.figure_id) content += `**Figure:** ${source.figure_id}\n\n`;
-    
-    content += `---\n\n${source.text}`;
-    
-    if (source.image_path) {
-      // Create a markdown image link that calls the new page image endpoint
-      // Assuming the image path can be accessed or we can pass a URL to the API
-      // For now, let's just indicate there's an image. Inspector handles markdown.
-      // If we have a page number, we can construct the URL to the new endpoint.
-      if (presentation.canPreviewPage) {
-        content += `\n\n![Page Image](${API_BASE}/documents/${encodeURIComponent(source.document)}/pages/${source.page_number})`;
-      }
-    }
-    
-    openInspector(content);
+    beginActivity("source", "Source selected", { phase: "selected", detail: source.document, sources: [source] });
+    openInspector({ source, answer });
   };
 
   const isComposerMinimized =
@@ -763,6 +734,10 @@ export function Chat() {
             fileInputRef.current?.click();
           }}><Paperclip size={16} /><span className="desk-action-label">Attach file</span></button>
         <span className="desk-shortcut">Shift + Enter for a new line</span>
+        {!isLoading && !isUploading && <LocalDictation key={privacyMode} onText={text => {
+          setInput(previous => [previous, text].filter(Boolean).join(" "));
+          textareaRef.current?.focus();
+        }} />}
         {isLoading && <CompassSpinner isSpinning />}
         <button className="desk-send" type="submit" aria-label="Send question" disabled={!input.trim() || isLoading || isUploading}><span className="desk-action-label">Send</span> <ArrowUp size={16} /></button>
       </div>
@@ -802,6 +777,10 @@ export function Chat() {
         <button type="button" role="switch" aria-label="Technical mode" aria-checked={technicalMode} onClick={() => setTechnicalMode(!technicalMode)}>
           <ListChecks size={17} />Technical mode <strong>{technicalMode ? "On" : "Off"}</strong>
         </button>
+        {privacyMode === "normal" && activeDocument === "ALL" && <>
+          <button type="button" role="switch" aria-checked={webSearch} onClick={() => setWebSearch(!webSearch)}>Include web search <strong>{webSearch ? "On" : "Off"}</strong></button>
+          <p className="px-2 pb-2 text-sm">When enabled, all-library questions may be sent to a search provider.</p>
+        </>}
         <button onClick={() => { setToolsOpen(false); setIsHistoryOpen(true); }}><Clock size={17} />Conversation history</button>
         <button onClick={() => { setToolsOpen(false); setIsSummaryModalOpen(true); }}><Sparkles size={17} />Summarize conversations</button>
       </StudioDialog>
@@ -985,8 +964,18 @@ export function Chat() {
                   m.sources &&
                   m.sources.length > 0 &&
                   !m.isStreaming && (
-                    <EvidenceSources sources={m.sources} onClick={handleCitationClick} />
+                    <EvidenceSources sources={m.sources} onClick={source => handleCitationClick(source, m.content)} />
                   )}
+
+                {m.role === "assistant" && !m.isStreaming && m.content && (
+                  <div className="answer-receipt">
+                    {m.seconds && <span>{evidenceLabel(m)} · {m.seconds} s</span>}
+                    <button type="button" onClick={() => printReport("DocuMind AI", [
+                      messages[i - 1]?.role === "user" ? messages[i - 1].content : "", m.content,
+                      ...(m.sources || []).map((s, j) => `[${j + 1}] ${s.document} · ${getSourcePresentation(s).locationLabel}\n${s.text || ""}`)
+                    ].filter(Boolean).join("\n\n"))}>Print / Save PDF</button>
+                  </div>
+                )}
 
                 {m.isStreaming && (
                   <span className="response-streaming" aria-label="Answer streaming"><i/><i/><i/></span>
@@ -1003,12 +992,7 @@ export function Chat() {
             className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-ink/80 backdrop-blur-md rounded-xl m-4 border border-brass/10"
           >
             <div className="ingestion-scan" aria-hidden="true"><UploadCloud size={46} strokeWidth={1}/><span /></div>
-            <h3 className="font-hero text-2xl text-brass mb-2 tracking-wider">
-              {uploadProgress.phase?.toUpperCase() || "PROCESSING"}
-            </h3>
-            <div className="font-data-mono text-fog tracking-widest text-sm">
-              {Math.round(uploadProgress.percent)}% · Waiting for indexing confirmation
-            </div>
+            <IndexingProgress progress={uploadProgress} />
           </motion.div>
         )}
 

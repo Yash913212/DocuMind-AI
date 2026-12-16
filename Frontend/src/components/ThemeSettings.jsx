@@ -8,7 +8,8 @@ import { API_BASE } from "../config";
 
 export function ThemeSettings({ isOpen, onClose }) {
   const { themeMode, triggerThemeTransition, accent, setAccent } = useTheme();
-  const { privacyMode, setPrivacyMode, isModeLoading, documents } = useUI();
+  const { privacyMode, setPrivacyMode, isModeLoading, documents, timings, documentsError, isDocsLoading, appHealth } = useUI();
+  const unavailable = documentsError || isDocsLoading;
   const [vectorBackend, setVectorBackend] = useState(null);
 
   const stats = React.useMemo(() => ({
@@ -18,16 +19,16 @@ export function ThemeSettings({ isOpen, onClose }) {
 
   useEffect(() => {
     if (isOpen) {
-      fetch(`${API_BASE}/system/architecture`)
+      const controller = new AbortController();
+      fetch(`${API_BASE}/system/architecture`, {signal: controller.signal})
         .then(res => (res.ok ? res.json() : null))
         .then(arch => {
-          if (arch?.vector_backend) {
-            setVectorBackend(arch.vector_backend);
-          }
+          if (!controller.signal.aborted) setVectorBackend(arch?.vector_backend || null);
         })
-        .catch(() => {});
+        .catch(() => { if (!controller.signal.aborted) setVectorBackend(null); });
+      return () => controller.abort();
     }
-  }, [isOpen]);
+  }, [isOpen, privacyMode]);
 
   const accents = [
     { id: "red", name: "Signal Red", color: "bg-[#E10600]" },
@@ -59,12 +60,12 @@ export function ThemeSettings({ isOpen, onClose }) {
               <div className="grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-fog/10">
                 <div className="flex flex-col items-center p-2 bg-ink rounded-lg border border-fog/5">
                   <Database size={14} className="text-moss mb-1" />
-                  <span className="font-data-mono text-sm text-parchment">{stats.docs}</span>
+                  <span className="font-data-mono text-sm text-parchment">{unavailable ? "—" : stats.docs}</span>
                   <span className="font-ui-label text-[10px] text-fog uppercase tracking-widest mt-1">Docs</span>
                 </div>
                 <div className="flex flex-col items-center p-2 bg-ink rounded-lg border border-fog/5">
                   <Layers size={14} className="text-rust mb-1" />
-                  <span className="font-data-mono text-sm text-parchment">{stats.chunks}</span>
+                  <span className="font-data-mono text-sm text-parchment">{unavailable ? "—" : stats.chunks}</span>
                   <span className="font-ui-label text-[10px] text-fog uppercase tracking-widest mt-1">Chunks</span>
                 </div>
               </div>
@@ -79,6 +80,12 @@ export function ThemeSettings({ isOpen, onClose }) {
               </div>
             </div>
 
+            <details className="review-timings">
+              <summary>Connection and recent processing times</summary>
+              <p>{appHealth?.label || "Checking connection"} · {API_BASE}</p>
+              {Object.entries({upload: "Indexing", chat: "Answer", compare: "Comparison", questions: "Study deck"}).map(([key, label]) =>
+                <div key={key}><span>{label}</span><strong>{timings[key] == null ? "—" : timings[key].toFixed(1) + " s"}</strong></div>)}
+            </details>
             {/* Privacy Mode Toggle */}
             <div className="mb-5">
               <div className="flex items-center justify-between mb-2">
@@ -130,7 +137,7 @@ export function ThemeSettings({ isOpen, onClose }) {
               <p className="text-[10px] text-fog/80 leading-relaxed">
                 {privacyMode === "private"
                   ? "Private sources use the configured local inference and retrieval services."
-                  : "🌐 Normal: Multimodal RAG with cloud fallback chains & web augmentation."}
+                  : "Normal mode can use configured cloud providers. Web search is optional in Chat tools."}
               </p>
             </div>
 

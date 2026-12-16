@@ -5,6 +5,7 @@ and removes only its own files before restoring the original mode.
 """
 import argparse
 import json
+import os
 import time
 import uuid
 
@@ -14,8 +15,9 @@ import requests
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", default="http://127.0.0.1:8000")
+    parser.add_argument("--base", default="http://127.0.0.1:9000")
     parser.add_argument("--allow-workspace-changes", action="store_true", required=True)
+    parser.add_argument("--large-pdf", action="store_true")
     args = parser.parse_args()
     base = args.base.rstrip("/")
     prefix = "review-" + uuid.uuid4().hex[:8]
@@ -70,7 +72,12 @@ def main():
         assert call("GET", "/documents/" + a + "/conversations").json()
         call("DELETE", "/conversations", params={"session_id": prefix + "-chat", "privacy_mode": "normal"})
         assert not call("GET", "/documents/" + a + "/conversations").json()
-        passed("real local chat, sources, saved history and persisted deletion")
+        passed("local chat, sources, saved history and persisted deletion")
+        general = events(call("POST", "/chat", json={"query": "State the motor supply voltage.", "document": a,
+                                                     "technical_mode": False, "privacy_mode": "normal"}))
+        assert general[0]["query_type"] is None and general[0]["sources"]
+        assert general[-1]["type"] == "end" and "480" in "".join(e.get("token", "") for e in general)
+        passed("general mode retrieval and local model answer")
         deck = call("POST", "/quiz", json={"document": a, "kind": "flashcards", "count": 3}).json()
         assert 1 <= len(deck) <= 3 and all(card["front"] and card["back"] for card in deck)
         call("POST", "/quiz", expected=422, json={"document": a, "count": 0})
@@ -82,7 +89,14 @@ def main():
         doc = pymupdf.open()
         page = doc.new_page()
         page.insert_text((50, 80), "Review manual: Pump pressure 25 bar. Motor supply 480 V.", fontsize=18)
-        pdf = upload("-manual.pdf", doc.tobytes(), language="eng")
+        if args.large_pdf:
+            # Exercise the byte limit independently of page count or OCR work.
+            doc.embfile_add("fixture.bin", os.urandom(20 * 1024 * 1024))
+        payload = doc.tobytes()
+        if args.large_pdf:
+            assert len(payload) >= 20 * 1024 * 1024
+        pdf = upload("-manual.pdf", payload, language="eng")
+        passed(f"Indexed PDF of {len(payload)} bytes")
         preview = call("GET", "/documents/" + pdf + "/pages/1")
         assert preview.headers["content-type"].startswith("image/")
         image = page.get_pixmap(matrix=pymupdf.Matrix(2, 2)).tobytes("png")

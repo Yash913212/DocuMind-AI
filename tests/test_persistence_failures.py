@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi.testclient import TestClient
+from langchain_core.documents import Document
 from backend import api, conversation_manager as conversations, privacy_manager
 from backend.config import set_privacy_mode, set_request_privacy_mode
 from backend.database import DatabaseManager
@@ -141,10 +142,11 @@ class PersistenceFailureTests(unittest.TestCase):
         chain.astream = answer
         model = Mock()
         model.invoke.return_value = Mock(content="[]")
+        evidence = Document(page_content="The pump runs at 24V.", metadata={"source": "manual.pdf"})
         with patch.object(api, "llm_instance", model), \
              patch.object(api, "qa_chain_technical", chain), \
              patch.object(api, "classify_query_type", return_value="factual"), \
-             patch.object(api.hybrid_retriever, "retrieve", new_callable=AsyncMock, return_value=[]), \
+             patch.object(api.hybrid_retriever, "retrieve", new_callable=AsyncMock, return_value=[(evidence, 1.0)]), \
              patch.object(api, "DDGS") as web, \
              patch.object(api, "save_document_conversation", side_effect=StorageOperationError("disk failure")):
             web.return_value.text.return_value = []

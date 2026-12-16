@@ -19,7 +19,7 @@
   --visual-col: 1; --text-col: 2;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr);
   gap: clamp(30px, 5vw, 88px); position: relative; align-items: start;
-  padding-block: clamp(52px, 10svh, 108px); border-bottom: 1px solid #2a2a2a35;
+  padding-block: clamp(36px, 5svh, 62px); border-bottom: 1px solid #2a2a2a35;
 }
 .atlas-sequence:nth-child(even) .atlas-chapter { --visual-col: 2; --text-col: 1; grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); }
 .atlas-guide {
@@ -53,9 +53,9 @@
 .landing .atlas-annotation h3 { margin: 12px 0 8px; color: #2a2a2a; font: 500 clamp(23px, 2.5vw, 40px)/1.06 Georgia, serif; letter-spacing: -.035em; }
 .landing .atlas-annotation p { max-width: 47ch; font: 450 14px/1.6 'Manrope', sans-serif; color: #383838; }
 .atlas-sections { grid-row: 1; grid-column: var(--text-col); min-width: 0; }
-.landing .atlas-sections :is(.section,.knowledge-story) { width: 100%; max-width: none; margin: 0; padding: clamp(44px, 5vw, 84px) 0; }
+.landing .atlas-sections :is(.section,.knowledge-story) { width: 100%; max-width: none; margin: 0; padding: clamp(30px, 3vw, 50px) 0; }
 .landing .atlas-sections .knowledge-story { display: block; padding: 0; }
-.atlas-sections .story-chapter { min-height: 62svh; padding: 48px 2%; border-bottom: 1px solid #2a2a2a28; }
+.atlas-sections .story-chapter { min-height: 46svh; padding: 35px 2%; border-bottom: 1px solid #2a2a2a28; }
 .atlas-sections .story-chapter h2 { max-width: 19ch; }
 .atlas-sections .format-strip { padding: 25px; }
 .atlas-sections .format-inner, .atlas-sections .section-intro { align-items: start; flex-direction: column; gap: 20px; }
@@ -126,10 +126,10 @@
   .atlas-aperture { height: clamp(106px, 17svh, 148px); }
   .atlas-annotation { padding: 12px 6px; margin: 0; background: none; border: 0; }
   .atlas-annotation::before, .atlas-byline span:last-child { display: none; }
-  .atlas-byline { font-size: 8px; }
+  .atlas-byline { font-size: 10px; }
   .landing .atlas-annotation h3 { margin: 4px 0; font-size: 18px; }
-  .landing .atlas-annotation p { font-size: 11px; line-height: 1.4; }
-  .atlas-sections .story-chapter, .atlas-sections .story-chapter:first-child { min-height: 58svh; padding: 44px 0; }
+  .landing .atlas-annotation p { font-size: 12px; line-height: 1.45; }
+  .atlas-sections .story-chapter, .atlas-sections .story-chapter:first-child { min-height: 42svh; padding: 32px 0; }
   .atlas-sections :is(section[id], [id^="example-tab"], #source-preview) { scroll-margin-top: max(240px, calc(17svh + 110px)); }
   .final-inner { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .atlas-shelf { width: min(100%, 320px); height: 220px; margin-inline: auto; }
@@ -189,7 +189,7 @@
 .living-thread { position:fixed; inset:0; width:100%; height:100%; z-index:11; pointer-events:none; }
 .living-thread path { fill:none; stroke:var(--brand-red); stroke-width:1.25px; opacity:0; stroke-dasharray:.012 .012; transition:opacity .16s; }
 .atlas-approach {
-  min-height:100svh; display:grid; align-content:center; justify-items:center;
+  min-height:76svh; display:grid; align-content:center; justify-items:center;
   margin: clamp(26px, 4vw, 66px) 0 0; padding: clamp(24px,4vw,70px); text-align:center;
   color:#c0c0c0; background:radial-gradient(ellipse at 50% 63%,#414140,#2a2a2a 53%);
 }
@@ -222,11 +222,12 @@
   .landing.cinema-active .hero-copy > .hero-action { opacity:clamp(0,calc(var(--intro-reveal,0)*2 - .7),1); }
 }
 @media(max-width:800px){
-  .book-extract { width:88%; top:2%; height:31%; }
+  .landing .atlas-guide .atlas-annotation h3 { font-size:clamp(16px,4vw,20px); line-height:1.15; }
+  .book-extract { width:88%; top:2%; height:26%; }
   .extract-slip > div,.ex-pair > div { padding:3px 5px; gap:1px; }
-  .extract-slip small { font-size:6px; }
+  .extract-slip small { font-size:8px; }
   .extract-slip b { font-size:12px; }
-  .extract-slip :is(span,dt,dd) { font-size:7px; }
+  .extract-slip :is(span,dt,dd) { font-size:9px; }
   .extract-slip .ex-drawing svg { width:60px; height:14px; }
   .book-stage-docked[data-dock="travel"] { clip-path:inset(0 0 0 0); }
   .living-thread { display:none; }
@@ -251,7 +252,7 @@
 @media(prefers-reduced-motion:reduce){.answer-path li { animation:none; }}
 .motion-paused .answer-path li { animation:none; }
 @media(max-width:800px) {
-  .book-stage-docked:not([data-scene="reading-room"]) .extract-slip > div > span { display:none; }
+  .book-stage-docked:not([data-scene="reading-room"]) .extract-slip :is(small,span,dl) { display:none; }
 }
 
 /* Confine the light to the illustration and keep evidence labels above it. */

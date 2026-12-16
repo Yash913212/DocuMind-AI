@@ -4,17 +4,19 @@
   "description": "DocuMind AI \u2014 Multimodal Engineering Document Intelligence",
   "private": true,
   "scripts": {
+    "review:start": "node scripts/run-python.cjs scripts/review-start.py",
     "review:check": "node scripts/run-python.cjs scripts/review-check.py",
-    "review:smoke": "node scripts/run-python.cjs scripts/review-smoke.py --allow-workspace-changes",
+    "review:smoke": "node scripts/run-python.cjs scripts/review-isolated.py",
+    "review:benchmark": "node scripts/run-python.cjs scripts/review-isolated.py --benchmark",
     "dev:frontend": "cd Frontend && npm run dev",
-    "dev:backend": "node scripts/run-python.cjs -m uvicorn api:app --reload --host 127.0.0.1 --port 8000",
+    "dev:backend": "node scripts/run-python.cjs -m uvicorn api:app --reload --host 127.0.0.1 --port 9000",
     "build:frontend": "cd Frontend && npm run build",
     "lint:frontend": "cd Frontend && npm run lint",
     "test:backend": "node scripts/run-python.cjs --test",
     "test:frontend": "cd Frontend && npm test",
     "test": "npm run test:backend && npm run test:frontend",
     "eval": "node scripts/run-python.cjs eval/evaluate_rag.py eval/golden_engineering_benchmark.jsonl",
-    "start": "node scripts/run-python.cjs -m uvicorn api:app --host 127.0.0.1 --port 8000",
+    "start": "node scripts/run-python.cjs -m uvicorn api:app --host 127.0.0.1 --port 9000",
     "demo:upload": "node scripts/run-python.cjs eval/upload_demo.py"
   },
   "keywords": [

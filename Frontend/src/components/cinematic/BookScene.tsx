@@ -330,7 +330,9 @@ function World({ settled, step, still, leaf, motion, images, onReady, onError, c
       rim.current.position.x = 4 - 7 * sweep;
     }
     camera.position.set(Math.sin(dive * Math.PI) * .25 + motion.current.bank * .4 + (motion.current.yaw ?? 0) * .18, .5 + motion.current.insight * 1.35, fit + (1 - approach) * 2 - dive * 36);
-    camera.lookAt(0, .5, camera.position.z - 15);
+    // Lift the opening shot above its captions, then return to the dock camera.
+    const captionLift = (1 - ramp(t, 16, 18)) * (aspect < 1 ? 1.65 : 1.05);
+    camera.lookAt(0, .5 - captionLift, camera.position.z - 15);
     if (!ready.current) { ready.current = true; onReady(); }
   });
   return <>

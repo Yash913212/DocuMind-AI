@@ -16,9 +16,9 @@ export const BookMagic = memo(function BookMagic() {
   return <svg className="book-magic" aria-hidden="true" viewBox="0 0 600 380" preserveAspectRatio="none">
     <defs>
       <linearGradient id="atlas-light" x1="0" y1="1" x2="0" y2="0">
-        <stop stopColor="#eb2610" stopOpacity="0" />
+        <stop stopColor="#e10600" stopOpacity="0" />
         <stop offset=".28" stopColor="#f24d19" />
-        <stop offset=".62" stopColor="#ffcd76" />
+        <stop offset=".62" stopColor="#ffb473" />
         <stop offset="1" stopColor="#fffbe2" stopOpacity="0" />
       </linearGradient>
       <path id="atlas-orbit" pathLength="1" d="M295 316C138 349 -12 245 90 162S279 125 315 18" />
@@ -31,7 +31,7 @@ export const BookMagic = memo(function BookMagic() {
         <use href="#atlas-orbit" className="magic-trace" stroke="#fff8d7" strokeWidth="3" strokeLinecap="round" strokeDasharray=".003 .025 .075 .397" />
       </g>
     </g>)}
-    <g className="magic-embers" fill="#ff822d">{sparks.slice(0, 18)}</g>
+    <g className="magic-embers" fill="#fb632a">{sparks.slice(0, 18)}</g>
     <g className="magic-stars" fill="#fffbd1">{sparks.slice(18)}</g>
   </svg>;
 });

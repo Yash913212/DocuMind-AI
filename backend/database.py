@@ -32,7 +32,7 @@ from backend.config import (
 )
 from backend.vectorstore.pgvector_store import PGVectorStore
 from backend.vectorstore.supabase_store import SupabaseVectorStore
-from backend.sensitive_content import require_safe_normal_content, screen_index_results
+from backend.sensitive_content import require_safe_normal_content, screen_index_results, screen_map_documents
 from backend.storage_errors import StorageOperationError
 
 logger = logging.getLogger(__name__)
@@ -470,7 +470,7 @@ class DatabaseManager:
             logger.error(f"Error getting chunks: {e}")
             return []
 
-    @screen_index_results
+    @screen_map_documents
     @synchronized_index
     def get_all_with_embeddings(self) -> Dict[str, List]:
         """Get all documents with their embeddings for 3D PCA visualization."""

@@ -17,7 +17,8 @@ class ChatRequest(BaseModel):
     query: str
     document: Optional[str] = None
     history: Optional[List[ChatMessage]] = None
-    technical_mode: bool = False
+    technical_mode: Optional[bool] = None
+    allow_web: bool = False
     privacy_mode: Optional[str] = None
     session_id: Optional[str] = Field(default=None, max_length=200)
 

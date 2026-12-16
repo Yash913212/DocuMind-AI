@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--api", default="http://127.0.0.1:8000")
+parser.add_argument("--api", default="http://127.0.0.1:9000")
 args = parser.parse_args()
 for document in sorted((Path(__file__).parent / "documents").glob("*.txt")):
     boundary = uuid.uuid4().hex

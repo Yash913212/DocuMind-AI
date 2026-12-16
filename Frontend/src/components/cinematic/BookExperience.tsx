@@ -36,6 +36,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
   const [loaded, setLoaded] = useState(0), [rendererReady, setRendererReady] = useState(false);
   const [chapter, setChapter] = useState(0), [paused, setPaused] = useState(false), [sound, setSound] = useState(false);
   const [compact, setCompact] = useState(false), [pageVisible, setPageVisible] = useState(true), [reduced, setReduced] = useState(false);
+  const [lightweight, setLightweight] = useState(false);
   const [readerOpen, setReaderOpen] = useState(false);
   const [folio, setFolio] = useState(0);
   const leaf = atlasPages[folio];
@@ -53,7 +54,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
   const unavailable = useCallback(() => { setReason('A quiet view of the atlas.'); finish(true); }, [finish]);
   const ready = useCallback(() => setRendererReady(true), []);
 
-  useBookDock(slot, stage, motion, active || !host, reduced || sitePaused, onStep);
+  useBookDock(slot, stage, motion, active || !host, reduced || sitePaused || lightweight, onStep);
   useLayoutEffect(() => {
     if (!active) slot.current?.closest<HTMLElement>('.landing')?.style.removeProperty('--intro-reveal');
   }, [active]);
@@ -61,7 +62,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)');
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    const constrained = media.matches || Boolean(connection?.saveData);
+    const constrained = media.matches || Boolean(connection?.saveData) || (navigator.hardwareConcurrency || 8) <= 2;
     // Synchronize browser-only preferences after hydration.
     // oxlint-disable-next-line react/set-state-in-effect
     setReduced(constrained); setCompact(innerWidth <= 800 || (navigator.hardwareConcurrency || 4) <= 4);
@@ -126,7 +127,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
     state.time = 0;
     const animation = gsap.timeline({ onComplete: () => finish() });
     timeline.current = animation;
-    animation.to(state, { time: INTRO_DURATION, duration: INTRO_DURATION, ease: 'none', onUpdate: () => {
+    animation.to(state, { time: INTRO_DURATION, duration: 10, ease: 'none', onUpdate: () => {
       const t = state.time;
       let index = 0; CHAPTERS.forEach((item, i) => { if (t >= item.at) index = i; }); if (index !== previousChapter) { previousChapter = index; setChapter(index); }
       if (hud.current) {
@@ -195,10 +196,10 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
   return <div className="book-slot" ref={slot} aria-label="Animated RAG atlas">
     {host && createPortal(<div ref={stage} className={`book-stage ${active ? 'book-stage-intro' : 'book-stage-docked'}`} aria-hidden="true">
       <div className="book-atmosphere" />
-      {!active && <BookMagic />}
-      {images.length === ASSETS.length && mode !== 'fallback' && <SceneBoundary onError={unavailable}><Suspense fallback={null}><BookScene settled={!active} step={step} still={reduced || sitePaused || !pageVisible} leaf={guideLeaf} motion={motion} images={images} onReady={ready} onError={unavailable} compact={compact} active={pageVisible && !paused && !sitePaused && mode === 'playing'} /></Suspense></SceneBoundary>}
-      {(mode === 'fallback' || (!rendererReady && !active)) && <div className="atlas-static"><div className="atlas-paperbook"><div className="atlas-static-spread"><img src={ASSETS[1]} alt="" /><div><small>{guideLeaf.chapter}</small><strong>{guideLeaf.title}</strong><p>{guideLeaf.note}</p></div></div><img className="atlas-static-cover" src={ASSETS[0]} alt="" /></div></div>}
-      {!active && <BookExhibit step={step} reading={reading} paused={sitePaused} />}
+      {!active && !sitePaused && !reduced && !lightweight && <BookMagic />}
+      {!lightweight && images.length === ASSETS.length && mode !== 'fallback' && <SceneBoundary onError={unavailable}><Suspense fallback={null}><BookScene settled={!active} step={step} still={reduced || sitePaused || !pageVisible} leaf={guideLeaf} motion={motion} images={images} onReady={ready} onError={unavailable} compact={compact} active={pageVisible && !paused && !sitePaused && mode === 'playing'} /></Suspense></SceneBoundary>}
+      {(lightweight || mode === 'fallback' || (!rendererReady && !active)) && <div className="atlas-static"><div className="atlas-paperbook"><div className="atlas-static-spread"><img src={ASSETS[1]} alt="" /><div><small>{guideLeaf.chapter}</small><strong>{guideLeaf.title}</strong><p>{guideLeaf.note}</p></div></div><img className="atlas-static-cover" src={ASSETS[0]} alt="" /></div></div>}
+      {!active && <BookExhibit step={step} reading={reading} paused={sitePaused || lightweight} />}
       <div className="book-stage-grid" />
     </div>, host)}
     {active && <div className={`cinema-hud ${paused ? "cinema-is-paused" : ""}`} ref={hud} role="dialog" aria-modal="true" aria-label="Beyond the pages cinematic introduction">
@@ -212,7 +213,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
       <div className="cinema-bottom"><span>{mode === 'loading' ? loaded < ASSETS.length ? `LOADING BOOK ARTWORK · ${Math.round(loaded / ASSETS.length * 100)}%` : 'PREPARING THE ATLAS' : paused ? 'EXPERIENCE PAUSED' : 'BEYOND THE PAGES'}</span><span>{String(chapter + 1).padStart(2, '0')} / {String(CHAPTERS.length).padStart(2, '0')}</span></div>
       <div className="cinema-track"><i /></div>
     </div>}
-    {!active && <><div className="book-slot-label"><span>THE RAG ATLAS</span><span>VOL. 01</span></div><div className="book-slot-bottom"><button className="atlas-read" aria-haspopup="dialog" onClick={() => setReaderOpen(true)}><BookOpen size={15} />Read the atlas</button>{reason && <span className="sr-only">{reason}</span>}{mode !== 'fallback' && <button onClick={replay} disabled={sitePaused} title={sitePaused ? "Enable motion to replay" : undefined}><RotateCcw size={12} /> {sitePaused ? "Motion paused" : "Replay experience"}</button>}</div></>}
+    {!active && <><div className="book-slot-label"><span>THE RAG ATLAS</span><span>VOL. 01</span></div><div className="book-slot-bottom"><button className="atlas-read" aria-haspopup="dialog" onClick={() => setReaderOpen(true)}><BookOpen size={15} />Read the atlas</button>{reason && <span className="sr-only">{reason}</span>}{mode !== 'fallback' && <button aria-pressed={lightweight} onClick={() => setLightweight(value => !value)}>{lightweight ? 'Restore 3D' : 'Lightweight view'}</button>}{mode !== 'fallback' && !lightweight && <button onClick={replay} disabled={sitePaused} title={sitePaused ? "Enable motion to replay" : undefined}><RotateCcw size={12} /> {sitePaused ? "Motion paused" : "Replay experience"}</button>}</div></>}
     <StudioDialog open={readerOpen} onClose={() => setReaderOpen(false)} labelledBy="atlas-reader-title" className="atlas-reader">
       <header><h2 id="atlas-reader-title">The RAG atlas</h2><button aria-label="Close atlas" onClick={() => setReaderOpen(false)}><X size={20} /></button></header>
       <div className="atlas-spread">

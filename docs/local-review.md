@@ -20,46 +20,64 @@ it is not authentication or isolation between multiple users.
 
 ## Start the app
 
-Keep Ollama running. In separate terminals at the repository root run:
+Run `npm run review:start` from the repository root after the one-time setup.
+The launcher uses cached models, starts missing services and builds the production
+website if port 3100 is free. It reuses existing listeners. Restart the services
+after code or configuration changes so you see the new build. Keep the terminal
+open. Ctrl+C stops the services the launcher started.
 
-```sh
-npm run dev:backend
-```
+Open [DocuMind](http://127.0.0.1:3100/) or go straight to the
+[document library](http://127.0.0.1:3100/workspace/documents). In another
+terminal, run `npm run review:check`. This verifies model availability, OCR,
+the library, the URL compiled into the website and the backend's response to
+the browser origin. Wait for **Backend online** and an enabled **Add document**.
+Use the refresh control to reconnect after restarting the API.
 
-```sh
-npm run dev:frontend
-```
-
-Open `http://127.0.0.1:3000`. The backend uses `http://127.0.0.1:8000`.
-Wait for document search to become ready; first startup can take longer while
-models load. Use `npm run review:check` to check services, OCR, and Ollama models.
-Custom ports can be supplied directly to `scripts/review-check.py` using
-`--base` and `--frontend`.
-
-For a frontend production build, stop the frontend development server, run
-`npm run build:frontend`, then `npm --prefix Frontend start`.
+If the targets differ, check `NEXT_PUBLIC_API_BASE_URL` in `Frontend/.env.local`
+and the legacy `VITE_API_BASE_URL`. Both should point to
+`http://127.0.0.1:9000` for this setup. Rebuild after editing them. For
+development, run `npm run dev:backend` and `npm run dev:frontend` separately
+and use `npm run review:check -- --frontend http://127.0.0.1:3000`.
 
 ## Verify before the review
+
+With Ollama running, run these one at a time. On low-memory machines, stop the
+preview first to avoid loading two copies of the document models.
 
 ```sh
 npm test
 npm run lint:frontend
 npm --prefix Frontend run typecheck
-npm run build:frontend
+npm run review:smoke
+npm run review:benchmark
 ```
 
-With the services running, `npm run review:smoke` exercises real upload, search,
-comparison, chat, study, image/PDF processing, and privacy workflows. It creates
-synthetic documents, temporarily switches the shared workspace mode, and attempts
-to remove its own fixtures afterward. Run it when no other operations are active.
-It requires the local models and can take several minutes. A failure or interrupted
-run can leave synthetic review files; inspect them before removal.
+The last two commands use temporary local Chroma libraries and synthetic files.
+They leave the active library and its privacy mode alone. Smoke testing includes
+a single-page PDF with an embedded payload to exercise the 20 MB upload path.
+A dense scanned book can take much longer. The benchmark uses four text files,
+20 questions including six in Telugu, and five searches across the whole library.
+It separately measures retrieval, citations, numbers with recognized units,
+word overlap and response time. The first model call may take several minutes.
+For the real Telugu OCR integration test in PowerShell, set
+`$env:DOCUMIND_OCR_INTEGRATION = "1"` before running `npm test`.
 
-Manually check Library upload and source preview, source-linked Chat answers,
-Compare matching/different passages and side-by-side contents, Study generation,
-Knowledge Map, and Architecture. Verify Normal files are hidden in Private mode
-and Private files are hidden in Normal mode. Test a synthetic credential document
-in both modes. Check the pause button, keyboard navigation, and a narrow viewport.
+## Suggested demonstration
+
+1. Show the book, then use **Skip intro** or **Lightweight view** on slow hardware.
+2. In Normal mode, upload both pump revisions from `eval/documents`. Check
+   indexing progress and any warnings. Compare the matching lines and the
+   changed pressure, 12 bar in A and 15 bar in B. Show the print or PDF option.
+3. Upload `demo-water-te.txt`, select it in Chat, and ask **ట్యాంకు సామర్థ్యం ఎంత?**
+   The supporting line reads **600 లీటర్లు**. Open the citation. For a separate
+   scanned PDF, select Telugu + English and inspect the original page.
+4. Use an indexed file to generate study questions, explore the knowledge map
+   and open Architecture. Settings shows recent operation times for this session.
+5. Use synthetic examples for the privacy demonstration. Show that Normal mode
+   declines a bank statement, then switch to Private mode and upload it there.
+   Switch back to confirm separation. Web search is opt-in in Normal mode.
+   Dictation appears only in browsers supporting on-device recognition and
+   needs a local speech pack and microphone permission.
 
 ## Limits to explain accurately
 
@@ -74,3 +92,16 @@ in both modes. Check the pause button, keyboard navigation, and a narrow viewpor
 - Private mode requires cached local models. Generated answers can be incorrect.
 - See `docs/security-review.md` for the recorded dependency risks and deployment
   assumptions. Public hosting requires additional authentication and user isolation.
+
+## Local verification on 16 December 2026
+
+With llama3.2:3b available locally, the 20-question synthetic benchmark retrieved
+the target passage and cited the expected source in 20 of 20 cases. The measured
+numbers and recognized units matched in 20 cases. The seven longer replies
+included additional words or reference labels, so 13 of 20 answers matched
+the normalized short reference exactly. Mean token F1 was 0.7515 overall and
+0.8036 across six Telugu questions. Mean retrieval precision was 0.8875.
+Mean time per question was 3.75 seconds on this run, excluding indexing.
+These results include direct extraction of unambiguous measurements where
+possible. They describe a small text dataset and do not predict OCR accuracy,
+cold-start latency or success on arbitrary documents.

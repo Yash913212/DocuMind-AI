@@ -8,6 +8,13 @@ workspaces, not separate authenticated user accounts. See
 [the local review guide](docs/local-review.md) for startup, readiness checks,
 workflow checks, and known limitations.
 
+After setup, run `npm run review:start` from the project root and open
+[the review website](http://127.0.0.1:3100/). Run `npm run review:check` in
+another terminal to verify the compiled API address, browser origin and model
+services. The backend listens on `127.0.0.1:9000`. Use this address for
+`NEXT_PUBLIC_API_BASE_URL` in `Frontend/.env.local` and rebuild after changes.
+The development instructions below use port 3000 for the frontend.
+
 ## Large document uploads
 
 The backend accepts files up to 50 MB by default (`MAX_UPLOAD_MB`), including
@@ -147,7 +154,7 @@ pip install -r requirements.txt
 python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
 
 # 5. Start the FastAPI backend
-python -m uvicorn api:app --reload --host 127.0.0.1 --port 8000
+python -m uvicorn api:app --reload --host 127.0.0.1 --port 9000
 ```
 
 ##### On Linux / macOS (Bash):
@@ -165,11 +172,11 @@ pip install -r requirements.txt
 python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
 
 # 5. Start the FastAPI backend
-python -m uvicorn api:app --reload --host 127.0.0.1 --port 8000
+python -m uvicorn api:app --reload --host 127.0.0.1 --port 9000
 ```
 
-* Backend will be active at: **`http://127.0.0.1:8000`**
-* Interactive Swagger API documentation: **`http://127.0.0.1:8000/docs`**
+* Backend will be active at: **`http://127.0.0.1:9000`**
+* Interactive Swagger API documentation: **`http://127.0.0.1:9000/docs`**
 
 ---
 
@@ -204,6 +211,10 @@ Open your browser and navigate to:
 ---
 
 ### 🧪 Synthetic Demo Data & Automated Evaluation
+
+Run `npm run review:smoke` and `npm run review:benchmark` separately with Ollama
+running for isolated checks. The following commands instead use the active
+workspace and can add documents and conversation history.
 
 * **Upload Demo Examples**:
   Once the backend is running, upload the included engineering test documents:
@@ -1012,11 +1023,17 @@ Table: High Temperature Tensile Data
 ---
 
 ### 8. Empirical NLP Quantitative Evaluation & Benchmarks
-The included synthetic corpus and ten reviewed reference values are in eval/documents and eval/golden_engineering_benchmark.jsonl.
-Run npm run demo:upload followed by npm run eval against a running backend.
-The runner records exact numeric and unit matches, source hits, citation validity, token F1, and per-question elapsed time.
-Latest local smoke-test measurements are recorded in eval/local-smoke-results.json with the model and run time.
-The local run with llama3.2:3b answered all ten numeric questions correctly with valid citations and the expected sources. Warm requests took approximately 3–6 seconds. The first request took approximately 155 seconds while the model started. Exact whole-answer matching was zero because the references contain short values and the answers use complete sentences.
+Run `npm run review:benchmark` to test 20 synthetic questions against four
+files in `eval/documents`. The dataset includes six Telugu questions and five
+library-wide searches. See `eval/golden_engineering_benchmark.jsonl`.
+English and Telugu scores preserve Unicode letters and combining marks.
+A source hit requires a numbered citation to the expected file and location.
+Retrieval recall separately checks whether that passage was returned.
+Exact measurement extraction can answer simple, unambiguous labels directly.
+The benchmark measures the application as a whole, including this extraction step.
+Token F1 measures word overlap with short references. It does not establish
+factual correctness. Numeric scoring recognizes a limited list of units.
+Earlier ten-question results in `eval/local-smoke-results.json` predate this dataset.
 The small text corpus establishes basic behavior. Measurements for scanned PDFs, complex tables, diagrams, and real document revisions require a representative evaluation set.
 
 ---
@@ -1140,9 +1157,9 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
 # Start FastAPI backend server
-python -m uvicorn api:app --reload --host 127.0.0.1 --port 8000
+python -m uvicorn api:app --reload --host 127.0.0.1 --port 9000
 ```
-Interactive Swagger API documentation will be available at `http://localhost:8000/docs`.
+Interactive Swagger API documentation will be available at `http://localhost:9000/docs`.
 
 > **Fresh-clone runtime data initialization:** `data/` (including `data/.file_privacy.json`, `data/.document_conversations.json`, `data/chroma_db/`, and uploaded files) and `.env` are excluded via `.gitignore` so personal documents, credentials, and conversation histories are never committed. On startup, the backend automatically creates `data/` (along with `page_images/` and `extracted_images/`) and initializes `data/.file_privacy.json` and `data/.document_conversations.json` with `{}` if they do not exist, without overwriting existing files. No `.env` file is required for local execution (the backend defaults to local ChromaDB + Ollama when Supabase/cloud keys are omitted).
 
@@ -1162,7 +1179,7 @@ npm run dev
 Alternatively, from the project root:
 ```bash
 npm run dev:frontend   # Starts Next.js frontend (http://localhost:3000)
-npm run dev:backend    # Starts FastAPI uvicorn backend (http://localhost:8000)
+npm run dev:backend    # Starts FastAPI uvicorn backend (http://localhost:9000)
 ```
 
 ---
@@ -1200,7 +1217,7 @@ Creating a `.env` file in the project root directory is **optional** for local C
 
 ```env
 # ── Server & CORS ──
-PORT=8000
+PORT=9000
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173
 
 # ── Directory Paths ──

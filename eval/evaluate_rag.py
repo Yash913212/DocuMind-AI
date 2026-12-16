@@ -10,6 +10,7 @@ import re
 import sys
 import os
 import time
+import unicodedata
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 from pathlib import Path
@@ -20,14 +21,22 @@ from backend.citations import CITATION, normalize_location, source_locations, ci
 
 
 def normalize(text):
-    text = CITATION.sub("", text or "")
-    return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+    text = unicodedata.normalize("NFC", CITATION.sub(" ", text or "").casefold())
+    # Telugu vowels and viramas include combining marks, which \w discards.
+    chars = (ch if ch.isalnum() or unicodedata.category(ch).startswith("M")
+             else " " for ch in text)
+    return " ".join("".join(chars).split())
+
+
+def exact_match(prediction, reference):
+    expected = normalize(reference)
+    return bool(expected) and normalize(prediction) == expected
 
 
 def token_f1(prediction, reference):
     pred, ref = normalize(prediction).split(), normalize(reference).split()
     if not pred or not ref:
-        return float(pred == ref)
+        return 0.0
     common = {}
     for token in pred:
         common[token] = common.get(token, 0) + 1
@@ -42,24 +51,49 @@ def token_f1(prediction, reference):
     return 2 * precision * recall / (precision + recall)
 
 
-def numbers_and_units(text):
+def numbers_and_units(text, query=""):
+    # A model identifier repeated from the question is not a measurement.
+    # Keep unexpected IDs, different quantities, signs and ranges scoreable.
+    for code in re.findall(r"\b[A-Za-z]+-\d+\b", query):
+        text = re.sub(r"\b" + re.escape(code) + r"\b", "", text, flags=re.I)
+    text = re.sub(r"(?im)^\s*\[\d+\]\s*[^\w\n]*\b(?:text|table|figure|diagram|visual page) +— +[^\n]+$", "", text)
     matches = re.findall(
-        r"[-+]?\d+(?:[.,]\d+)?\s*(?:°\s*[CF]|MPa|kPa|bar|psi|V(?:\s*AC|\s*DC)?|kV|A|mA|kW|MW|Hz|rpm|mm|cm|kg|%|seconds?|minutes?|hours?)?",
+        r"[-+]?\d+(?:[.,]\d+)?\s*(?:°\s*[CF]|MPa|kPa|bar|psi|V(?:\s*AC|\s*DC)?|kV|A|mA|kW|MW|Hz|rpm|mm|cm|kg|%|seconds?|minutes?|hours?|బార్|వోల్టులు|లీటర్లు|డిగ్రీలు|రోజులు)?",
         CITATION.sub("", text or ""), re.IGNORECASE,
     )
     return sorted(re.sub(r"\s+", "", value).casefold() for value in matches)
 
 
+def retrieval_scores(item, sources):
+    """Score distinct document/location pairs against the annotated target."""
+    target = item["expected_document"].casefold()
+    anchor = normalize_location(item.get("expected_anchor") or "")
+    hits = {}
+    for source in sources:
+        name = str(source.get("document") or "").casefold()
+        locations = source_locations(source)
+        locations.add(normalize_location(source.get("source_anchor") or ""))
+        hits[name, tuple(sorted(locations))] = name == target and (not anchor or anchor in locations)
+    return (sum(hits.values()) / max(len(hits), 1), int(any(hits.values())))
+
+
+def cites_target(item, answer, sources):
+    ids = {int(n) for ref in CITATION.findall(answer) for n in re.findall(r"\d+", ref)}
+    cited = [s for i, s in enumerate(sources, 1) if s.get("id", i) in ids]
+    return bool(retrieval_scores(item, cited)[1])
+
+
 def query_api(base_url, item):
     payload = json.dumps({
         "query": item["query"],
-        "document": item.get("expected_document"),
+        "document": None if item.get("library_wide") else item.get("expected_document"),
         "technical_mode": True,
+        "allow_web": False,
         "history": [],
     }).encode()
     request = Request(base_url.rstrip("/") + "/chat", data=payload,
                       headers={"Content-Type": "application/json"}, method="POST")
-    answer_parts, sources = [], []
+    answer_parts, sources, completed = [], [], False
     with urlopen(request, timeout=600) as response:
         for raw_line in response:
             line = raw_line.decode("utf-8", errors="replace").strip()
@@ -75,14 +109,19 @@ def query_api(base_url, item):
                 answer_parts.append(event.get("token", ""))
             elif event.get("type") == "sources":
                 sources = event.get("sources", [])
+            elif event.get("type") == "end":
+                completed = True
+    if not completed:
+        raise RuntimeError("Incomplete answer stream")
     return "".join(answer_parts), sources
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", help="Reviewed JSONL evaluation dataset")
-    parser.add_argument("--api", default="http://127.0.0.1:8000", help="DocuMind API base URL")
+    parser.add_argument("--api", default="http://127.0.0.1:9000", help="DocuMind API base URL")
     parser.add_argument("--output", help="Optional JSON results file")
+    parser.add_argument("--summary-only", action="store_true", help="Omit individual responses from the console")
     args = parser.parse_args()
 
     with open(args.dataset, encoding="utf-8") as handle:
@@ -96,31 +135,29 @@ def main():
         answer, sources = query_api(args.api, item)
         elapsed = time.monotonic() - started
         scored_answer = answer.split("\n\n> Citation check:", 1)[0]
-        source_hit = any(
-            str(item.get("expected_document", "")).casefold() == str(source.get("document", "")).casefold()
-            and (not item.get("expected_anchor")
-                 or normalize_location(item["expected_anchor"]) in source_locations(source)
-                 or normalize_location(item["expected_anchor"]) == normalize_location(source.get("source_anchor") or ""))
-            for source in sources
-        )
-        expected_numbers = numbers_and_units(item.get("reference_answer", ""))
-        predicted_numbers = numbers_and_units(scored_answer)
+        precision, recall = retrieval_scores(item, sources)
+        expected_numbers = numbers_and_units(item.get("reference_answer", ""), item["query"])
+        predicted_numbers = numbers_and_units(scored_answer, item["query"])
         result = {
             "case": index,
             "query": item["query"],
             "answer": answer,
             "sources": sources,
             "token_f1": round(token_f1(scored_answer, item.get("reference_answer", "")), 4),
-            "exact_match": normalize(scored_answer) == normalize(item.get("reference_answer", "")),
-            "citation_hit": source_hit,
-            "citation_valid": not citation_issues(scored_answer, sources),
+            "exact_match": exact_match(scored_answer, item["reference_answer"]),
+            "language": item.get("language", "en"),
+            "library_wide": bool(item.get("library_wide")),
+            "retrieval_precision": round(precision, 4),
+            "retrieval_recall": recall,
+            "citation_hit": cites_target(item, scored_answer, sources),
+            "citation_valid": bool(sources and normalize(scored_answer)) and not citation_issues(scored_answer, sources),
             "elapsed_seconds": round(elapsed, 3),
             "numeric_exact_match": predicted_numbers == expected_numbers,
             "expected_numbers": expected_numbers,
             "predicted_numbers": predicted_numbers,
         }
         results.append(result)
-        print(f"[{index}/{len(cases)}] citation={source_hit} token_f1={result['token_f1']:.3f} numeric={result['numeric_exact_match']}")
+        print(f"[{index}/{len(cases)}] retrieval={recall} token_f1={result['token_f1']:.3f} numeric={result['numeric_exact_match']}")
 
     summary = {
         "case_count": len(results),
@@ -128,6 +165,14 @@ def main():
         "model": os.environ.get("LLM_PRIMARY", "server configuration"),
         "api": args.api,
         "dataset": args.dataset,
+        "mean_seconds": round(sum(r["elapsed_seconds"] for r in results) / len(results), 3),
+        "mean_retrieval_precision": round(sum(r["retrieval_precision"] for r in results) / len(results), 4),
+        "mean_retrieval_recall": round(sum(r["retrieval_recall"] for r in results) / len(results), 4),
+        "by_language": {
+            lang: {"cases": len(group), "mean_token_f1": round(sum(r["token_f1"] for r in group) / len(group), 4)}
+            for lang in sorted({r["language"] for r in results})
+            for group in [[r for r in results if r["language"] == lang]]
+        },
         "citation_valid_rate": round(sum(r["citation_valid"] for r in results) / len(results), 4),
         "mean_token_f1": round(sum(r["token_f1"] for r in results) / len(results), 4),
         "exact_match_rate": round(sum(r["exact_match"] for r in results) / len(results), 4),
@@ -139,7 +184,11 @@ def main():
     if args.output:
         with open(args.output, "w", encoding="utf-8") as handle:
             handle.write(encoded + "\n")
-    print(encoded)
+    if args.summary_only:
+        del summary["results"]
+        print(json.dumps(summary, indent=2))
+    else:
+        print(encoded)
 
 
 if __name__ == "__main__":

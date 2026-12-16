@@ -18,3 +18,17 @@ The book folds and reopens inside each chapter. A single portal moves with the n
 
 ## Atlas scroll magic complete
 Added scroll-driven gold sparks and light trails behind the book. Verified fade, pause and resume, desktop and mobile layouts, 47 frontend tests, lint, types and build.
+
+## Local review verified on 16 December 2026
+
+The production preview on port 3100 connected to FastAPI on port 9000 and Ollama.
+All 136 backend and 50 frontend tests passed with real Telugu/English OCR enabled.
+Lint, type checking, production build and review:check passed. The isolated
+workflow test exercised a 20 MB PDF, page preview, image processing, normal and
+private chat, comparison, history deletion, map, quiz and privacy refusals.
+The browser confirmed the seven workspace sections, settings, enabled upload,
+map filtering, the book transition and lightweight and pause controls. Mobile
+width checks covered the landing page, library, chat and map. React Three Fiber
+still emits a THREE.Clock deprecation warning. Speech capture and OS print
+dialogs were not exercised. See docs/local-review.md for benchmark results,
+limits and startup instructions.

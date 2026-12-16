@@ -25,7 +25,7 @@ from backend.database import db_manager
 from backend.llm import create_llm_instance
 
 logger = logging.getLogger(__name__)
-_ENRICHMENT_TIMEOUT_SECONDS = 30
+_ENRICHMENT_TIMEOUT_SECONDS = 10
 
 # In-memory graph cache: { document_name_or_global: graph_data }
 _GRAPH_CACHE: Dict[str, Dict] = {}
@@ -185,12 +185,14 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
     if cache_key in cache:
         return cache[cache_key]
 
-    # Retrieve chunks
+    # The database screens single files and filters entire restricted files from maps.
+    restricted = False
     if document_name:
-        chunks = db_manager.get_document_chunks(document_name)
+        chunks = await asyncio.to_thread(db_manager.get_document_chunks, document_name)
     else:
         # Get all chunks across all documents
-        chunks_dict = db_manager.get_all_with_embeddings()
+        chunks_dict = await asyncio.to_thread(db_manager.get_all_with_embeddings)
+        restricted = chunks_dict.get("restricted", False)
         metadatas = chunks_dict.get("metadatas", [])
         documents = chunks_dict.get("documents", [])
         ids = chunks_dict.get("ids", [])
@@ -201,8 +203,7 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
 
     # No indexed content — return an empty graph instead of placeholder data.
     if not chunks:
-        empty_graph = {"nodes": [], "edges": []}
-        return empty_graph
+        return {"nodes": [], "edges": [], "restricted": restricted}
 
     # Step 1: Heuristic extraction
     graph = _extract_entities_heuristically(chunks)
@@ -259,5 +260,6 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
     if not graph.get("nodes"):
         graph = {"nodes": [], "edges": []}
 
+    graph["restricted"] = restricted
     cache[cache_key] = graph
     return graph

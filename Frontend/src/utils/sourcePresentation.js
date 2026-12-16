@@ -4,7 +4,7 @@ export function getSourcePresentation(source = {}) {
   const pageNumber = Number(source.page_number);
   const hasPositivePage = Number.isInteger(pageNumber) && pageNumber > 0;
   const kind = isExternalReference ? "reference" : "document";
-  const canPreviewPage = kind === "document" && hasPositivePage;
+  const canPreviewPage = kind === "document" && hasPositivePage && /\.pdf$/i.test(documentName);
   const locationLabel = isExternalReference
     ? "External reference"
     : hasPositivePage

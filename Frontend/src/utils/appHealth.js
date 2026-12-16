@@ -1,4 +1,4 @@
-const APP_HEALTH_TIMEOUT_MS = 2600;
+const APP_HEALTH_TIMEOUT_MS = 8500;
 
 const unavailableState = {
   tone: "unavailable",
@@ -50,7 +50,7 @@ export async function readAppHealth(
   const healthUrl = `${String(apiBase || "").replace(/\/$/, "")}/health`;
 
   try {
-    const response = await fetchImpl(healthUrl, { signal: controller.signal });
+    const response = await fetchImpl(healthUrl, { cache: "no-store", signal: controller.signal });
     if (!response?.ok) return unavailableState;
     return deriveHealthState(await response.json());
   } catch {

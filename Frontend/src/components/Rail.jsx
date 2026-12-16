@@ -26,7 +26,7 @@ export function Rail({ activeView, onOpenCommandPalette, collapsed = false }) {
   return <>
     <nav id="workspace-rail" className={`studio-rail ${collapsed ? "is-collapsed" : ""}`} aria-label="Primary workspace navigation" aria-hidden={collapsed || undefined}>
       <a className="studio-brand" href="/" aria-label="DocuMind AI main website"><DocuMindLogo size={32} /><span>DocuMind<small>ENGINEERING INTELLIGENCE</small></span></a>
-      <button className="studio-search" onClick={onOpenCommandPalette} aria-label="Open command palette"><Search size={16} /><span>Find your next step</span><kbd>⌘ K</kbd></button>
+      <button className="studio-search" onClick={onOpenCommandPalette} aria-label="Open command palette"><Search size={16} /><span>Find your next step</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd></button>
       <div className="studio-nav-label">EXPLORE <span>{String(links.findIndex(link=>link.id===activeView)+1).padStart(2,"0")} / 07</span></div>
       <div className="studio-links">{links.map(({ id, icon: Icon, label, short }, i) => <Link key={id} href={workspaceHref(id)} scroll={false} aria-label={label} aria-current={activeView === id ? "page" : undefined} className="studio-link">
         {activeView === id && <motion.span className="studio-active" layoutId="workspace-active" transition={{ duration: workspaceMotion.interface, ease: workspaceMotion.ease }} />}

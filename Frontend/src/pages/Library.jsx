@@ -1,3 +1,4 @@
+import { IndexingProgress } from "../components/IndexingProgress";
 import { readEventStream } from "../utils/readEventStream";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -67,17 +68,18 @@ export function Library({ onCompare }) {
   useEffect(() => () => uploadRequest.current?.abort(), []);
   const [scrollerRef] = useScrollerRef();
   const [isDragging, setIsDragging] = useState(false);
+  const [receipt, setReceipt] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(null);
   const [selectedDocInfo, setSelectedDocInfo] = useState(null);
   const [docConversations, setDocConversations] = useState([]);
   const [, setIsInfoLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
-  const { privacyMode, setPrivacyMode, isModeLoading, documents: files, refreshDocuments, isDocsLoading, documentsError, refreshAppHealth, appHealth, isHealthLoading } = useUI();
+  const { privacyMode, setPrivacyMode, isModeLoading, documents: files, refreshDocuments, isDocsLoading, documentsError, retryWorkspace, appHealth, isHealthLoading } = useUI();
 
   const offline = appHealth?.tone === "unavailable";
-  const uploadDisabled = offline || isModeLoading || !!uploadProgress;
-  const retryConnection = () => Promise.all([refreshDocuments(privacyMode), refreshAppHealth()]);
+  const uploadDisabled = offline || !!documentsError || isModeLoading || isDocsLoading || !!uploadProgress;
+  const retryConnection = retryWorkspace;
   const fileInputRef = useRef(null);
 
   const handleLoadDemoDocument = async () => {
@@ -170,6 +172,8 @@ Before opening the pump casing or conducting mechanical inspections:
     formData.append("file", file);
 
     const controller = new AbortController(); uploadRequest.current = controller;
+    const start = performance.now();
+    setReceipt(null);
     const operation = beginActivity("upload", "Sending document…", { detail: file.name });
     setUploadProgress({ phase: "uploading", percent: 0 });
 
@@ -192,6 +196,7 @@ Before opening the pump casing or conducting mechanical inspections:
           updateActivity(operation, { phase: "indexing", backendPhase: data.phase, percent: data.percent, label: data.phase, detail: data.detail || file.name });
         } else if (data.type === "done") {
           completed = true;
+          setReceipt({ mode: privacyMode, file: data.filename, warning: data.warning, seconds: ((performance.now() - start) / 1000).toFixed(1), chunks: data.chunks_added });
           updateActivity(operation, { phase: "done", label: "Document indexed", detail: `${data.chunks_added} chunks stored` });
           if (data.warning) {
             toast(data.warning, { icon: "⚠️", duration: 10000 });
@@ -285,17 +290,11 @@ Before opening the pump casing or conducting mechanical inspections:
           : "Normal documents stay here. Use Private mode for bank statements, home records, personal details, and credentials."}
       </p>
 
-      {uploadProgress && (
-        <div role="status" aria-live="polite" className="fixed top-6 left-1/2 -translate-x-1/2 z-50 glass-card px-5 py-2.5 rounded-full border border-brass/40 shadow-2xl flex items-center gap-3">
-          <UploadCloud size={18} className="text-brass animate-pulse" />
-          <span className="font-data-mono text-xs text-parchment">
-            {uploadProgress.phase?.toUpperCase() || "PROCESSING"}: {Math.round(uploadProgress.percent)}%
-          </span>
-          {uploadProgress.detail && (
-            <span className="text-xs text-fog font-ui-label">({uploadProgress.detail})</span>
-          )}
-        </div>
-      )}
+      {uploadProgress && <IndexingProgress progress={uploadProgress} />}
+      {receipt?.mode === privacyMode && files.some(file => file.name === receipt.file) && <div className="indexing-receipt" role="status">
+        <strong>{receipt.file}</strong> · {receipt.chunks} chunks indexed in {receipt.seconds} s
+        {receipt.warning && <p>Check extraction · {receipt.warning}</p>}
+      </div>}
 
       <WorkspaceEntrance number="03" eyebrow="Your source material" title={<>Your source <span className="heading-silver">of truth.</span></>}
         description="Collect your manuals, drawings and notes. Search, inspect and build on what you know.">
@@ -314,7 +313,7 @@ Before opening the pump casing or conducting mechanical inspections:
         {offline ? <section className="library-feature signal-panel offline-feature" aria-label="Library connection">
           <span className="instrument-label">DOCUMENT LIBRARY</span>
           <h2>Reconnect your library.</h2>
-          <p>Start the document service, then retry to see your sources and resume uploads.</p>
+          <p>Unable to reach {API_BASE}. Run npm run review:start from the project folder, then retry.</p>
           <button className="studio-button" disabled={isHealthLoading || isDocsLoading} onClick={retryConnection}><RefreshCw size={16} />{isHealthLoading || isDocsLoading ? "Checking connection…" : "Retry connection"}</button>
         </section> : <section className="library-feature signal-panel" aria-label={files.length ? "Featured document" : "Start your library"}>
           <div className="feature-topline"><span>{files.length ? "IN FOCUS / SOURCE 01" : "YOUR NEXT DISCOVERY"}</span><ArrowUpRight size={20} /></div>

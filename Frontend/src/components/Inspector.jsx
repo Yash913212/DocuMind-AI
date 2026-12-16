@@ -3,6 +3,29 @@ import { X, FileText } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { API_BASE } from "../config";
 import remarkGfm from "remark-gfm";
+import { getSourcePresentation } from "../utils/sourcePresentation";
+import { matchingSentence } from "../utils/reviewEvidence";
+import { useState } from "react";
+
+function EvidencePanel({ source, answer }) {
+  const { canPreviewPage, locationLabel } = getSourcePresentation(source);
+  const [failed, setFailed] = useState(false);
+  const text = source.text || "";
+  const exact = matchingSentence(text, answer);
+  const offset = text.indexOf(exact);
+  const src = canPreviewPage && API_BASE + "/documents/" + encodeURIComponent(source.document) + "/pages/" + source.page_number;
+  return <>
+    <h3>{source.document}</h3>
+    <p>{[locationLabel, source.section, source.table_title, source.figure_id].filter(Boolean).join(" · ")}</p>
+    {src && (failed ? <p role="status">Page preview unavailable. The retrieved text is below.</p> :
+      <a href={src} target="_blank" rel="noreferrer">
+        <img src={src} alt={locationLabel} onError={() => setFailed(true)} />
+        Open full page ↗
+      </a>)}
+    <h4>{exact ? "Exact sentence repeated in the answer" : "Retrieved passage"}</h4>
+    <p style={{ whiteSpace: "pre-wrap" }}>{exact ? <>{text.slice(0, offset)}<mark>{exact}</mark>{text.slice(offset + exact.length)}</> : text}</p>
+  </>;
+}
 
 function SourcePreview({ src, alt }) {
   if (!src || !src.startsWith(API_BASE + "/documents/")) return null;
@@ -59,9 +82,10 @@ export function Inspector({ isOpen, onClose, content }) {
             </header>
 
             <div className="flex-1 overflow-y-auto p-5 font-sans text-xs leading-relaxed text-[var(--theme-text)] markdown-body">
+              {content?.source ? <EvidencePanel key={JSON.stringify([content.source.document, content.source.page_number])} {...content} /> :
               <ReactMarkdown components={{ img: SourcePreview }} remarkPlugins={[remarkGfm]}>
                 {content || "Select a citation or chunk to inspect it here."}
-              </ReactMarkdown>
+              </ReactMarkdown>}
             </div>
 
             <div className="p-4 border-t border-[var(--theme-border)] bg-[var(--theme-bg)]">

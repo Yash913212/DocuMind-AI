@@ -68,6 +68,7 @@ from backend.conversation_manager import (
     delete_workspace_conversations,
 )
 from backend.citations import citation_issues
+from backend.measurements import extract_measurement, measurement_label
 from backend.catalog import inventory_question, indexed_names, catalog_events
 from backend.llm import (
     create_qa_chain,
@@ -339,7 +340,7 @@ async def chat(request: ChatRequest):
         supplied = [m.content for m in (request.history or []) if m.role == "user"]
         private_user_context = "\n".join(supplied + [request.query])
     is_summary = is_summary_query(request.query)
-    use_technical = request.technical_mode or ENABLE_TECHNICAL_MODE
+    use_technical = ENABLE_TECHNICAL_MODE if request.technical_mode is None else request.technical_mode
 
     if request.document and request.document != "ALL":
         registered_document(request.document)
@@ -388,7 +389,9 @@ async def chat(request: ChatRequest):
         chain = summary_chain
     else:
         chain = qa_chain_technical if use_technical else qa_chain
-        if use_technical:
+        if use_technical and measurement_label(request.query) and re.search(r"[\u0c00-\u0c7f]", request.query):
+            query_type = "specification"
+        elif use_technical:
             try:
                 query_type = await asyncio.to_thread(
                     classify_query_type, request.query, answer_llm
@@ -407,7 +410,7 @@ async def chat(request: ChatRequest):
             query_type="summary",
             technical_mode=True,
         )
-    elif request.technical_mode or ENABLE_TECHNICAL_MODE:
+    elif use_technical:
         docs_with_scores = await hybrid_retriever.retrieve(
             query=request.query,
             document=target_document,
@@ -434,6 +437,8 @@ async def chat(request: ChatRequest):
 
     # ── Step 3: Web search augmentation (disabled in private mode or summary mode) ──
     async def fetch_web_search():
+        if not request.allow_web:
+            return []
         if is_private_mode():
             logger.info("Private mode enabled: skipping external web search.")
             return []
@@ -536,15 +541,13 @@ async def chat(request: ChatRequest):
         )
         formatted_doc = Document(page_content=formatted_context, metadata={})
         chain_context = [formatted_doc]
-    elif request.technical_mode or ENABLE_TECHNICAL_MODE:
-        formatted_context = format_context_for_technical_prompt(
-            [(doc, score) for doc, score in docs_with_scores]
-        )
+    elif use_technical:
+        formatted_context = format_context_for_technical_prompt(context_docs)
         # Replace context_docs with a single doc containing formatted context
         formatted_doc = Document(page_content=formatted_context, metadata={})
         chain_context = [formatted_doc]
     else:
-        chain_context = context_docs
+        chain_context = [Document(page_content=f"[{i}] {doc.page_content}") for i, doc in enumerate(context_docs, 1)]
 
     if private_user_context and not context_docs:
         chain_context = [Document(page_content="User-provided information (not an indexed document):\n" + private_user_context, metadata={})]
@@ -558,8 +561,8 @@ async def chat(request: ChatRequest):
             "query_type": query_type if use_technical else None,
         })
 
-        if active_mode == "private" and not sources and not private_user_context:
-            yield sse({"type": "content", "token": "I couldn't find an indexed passage for this question in your private documents."})
+        if not sources and (target_document or not private_user_context):
+            yield sse({"type": "content", "token": "I couldn't find a supporting passage. Check the selected document or upload a source, then try again."})
             yield sse({"type": "end", "suggestions": []})
             return
 
@@ -577,7 +580,11 @@ async def chat(request: ChatRequest):
         full_answer = ""
         try:
             inputs = {"input": request.query, "context": chain_context, "history": history_tuples}
-            if active_mode == "private" and query_type == "summary" and context_docs:
+            measurement = extract_measurement(request.query, sources) if use_technical and query_type != "summary" else None
+            if measurement:
+                full_answer = measurement
+                yield sse({"type": "content", "token": measurement})
+            elif active_mode == "private" and query_type == "summary" and context_docs:
                 selection = await chain.ainvoke(inputs)
                 full_answer = verified_summary_points(selection, [doc.page_content[:per_excerpt] for doc in context_docs])
                 yield sse({"type": "content", "token": full_answer})
@@ -800,7 +807,7 @@ async def list_documents(mode: Optional[str] = None):
         if now - cached_time < _DOCUMENTS_CACHE_TTL:
             return cached_data
 
-    metadatas = db_manager.get_all_documents_metadata()
+    metadatas = await asyncio.to_thread(db_manager.get_all_documents_metadata)
 
     docs = {}
     for meta in metadatas:
@@ -1056,12 +1063,11 @@ async def get_knowledge_map():
     from sklearn.decomposition import PCA
 
     set_request_privacy_mode(get_privacy_mode())
-    map_model = llm_instance
-    data = db_manager.get_all_with_embeddings()
+    data = await asyncio.to_thread(db_manager.get_all_with_embeddings)
     embeddings = data["embeddings"]
 
     if len(embeddings) == 0:
-        return {"points": [], "clusters": []}
+        return {"points": [], "clusters": [], "restricted": data.get("restricted", False)}
 
     X = np.array(embeddings)
 
@@ -1083,39 +1089,17 @@ async def get_knowledge_map():
         kmeans = KMeans(n_clusters=n_clusters, random_state=42)
         labels = kmeans.fit_predict(X)
 
-    async def fetch_cluster(i):
-        indices = np.where(labels == i)[0]
-        sample_docs = [data["documents"][idx] for idx in indices[:3] if data["documents"][idx].strip()]
-        if not sample_docs:
-            return {
-                "id": int(i),
-                "label": f"Cluster {i + 1}",
-                "count": len(indices),
-            }
-        sample_text = "\n---\n".join(sample_docs)[:1500]
-        prompt = (
-            "Give a concise 2-4 word summarizing title for the following technical excerpts. "
-            "Return ONLY the 2-4 word title, nothing else, no quotes, no conversational filler.\n\n"
-            f"Excerpts:\n{sample_text}\n\nTitle:"
-        )
-        try:
-            title_obj = await asyncio.wait_for(asyncio.to_thread(map_model.invoke, prompt), timeout=30)
-            title = title_obj.content if hasattr(title_obj, "content") else str(title_obj)
-            clean_title = title.strip().replace('"', '').replace("'", "")
-            if any(fluff in clean_title.lower() for fluff in ["please provide", "sure", "here is", "i cannot", "text to summarize"]) or len(clean_title) > 40:
-                clean_title = f"Topic {i + 1}"
-        except Exception as e:
-            logger.warning(f"Error generating cluster title for cluster {i}: {e}")
-            clean_title = f"Topic {i + 1}"
-        return {
-            "id": int(i),
-            "label": clean_title,
-            "count": len(indices),
-        }
-
+    # Use the most represented source as a stable label. Opening the map
+    # should not queue multiple model generations ahead of the user's chat.
+    from collections import Counter
     clusters = []
-    for i in range(n_clusters):
-        clusters.append(await fetch_cluster(i))
+    for i in sorted(set(labels.tolist())):
+        indices = np.where(labels == i)[0]
+        names = Counter(os.path.basename((data["metadatas"][idx] or {}).get("source", ""))
+                        for idx in indices)
+        name = names.most_common(1)[0][0]
+        clusters.append({"id": i, "count": len(indices),
+                         "label": f"{i + 1} · {name[:32]}" if name else f"Topic {i + 1}"})
 
     points = []
     for i, meta in enumerate(data["metadatas"]):
@@ -1131,7 +1115,7 @@ async def get_knowledge_map():
             "chunk_type": chunk_type,
         })
 
-    return {"points": points, "clusters": clusters}
+    return {"points": points, "clusters": clusters, "restricted": data.get("restricted", False)}
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -1307,11 +1291,12 @@ async def get_knowledge_graph(document: Optional[str] = None):
     if document:
         registered_document(document)
     await ensure_rag_ready()
-    chunks = db_manager.get_document_chunks(document) if document else db_manager.get_all_chunks()
-    require_safe_normal_content("\n".join(c.get("content", "") for c in chunks))
+    # The graph reads screened rows once. A second whole-library read here
+    # would reject unrelated safe files whenever a legacy record was restricted.
     try:
-        graph = await generate_knowledge_graph(document)
-        return graph
+        return await generate_knowledge_graph(document)
+    except SensitiveContentError:
+        raise
     except Exception as e:
         logger.error(f"Error generating knowledge graph: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
@@ -1358,4 +1343,4 @@ async def get_system_architecture():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("backend.api:app", host="127.0.0.1", port=8000, reload=True)
+    uvicorn.run("backend.api:app", host="127.0.0.1", port=9000, reload=True)

@@ -419,8 +419,10 @@ export function KnowledgeMap() {
   const [retryGraph, setRetryGraph] = useState(0);
   const [nodeSearch, setNodeSearch] = useState("");
 
+  const isEmbedding = viewMode === "embeddings";
   // Both sources reset on collection changes; stale requests cannot restore old data.
   useEffect(() => {
+    if (!isEmbedding) return;
     let controller;
     const fetchMap = async () => {
       controller?.abort();
@@ -453,7 +455,7 @@ export function KnowledgeMap() {
       controller?.abort();
       window.removeEventListener("documentUpdated", fetchMap);
     };
-  }, [privacyMode, retryGraph]);
+  }, [privacyMode, retryGraph, isEmbedding]);
 
   useEffect(() => {
     let controller;
@@ -646,7 +648,6 @@ export function KnowledgeMap() {
     openInspector(content);
   };
 
-  const isEmbedding = viewMode === "embeddings";
   const loading = isEmbedding ? embeddingLoading : isLoading;
   const error = isEmbedding ? embeddingError : graphError;
   const empty = isEmbedding
@@ -748,6 +749,9 @@ export function KnowledgeMap() {
                     : `${isEmbedding ? embeddingData.points.length : displayedNodes.length} ${isEmbedding ? "CHUNKS" : "ENTITIES"} IN VIEW`}
             </span>
           </div>
+          {(isEmbedding ? embeddingData.restricted : graphData.restricted) && (
+            <p role="status">Restricted documents are hidden. Use Private mode to work with sensitive records.</p>
+          )}
           {!isEmbedding && (
             <div className="atlas-tools">
               <label className="atlas-search">

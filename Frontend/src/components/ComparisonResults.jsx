@@ -20,7 +20,7 @@ function PagedList({ items, label, render, empty }) {
 
 function Passage({ file, content, page, title, kind, matched, onInspect }) {
   return <article className={`comparison-passage${matched ? ' comparison-passage-match' : ''}`}>
-    <header><strong title={file}>{file}</strong>{page ? <button type="button" className="text-link" onClick={() => onInspect(`## Source excerpt\n\n**Document:** ${file}\n**Page:** ${page}\n\n${content}`)} aria-label={`Inspect ${file}, page ${page}`}>Page {page}</button> : <span>Page not available</span>}</header>
+    <header><strong title={file}>{file}</strong>{page ? <button type="button" className="text-link" onClick={() => onInspect({ source: { document: file, page_number: page, text: content } })} aria-label={`Inspect ${file}, page ${page}`}>Page {page}</button> : <span>Page not available</span>}</header>
     {title && <p className="comparison-passage-title">{title}{kind && kind !== 'text' ? ` · ${kind}` : ''}</p>}
     <p className="comparison-excerpt">{content || 'No excerpt available.'}</p>
   </article>;

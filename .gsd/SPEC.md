@@ -37,3 +37,8 @@ Keep the atlas inside dedicated illustration bounds, fold at the spine and reope
 
 ## Atlas scroll magic — FINALIZED
 Draw luminous trails and sparks inside the book area during scroll, fading at rest. Preserve the intro, reading controls, native positioning, reduced motion and pause.
+
+## Local review readiness
+Status: FINALIZED
+
+Restore the connection between the website and FastAPI on loopback, correct Telugu evaluation, preserve mode boundaries and verify a realistic single-user review. Make processing, source evidence, page previews, print output and motion controls easy to demonstrate. Use synthetic examples for write tests.

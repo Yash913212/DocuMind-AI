@@ -13,12 +13,23 @@ export function UIProvider({ children }) {
   const activityRef = useRef(activity);
   useEffect(() => { activityRef.current = activity; }, [activity]);
   const sequence = useRef(0);
+  const timing = useRef(null);
+  const [timings, setTimings] = useState({});
   const beginActivity = useCallback((kind, label, detail = {}) => {
     const id = ++sequence.current;
+    timing.current = { id, kind, start: performance.now() };
     dispatchActivity({ type: 'begin', id, payload: { kind, phase: 'pending', label, ...detail } });
     return id;
   }, []);
-  const updateActivity = useCallback((id, payload) => dispatchActivity({ type: 'update', id, payload }), []);
+  const updateActivity = useCallback((id, payload) => {
+    const pending = timing.current;
+    if (pending?.id === id && ['done', 'error'].includes(payload.phase)) {
+      timing.current = null;
+      const seconds = (performance.now() - pending.start) / 1000;
+      if (payload.phase === 'done') setTimings(previous => ({ ...previous, [pending.kind]: seconds }));
+    }
+    dispatchActivity({ type: 'update', id, payload });
+  }, []);
   const [privacyPolicy, setPrivacyPolicy] = useState(null);
   const [modeError, setModeError] = useState(null);
   const modeLock = useRef(false);
@@ -37,10 +48,15 @@ export function UIProvider({ children }) {
   const documentsModeRef = useRef(null);
   const [appHealth, setAppHealth] = useState(null);
   const [isHealthLoading, setIsHealthLoading] = useState(false);
+  const [reconnect, setReconnect] = useState(0);
+  const retryWorkspace = useCallback(() => setReconnect(value => value + 1), []);
 
+  const healthRequest = useRef(0);
   const refreshAppHealth = useCallback(async () => {
+    const id = ++healthRequest.current;
     setIsHealthLoading(true);
-    const health = await readAppHealth(fetch, API_BASE);
+    const health = await readAppHealth(window.fetch.bind(window), API_BASE);
+    if (id !== healthRequest.current) return health;
     setAppHealth(health);
     setIsHealthLoading(false);
     return health;
@@ -78,7 +94,19 @@ export function UIProvider({ children }) {
       void refreshAppHealth();
     });
     return () => cancelAnimationFrame(frameId);
-  }, [refreshAppHealth]);
+  }, [refreshAppHealth, reconnect]);
+
+  useEffect(() => {
+    if (appHealth?.tone === 'ready' && !documentsError) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !modeLock.current) retryWorkspace();
+    }, 10000);
+    window.addEventListener("online", retryWorkspace);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", retryWorkspace);
+    };
+  }, [appHealth?.tone, documentsError, retryWorkspace]);
 
   useEffect(() => {
     let active = true;
@@ -88,23 +116,34 @@ export function UIProvider({ children }) {
       .then((data) => {
         if (!active || modeLock.current) return;
         if (data && ["normal", "private"].includes(data.mode)) {
-          if (!modeLock.current) setPrivacyPolicy(data.policy || null);
+          if (documentsModeRef.current && documentsModeRef.current !== data.mode) {
+            setInspectorOpen(false);
+            setInspectorContent("");
+            dispatchActivity({ type: 'reset' });
+            timing.current = null;
+            setTimings({});
+          }
+          setPrivacyPolicy(data.policy || null);
           setPrivacyModeState(data.mode);
           fetchDocuments(data.mode);
         } else {
-          fetchDocuments("normal");
+          throw new Error("Privacy mode could not be confirmed.");
         }
       })
       .catch((err) => {
         if (!active || err.name === "AbortError") return;
         console.warn("Failed to fetch privacy mode:", err);
-        fetchDocuments("normal");
+        if (modeLock.current) return;
+        documentRequestRef.current++;
+        setDocuments([]);
+        setIsDocsLoading(false);
+        setDocumentsError("Cannot confirm workspace mode. Reconnect to load documents.");
       });
 
     const handleDocUpdate = () => fetchDocuments();
     window.addEventListener("documentUpdated", handleDocUpdate);
     return () => { active = false; controller.abort(); window.removeEventListener("documentUpdated", handleDocUpdate); };
-  }, [fetchDocuments]);
+  }, [fetchDocuments, reconnect]);
 
   const dismissModeTransition = () => {
     if (transitionTimerRef.current) {
@@ -125,13 +164,15 @@ export function UIProvider({ children }) {
     setIsModeLoading(true);
     setModeError(null);
     try {
-      const data = await requestPrivacyMode(fetch, API_BASE, mode);
+      const data = await requestPrivacyMode(window.fetch.bind(window), API_BASE, mode);
       toast.dismiss("privacy-policy");
       setPrivacyModeState(data.mode);
       setPrivacyPolicy(data.policy || null);
       setInspectorOpen(false);
       setInspectorContent("");
       dispatchActivity({ type: 'reset' });
+      timing.current = null;
+      setTimings({});
       setModeTransition({ active: true, toMode: data.mode, fromMode: privacyMode, id: Date.now() });
       if (data.mode === 'private') audioHaptics.playPrivateEngaged();
       else audioHaptics.playNormalEngaged();
@@ -169,7 +210,7 @@ export function UIProvider({ children }) {
   return (
     <UIContext.Provider
       value={{
-        activity, beginActivity, updateActivity, privacyPolicy, modeError,
+        activity, beginActivity, updateActivity, privacyPolicy, modeError, timings, retryWorkspace,
         inspectorOpen,
         inspectorContent,
         openInspector,

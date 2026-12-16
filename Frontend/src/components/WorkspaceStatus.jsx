@@ -13,7 +13,7 @@ export function WorkspaceStatus() {
   const {
     appHealth,
     isHealthLoading,
-    refreshAppHealth,
+    retryWorkspace,
     privacyMode,
     documents, isDocsLoading, documentsError,
   } = useUI();
@@ -64,7 +64,7 @@ export function WorkspaceStatus() {
       <HealthIcon className="text-fog lg:hidden" size={13} aria-hidden="true" />
       <button
         type="button"
-        onClick={refreshAppHealth}
+        onClick={retryWorkspace}
         className="icon-button h-6 w-6 shrink-0 rounded-md text-fog hover:text-parchment"
         aria-label="Refresh workspace connection status"
         title="Refresh workspace status"

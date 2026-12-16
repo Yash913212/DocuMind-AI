@@ -26,6 +26,8 @@ SENSITIVE_PATTERNS = tuple(re.compile(pattern, re.I) for pattern in (
     # Indic vowel marks are separate Unicode combining characters.
     r"(?:పాస్\s*వర్డ్|పాస్వర్డ్|రహస్య\s*పదం|கடவுச்சொல்|पासवर्ड|contraseña|mot de passe|密码|密碼)[\"']?\s*[:=|]\s*\S+",
     r"(?:బ్యాంకు|బ్యాంక్|வங்கி|बैंक)\s*(?:ఖాతా|ఖాతా\s*సంఖ్య|கணக்கு|खाता)",
+    r"(?:నా\s*(?:పాస్\s*వర్డ్|పిన్|చిరునామా|బ్యాంకు?|ఆధార్)|ఇంటి\s*చిరునామా|ఖాతా\s*(?:సంఖ్య|నంబర్|నిల్వ)|ఆధార్\s*(?:నంబర్|సంఖ్య)|బ్యాంక[ు్]\s*స్టేట్మెంట్)",
+    r"(?:मेरे बैंक|मेरा पासवर्ड|खाता संख्या|घर का पता|आधार नंबर|வீட்டு முகவரி|கணக்கு எண்)",
     r"\b(?:bank|credit card|debit card|mortgage|loan)\s+(?:statement|account|number|details)\b",
     r"\b(?:account holder|account number|account no|routing number|iban|swift code|ifsc|cvv|cvc)\b",
     r"\b(?:salary slip|payslip|tax return|income tax|form 16|pan card|aadhaar|aadhar|social security|ssn|passport number)\b",
@@ -68,6 +70,29 @@ def contains_sensitive_content(text):
 def require_safe_normal_content(*texts):
     if not is_private_mode() and any(contains_sensitive_content(text) for text in texts):
         raise SensitiveContentError()
+
+
+def screen_map_documents(method):
+    """Omit whole restricted files, keeping all four embedding arrays aligned."""
+    @wraps(method)
+    def checked(*args, **kwargs):
+        data = method(*args, **kwargs)
+        if is_private_mode():
+            return data
+        groups = {}
+        for i, text in enumerate(data["documents"]):
+            source = (data["metadatas"][i] or {}).get("source") or ""
+            groups.setdefault(source, []).append(text)
+        blocked = {name for name, texts in groups.items()
+                   if not name or contains_sensitive_content(name)
+                   or contains_sensitive_content("\n".join(texts))}
+        keep = [i for i, meta in enumerate(data["metadatas"])
+                if ((meta or {}).get("source") or "") not in blocked]
+        result = {key: [data[key][i] for i in keep]
+                  for key in ("documents", "metadatas", "ids", "embeddings")}
+        result["restricted"] = bool(blocked)
+        return result
+    return checked
 
 
 def screen_index_results(method):
