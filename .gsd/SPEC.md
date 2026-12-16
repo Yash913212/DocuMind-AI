@@ -34,3 +34,6 @@ Replace the book scroll transitions with reversible curved flight, distinct chap
 
 ## In-place chapter turns — FINALIZED
 Keep the atlas inside dedicated illustration bounds, fold at the spine and reopen on scroll, preserve readable text and show one evidence slip at a time. Check responsive scrolling, motion controls and frontend checks.
+
+## Atlas scroll magic — FINALIZED
+Draw luminous trails and sparks inside the book area during scroll, fading at rest. Preserve the intro, reading controls, native positioning, reduced motion and pause.

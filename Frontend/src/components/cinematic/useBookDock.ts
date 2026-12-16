@@ -27,6 +27,10 @@ export function useBookDock(
     const host = scene.parentElement;
     const home = host?.parentElement;
     if (!host || !home) return;
+    const magic = still ? null : scene.querySelector<SVGSVGElement>('.book-magic');
+    let lastScroll = scrollY;
+    let fadeTimer = 0;
+    function fadeMagic() { magic?.removeAttribute('data-moving'); }
     for (const key of ['left', 'top', 'transform', 'width', 'height']) scene.style.removeProperty(key);
 
     const place = () => {
@@ -103,6 +107,17 @@ export function useBookDock(
       // only the unmanaged portal host preserves the canvas and React tree.
       const dock = incoming && dest ? dest.aperture : source;
       if (host.parentElement !== dock) dock.appendChild(host);
+      // Drive the light from distance, even when the 3D pose is unchanged.
+      if (magic && lastScroll !== scrollY) {
+        lastScroll = scrollY;
+        const distance = lastScroll / Math.max(height, 1);
+        magic.style.setProperty('--trace', String(-distance * .85));
+        magic.style.setProperty('--rise', Math.sin(distance * 5) * -32 + 'px');
+        magic.style.setProperty('--twist', Math.sin(distance * 3) * 13 + 'deg');
+        if (!magic.hasAttribute('data-moving')) magic.setAttribute('data-moving', '');
+        clearTimeout(fadeTimer);
+        fadeTimer = window.setTimeout(fadeMagic, 160);
+      }
       if (render === previousRender) return;
       previousRender = render;
       // The scroll controller owns these presentation properties.
@@ -147,6 +162,8 @@ export function useBookDock(
       window.removeEventListener('hashchange', releaseChoice); window.removeEventListener('keydown', keyScroll);
       mutations.disconnect(); if (thread) thread.style.opacity = '0';
       observer.disconnect(); cancelAnimationFrame(frame);
+      clearTimeout(fadeTimer);
+      fadeMagic();
       home.appendChild(host);
       window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule);
       for (const key of ['left', 'top', 'transform', 'width', 'height', 'opacity', '--book-close', '--book-bank', '--book-flight', '--book-depth', '--extract']) scene.style.removeProperty(key);

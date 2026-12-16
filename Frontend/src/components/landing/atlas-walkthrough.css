@@ -253,3 +253,39 @@
 @media(max-width:800px) {
   .book-stage-docked:not([data-scene="reading-room"]) .extract-slip > div > span { display:none; }
 }
+
+/* Confine the light to the illustration and keep evidence labels above it. */
+.book-magic {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .55s ease-out;
+  background: radial-gradient(ellipse at 50% 65%, #fff7bdc9, #ff983c40 38%, transparent 67%);
+}
+.book-magic[data-moving] {
+  opacity: calc(.68 + var(--book-flight, 0) * .32);
+  transition-duration: .12s;
+}
+.magic-trace { stroke-dashoffset: var(--trace, 0); }
+.magic-stars, .magic-embers { transform-origin: 50% 60%; }
+.magic-stars {
+  transform: translateY(var(--rise, 0px)) rotate(var(--twist, 0deg));
+  filter: drop-shadow(0 0 3px #ff9b28);
+}
+.magic-embers {
+  transform: translateY(calc(var(--rise, 0px) * .6)) rotate(calc(var(--twist, 0deg) * -.7));
+}
+@media (max-width: 800px) {
+  .magic-stars { filter: none; stroke: #ffd38a; stroke-width: 3; }
+  .magic-trace { stroke-width: 5; }
+  .book-magic[data-moving] { opacity: .95; transition-duration: .065s; }
+  .magic-embers { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-magic { display: none; }
+}
+.motion-paused .book-magic { display: none; }

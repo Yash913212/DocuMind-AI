@@ -3,6 +3,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, use
 import gsap from 'gsap';
 import { createPortal } from 'react-dom';
 import { BookExhibit } from './BookExhibit';
+import { BookMagic } from './BookMagic';
 import type { LeafId, ReadingState, AtlasLeaf } from './atlasWalkthrough';
 import { useBookDock } from './useBookDock';
 import { ArrowUpRight, Pause, Play, RotateCcw, Volume2, VolumeX, BookOpen, X } from 'lucide-react';
@@ -194,6 +195,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
   return <div className="book-slot" ref={slot} aria-label="Animated RAG atlas">
     {host && createPortal(<div ref={stage} className={`book-stage ${active ? 'book-stage-intro' : 'book-stage-docked'}`} aria-hidden="true">
       <div className="book-atmosphere" />
+      {!active && <BookMagic />}
       {images.length === ASSETS.length && mode !== 'fallback' && <SceneBoundary onError={unavailable}><Suspense fallback={null}><BookScene settled={!active} step={step} still={reduced || sitePaused || !pageVisible} leaf={guideLeaf} motion={motion} images={images} onReady={ready} onError={unavailable} compact={compact} active={pageVisible && !paused && !sitePaused && mode === 'playing'} /></Suspense></SceneBoundary>}
       {(mode === 'fallback' || (!rendererReady && !active)) && <div className="atlas-static"><div className="atlas-paperbook"><div className="atlas-static-spread"><img src={ASSETS[1]} alt="" /><div><small>{guideLeaf.chapter}</small><strong>{guideLeaf.title}</strong><p>{guideLeaf.note}</p></div></div><img className="atlas-static-cover" src={ASSETS[0]} alt="" /></div></div>}
       {!active && <BookExhibit step={step} reading={reading} paused={sitePaused} />}

@@ -15,3 +15,6 @@ Implemented reversible quintic-eased travel with chapter-specific reading angles
 
 ## In-place chapter turns complete
 The book folds and reopens inside each chapter. A single portal moves with the native layout. Evidence slips replace one another, and keyboard navigation interrupts wheel easing. Verified responsive scroll, Home and End, 47 tests, lint, types and production build.
+
+## Atlas scroll magic complete
+Added scroll-driven gold sparks and light trails behind the book. Verified fade, pause and resume, desktop and mobile layouts, 47 frontend tests, lint, types and build.
