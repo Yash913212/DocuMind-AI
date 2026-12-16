@@ -19,6 +19,7 @@ import remarkGfm from "remark-gfm";
 import toast from "react-hot-toast";
 import { API_BASE } from "../config";
 import { generateAllSessionsSummary } from "../utils/chatSessionStore";
+import { copyText } from "../utils/clipboard";
 
 export function ConversationSummaryModal({
   isOpen,
@@ -47,15 +48,20 @@ export function ConversationSummaryModal({
 
   if (!isOpen) return null;
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     const textToCopy = aiDeepSynthesis
       ? `${summaryData.markdownReport}\n\n## 6. DocuMind Deep AI Synthesis\n${aiDeepSynthesis}`
       : summaryData.markdownReport;
 
-    navigator.clipboard.writeText(textToCopy);
-    setCopied(true);
-    toast.success("Executive summary copied to clipboard!", { id: "copy-summary" });
-    setTimeout(() => setCopied(false), 2200);
+    try {
+      await copyText(textToCopy);
+      setCopied(true);
+      toast.success("Executive summary copied to clipboard!", { id: "copy-summary" });
+      setTimeout(() => setCopied(false), 2200);
+    } catch (error) {
+      setCopied(false);
+      toast.error(error.message, { id: "copy-summary" });
+    }
   };
 
   const handleDownload = () => {

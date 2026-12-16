@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useUI } from "../context/UIContext";
 import ReactMarkdown from "react-markdown";
+import { copyText } from "../utils/clipboard";
 import remarkGfm from "remark-gfm";
 import toast from "react-hot-toast";
 import { API_BASE } from "../config";
@@ -882,9 +883,13 @@ export function Chat() {
 
                     {!m.isStreaming && m.content && (
                       <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(m.content);
-                          toast.success("Answer copied to clipboard");
+                        onClick={async () => {
+                          try {
+                            await copyText(m.content);
+                            toast.success("Answer copied to clipboard");
+                          } catch (error) {
+                            toast.error(error.message);
+                          }
                         }}
                         className="opacity-80 hover:opacity-100 focus-visible:opacity-100 flex items-center gap-1 px-2 py-1 rounded-md bg-ink/50 hover:bg-brass/20 text-fog hover:text-brass text-xs font-ui-label transition-all"
                         title="Copy answer"
