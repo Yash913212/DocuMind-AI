@@ -1,7 +1,7 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import type { LeafId } from './atlasWalkthrough';
 import { clamp, ramp, type CinemaMotion } from './timeline';
-import { bookScrollPose } from './bookScrollMotion';
+import { approachNote, bookScrollPose } from './bookScrollMotion';
 const mix = (a: number, b: number, n: number) => a + (b - a) * n;
 
 export function useBookDock(
@@ -21,6 +21,8 @@ export function useBookDock(
     stops.push({ anchor: ending, aperture: shelf, name: 'shelf' });
     const markers = Array.from(page.querySelectorAll<HTMLElement>('[data-atlas-step]'));
     const thread = page.querySelector<SVGPathElement>('.living-thread path');
+    const threadTargets = new Map(Array.from(page.querySelectorAll<HTMLElement>('[data-thread-target]'),
+      el => [el.dataset.threadTarget, el] as const));
     let lastStep: string | undefined;
     let frame = 0, previousRender = '';
 
@@ -29,18 +31,24 @@ export function useBookDock(
     if (!host || !home) return;
     const magic = still ? null : scene.querySelector<SVGSVGElement>('.book-magic');
     let lastScroll = scrollY;
+    let lastTime = 0, note = 1;
     let fadeTimer = 0;
     function fadeMagic() { magic?.removeAttribute('data-moving'); }
     for (const key of ['left', 'top', 'transform', 'width', 'height']) scene.style.removeProperty(key);
 
-    const place = () => {
+    const place = (now: number) => {
       frame = 0;
-      if (document.hidden) return;
+      if (document.hidden) { lastTime = 0; return; }
       const height = innerHeight;
+      const scroll = scrollY;
+      const jumped = Math.abs(scroll - lastScroll) > height * .6;
       const sightline = height * (innerWidth <= 800 ? .58 : .54);
       let marker = markers[0];
+      let markerTop = Infinity;
       for (const candidate of markers) {
-        if (candidate.getBoundingClientRect().top > sightline) break;
+        const top = candidate.getBoundingClientRect().top;
+        if (top > sightline) break;
+        markerTop = top;
         marker = candidate;
       }
       const picked = page.dataset.pickedStep;
@@ -48,7 +56,10 @@ export function useBookDock(
         const focused = document.activeElement?.closest<HTMLElement>('[data-atlas-step]');
         const choice = focused?.dataset.atlasStep === picked ? focused : markers.find(el => el.dataset.atlasStep === picked);
         const rect = choice?.getBoundingClientRect();
-        if (choice && rect && rect.bottom > 80 && rect.top < height) marker = choice;
+        if (choice && rect && rect.bottom > 80 && rect.top < height) {
+          marker = choice;
+          markerTop = rect.top;
+        }
         else delete page.dataset.pickedStep;
       }
       const id = marker.dataset.atlasStep as LeafId;
@@ -80,7 +91,15 @@ export function useBookDock(
       const close = shelving ? t : 0;
       const incoming = phase >= .5;
       const { left: x, top: y, width: w, height: h } = incoming ? to : from;
-      const emerging = ramp(sightline - marker.getBoundingClientRect().top, -12, height * .19);
+      // Ease only the changing note. The hinge must follow the exact scroll
+      // coordinate so rapid reversals never move a visible book across text.
+      const targetNote = ramp(sightline - markerTop, -12, height * .19);
+      const inView = y < height + 32 && y + h > -32;
+      const immediate = !lastTime || still || jumped || !inView || !travel || close === 1;
+      note = immediate ? targetNote : approachNote(note, targetNote, Math.min(34, now - lastTime));
+      lastTime = now;
+      if (note !== targetNote) schedule();
+      const emerging = note;
       const reveal = still ? travel * (1 - close) : travel * (1 - close) * (1 - flight) * (.3 + .7 * emerging);
       const elevated = (name?: string) => Number(name === 'insight' || name === 'reading-room');
       const insight = mix(elevated(stops[index - 1]?.name), elevated(dest?.name), t);
@@ -88,9 +107,9 @@ export function useBookDock(
       const render = [id, w, h, reveal, insight, flight, travel, close, drift, leafLift,
         movement.pitch, movement.yaw, movement.roll, movement.turnProgress, movement.turnStrength].join(',');
 
-      if (thread) {
+      if (thread && innerWidth > 800) {
         const selected = page.dataset.readingStep ?? id;
-        const element = page.querySelector<HTMLElement>('[data-thread-target="' + selected + '"]');
+        const element = threadTargets.get(selected);
         const target = element?.getBoundingClientRect();
         const column = element?.closest('.atlas-sections')?.getBoundingClientRect();
         const visible = target && target.top > 82 && target.top < height * .91 && innerWidth > 800 && reveal > .65;
@@ -102,15 +121,14 @@ export function useBookDock(
           const mid = (sx + tx) / 2;
           thread.setAttribute('d', `M${sx} ${sy} C${mid} ${sy},${mid} ${ty},${tx} ${ty}`);
         }
-      }
+      } else if (thread) thread.style.opacity = '0';
       // Let native scrolling and sticky positioning carry the book. Moving
       // only the unmanaged portal host preserves the canvas and React tree.
       const dock = incoming && dest ? dest.aperture : source;
       if (host.parentElement !== dock) dock.appendChild(host);
       // Drive the light from distance, even when the 3D pose is unchanged.
-      if (magic && lastScroll !== scrollY) {
-        lastScroll = scrollY;
-        const distance = lastScroll / Math.max(height, 1);
+      if (magic && inView && lastScroll !== scroll) {
+        const distance = scroll / Math.max(height, 1);
         magic.style.setProperty('--trace', String(-distance * .85));
         magic.style.setProperty('--rise', Math.sin(distance * 5) * -32 + 'px');
         magic.style.setProperty('--twist', Math.sin(distance * 3) * 13 + 'deg');
@@ -118,6 +136,8 @@ export function useBookDock(
         clearTimeout(fadeTimer);
         fadeTimer = window.setTimeout(fadeMagic, 160);
       }
+      lastScroll = scroll;
+      if (!inView) { previousRender = ''; return; }
       if (render === previousRender) return;
       previousRender = render;
       // The scroll controller owns these presentation properties.
@@ -152,7 +172,7 @@ export function useBookDock(
     window.addEventListener('keydown', keyScroll);
     const mutations = new MutationObserver(schedule);
     mutations.observe(page, { attributes: true, attributeFilter: ['data-picked-step','data-reading-step', 'aria-pressed'], subtree: true });
-    place();
+    place(performance.now());
     document.addEventListener('visibilitychange', schedule);
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);

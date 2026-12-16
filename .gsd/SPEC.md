@@ -42,3 +42,8 @@ Draw luminous trails and sparks inside the book area during scroll, fading at re
 Status: FINALIZED
 
 Restore the connection between the website and FastAPI on loopback, correct Telugu evaluation, preserve mode boundaries and verify a realistic single-user review. Make processing, source evidence, page previews, print output and motion controls easy to demonstrate. Use synthetic examples for write tests.
+
+## Animation performance
+Status: FINALIZED
+
+Preserve the atlas, chapter navigation and motion preferences. Smooth the intro handoff, chapter movement and workspace transitions. Leave the production build running locally.

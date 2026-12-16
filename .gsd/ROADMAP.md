@@ -21,3 +21,7 @@ RAG atlas content increment (21 November 2026): complete. Replaced mechanical bo
 2. Test Unicode scoring and grounded answers across selected files and library-wide retrieval.
 3. Improve the landing experience, document progress, chat evidence, privacy controls and map responsiveness.
 4. Verify the production build, regression tests, isolated workflows and the desktop and mobile browser experience. Record results in the local review guide.
+
+## Animation performance
+
+Reduce full-screen rendering cost, tune scroll and workspace transitions, then exercise replay, reverse scrolling, motion controls and the running build at desktop and phone widths.

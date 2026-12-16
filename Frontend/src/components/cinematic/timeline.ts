@@ -8,7 +8,7 @@ export const CHAPTERS = [
   { at: 16, label: '05 / THE DISCOVERY', title: 'Intelligence begins.', detail: 'Your next discovery begins here.' },
 ];
 export type CinemaMotion = { time: number; scroll: number; close: number; flight: number; reveal: number; leafLift: number; insight: number; bank: number; fan: number; drift: number;
-  pitch?: number; yaw?: number; roll?: number; zoom?: number; turnProgress?: number; turnStrength?: number; invalidate?: () => void };
+  dockAspect?: number; pitch?: number; yaw?: number; roll?: number; zoom?: number; turnProgress?: number; turnStrength?: number; invalidate?: () => void };
 export const clamp = (n: number) => Math.max(0, Math.min(1, n));
 export function ramp(time: number, start: number, end: number) {
   const n = clamp((time - start) / (end - start));

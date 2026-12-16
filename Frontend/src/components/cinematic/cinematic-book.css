@@ -1,6 +1,6 @@
 .book-slot { position: relative; width: 100%; min-height: 620px; height: 100%; color: var(--brand-silver); background: var(--brand-charcoal); overflow: hidden; }
 .book-stage { overflow: hidden; background: #222; isolation: isolate; }
-.book-stage-intro { position: fixed; inset: 0 auto auto 0; width: 100vw; height: 100dvh; z-index: 90; }
+.book-stage-intro { position: fixed; inset: 0 auto auto 0; width: 100vw; height: 100dvh; z-index: 90; transform-origin: 0 0; will-change: transform; }
 .book-stage-docked { position: absolute; inset: 0; }
 .book-stage canvas { position: relative; z-index: 2; }
 .book-atmosphere { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 42%, #484848 0%, #2a2a2a 42%, #171717 100%); }

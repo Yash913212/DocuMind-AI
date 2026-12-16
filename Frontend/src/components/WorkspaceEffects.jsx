@@ -10,12 +10,18 @@ export function WorkspaceEffects() {
   }, []);
   useEffect(() => {
     if (paused || window.matchMedia('(prefers-reduced-motion: reduce), (hover: none)').matches) return;
-    let frame = 0;
+    let frame = 0, latest;
+    function paint() {
+      frame = 0;
+      const target = latest.target.closest?.('.signal-panel, .workspace-tool-card, .study-generator, .compare-select-panel');
+      if (!target?.isConnected || document.hidden) return;
+      const rect = target.getBoundingClientRect();
+      target.style.setProperty('--pointer-x', latest.clientX - rect.left + 'px');
+      target.style.setProperty('--pointer-y', latest.clientY - rect.top + 'px');
+    }
     const move = event => {
-      const target = event.target.closest('.signal-panel, .workspace-tool-card, .study-generator, .compare-select-panel');
-      if (!target || frame || document.hidden) return;
-      const x = event.clientX, y = event.clientY;
-      frame = requestAnimationFrame(() => { const rect=target.getBoundingClientRect();target.style.setProperty('--pointer-x',`${x-rect.left}px`);target.style.setProperty('--pointer-y',`${y-rect.top}px`);frame=0; });
+      latest = event;
+      if (!frame) frame = requestAnimationFrame(paint);
     };
     document.addEventListener('pointermove',move,{passive:true});
     return()=>{cancelAnimationFrame(frame);document.removeEventListener('pointermove',move);};

@@ -1,6 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bookScrollPose, pageCascade } from '../src/components/cinematic/bookScrollMotion.js';
+import { approachNote, bookScrollPose, dockTransform, pageCascade } from '../src/components/cinematic/bookScrollMotion.js';
+
+test('intro reaches the dock without distorting the camera on desktop or mobile', () => {
+  for (const [w,h,slot] of [
+    [1440,900,{ left:800, top:110, width:640, height:790 }],
+    [390,844,{ left:0, top:553, width:390, height:370 }],
+  ]) {
+    assert.equal(dockTransform(w,h,slot,0).aspect, w / h);
+    const end = dockTransform(w,h,slot,1);
+    assert.equal(end.aspect, slot.width / slot.height);
+    assert.equal(end.transform, `translate3d(${slot.left}px,${slot.top}px,0) scale(${slot.width/w},${slot.height/h})`);
+    assert.deepEqual(dockTransform(w,h,slot,1.1), end);
+    assert.ok(Math.abs(end.aspect - dockTransform(w,h,slot,.999).aspect) < .00001);
+  }
+});
+
+test('note easing follows elapsed time, reverses cleanly and returns to idle', () => {
+  const run = (hz, frames) => Array.from({length: frames}).reduce(value => approachNote(value, 1, 1000 / hz), 0);
+  const mid = run(60, 6);
+  assert.ok(Math.abs(mid - run(120, 12)) < 1e-8);
+  const reversed = approachNote(mid, 0, 16);
+  assert.ok(reversed > 0 && reversed < mid);
+  assert.equal(run(60, 32), 1);
+});
 
 const chapters = ['anatomy', 'editions', 'evidence', 'reading-room', 'insight', 'workflow', 'shelf'];
 

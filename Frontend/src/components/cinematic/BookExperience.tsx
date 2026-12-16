@@ -6,6 +6,7 @@ import { BookExhibit } from './BookExhibit';
 import { BookMagic } from './BookMagic';
 import type { LeafId, ReadingState, AtlasLeaf } from './atlasWalkthrough';
 import { useBookDock } from './useBookDock';
+import { dockTransform } from './bookScrollMotion';
 import { ArrowUpRight, Pause, Play, RotateCcw, Volume2, VolumeX, BookOpen, X } from 'lucide-react';
 import { ASSETS, CHAPTERS, INTRO_DURATION, ramp, type CinemaMotion } from './timeline';
 import { StudioDialog } from '../StudioDialog';
@@ -46,6 +47,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
   const finish = useCallback((fallback = false) => {
     timeline.current?.kill(); timeline.current = null;
     motion.current.time = INTRO_DURATION;
+    delete motion.current.dockAspect;
     motion.current.invalidate?.();
     setPaused(false); setMode(fallback ? 'fallback' : 'settled'); onActiveChange(false);
     try { sessionStorage.setItem(SESSION_KEY, 'seen'); } catch { /* Storage may be unavailable in private browsers. */ }
@@ -56,7 +58,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
 
   useBookDock(slot, stage, motion, active || !host, reduced || sitePaused || lightweight, onStep);
   useLayoutEffect(() => {
-    if (!active) slot.current?.closest<HTMLElement>('.landing')?.style.removeProperty('--intro-reveal');
+    if (!active) slot.current?.closest('.landing')?.querySelector<HTMLElement>('.hero-copy')?.style.removeProperty('--intro-reveal');
   }, [active]);
 
   useEffect(() => {
@@ -124,14 +126,29 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
     let previousChapter = -1;
     const captions = hud.current?.querySelectorAll<HTMLElement>('.cinema-caption');
     const chapterItems = hud.current?.querySelectorAll<HTMLElement>('.cinema-chapters li');
+    const track = hud.current?.querySelector<HTMLElement>('.cinema-track i');
+    const heroCopy = slot.current?.closest('.landing')?.querySelector<HTMLElement>('.hero-copy');
+    let bounds: DOMRect | undefined;
+    let screenWidth = 0, screenHeight = 0;
     state.time = 0;
     const animation = gsap.timeline({ onComplete: () => finish() });
     timeline.current = animation;
     animation.to(state, { time: INTRO_DURATION, duration: 10, ease: 'none', onUpdate: () => {
       const t = state.time;
+      // Read before HUD writes. The target stays fixed while intro scrolling is locked.
+      if (t >= 17.8 && stage.current && slot.current) {
+        if (!bounds || screenWidth !== innerWidth || screenHeight !== innerHeight) {
+          bounds = slot.current.getBoundingClientRect();
+          screenWidth = innerWidth; screenHeight = innerHeight;
+        }
+        const dock = dockTransform(screenWidth, screenHeight, bounds, (t - 17.8) / (INTRO_DURATION - 17.8));
+        stage.current.style.transform = dock.transform;
+        state.dockAspect = dock.aspect;
+        heroCopy?.style.setProperty('--intro-reveal', String(ramp(t, 18, 19.6)));
+      }
       let index = 0; CHAPTERS.forEach((item, i) => { if (t >= item.at) index = i; }); if (index !== previousChapter) { previousChapter = index; setChapter(index); }
       if (hud.current) {
-        hud.current.style.setProperty('--progress', String(t / INTRO_DURATION));
+        if (track) track.style.transform = `scaleX(${t / INTRO_DURATION})`;
         hud.current.style.setProperty('--hud-exit', String(ramp(t, 18, 19.8)));
         hud.current.style.setProperty('--controls-exit', String(ramp(t, 17.4, 18)));
         captions?.forEach((caption, i) => {
@@ -145,16 +162,6 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
         chapterItems?.forEach((item, i) => {
           item.style.setProperty('--chapter-progress', String(ramp(t, CHAPTERS[i].at, CHAPTERS[i + 1]?.at ?? INTRO_DURATION)));
         });
-      }
-      // Keep one canvas alive. Its camera fits the viewport at every dock size.
-      if (t >= 17.8 && stage.current && slot.current) {
-        const dock = ramp(t, 17.8, 20), rect = slot.current.getBoundingClientRect();
-        stage.current.style.left = '0px';
-        stage.current.style.top = '0px';
-        stage.current.style.transform = `translate3d(${rect.left * dock}px, ${rect.top * dock}px, 0)`;
-        stage.current.style.width = `${innerWidth + (rect.width - innerWidth) * dock}px`;
-        stage.current.style.height = `${innerHeight + (rect.height - innerHeight) * dock}px`;
-        slot.current.closest<HTMLElement>('.landing')?.style.setProperty('--intro-reveal', String(ramp(t, 18, 19.6)));
       }
       state.invalidate?.();
     } });

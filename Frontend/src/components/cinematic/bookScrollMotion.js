@@ -7,7 +7,29 @@ const profiles = {
 };
 const clamp = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
 
-const smooth = t => t * t * (3 - 2 * t);
+// Zero velocity and acceleration at each resting pose, in either direction.
+const smooth = t => t * t * t * (10 + t * (6 * t - 15));
+
+/** Interpolate the displayed rectangle without reallocating the WebGL buffer.
+ * @param {number} width @param {number} height
+ * @param {{left:number,top:number,width:number,height:number}} slot
+ * @param {number} progress */
+export function dockTransform(width, height, slot, progress) {
+  const p = smooth(clamp(progress));
+  const w = width + (slot.width - width) * p;
+  const h = height + (slot.height - height) * p;
+  return {
+    transform: `translate3d(${slot.left * p}px,${slot.top * p}px,0) scale(${w / width},${h / height})`,
+    aspect: w / h,
+  };
+}
+
+/** Time-based easing for the note reveal, independent of the display refresh rate.
+ * @param {number} value @param {number} target @param {number} elapsedMs */
+export function approachNote(value, target, elapsedMs) {
+  const gap = (target - value) * Math.exp(-Math.max(0, elapsedMs) / 68);
+  return Math.abs(gap) < .001 ? target : target - gap;
+}
 
 /** @param {string} name @param {number} phase
  * @param {{from?: string, compact?: boolean, still?: boolean, direction?: number}} options */

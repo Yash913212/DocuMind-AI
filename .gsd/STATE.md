@@ -32,3 +32,7 @@ width checks covered the landing page, library, chat and map. React Three Fiber
 still emits a THREE.Clock deprecation warning. Speech capture and OS print
 dialogs were not exercised. See docs/local-review.md for benchmark results,
 limits and startup instructions.
+
+## Animation performance verified
+
+The intro uses a fixed drawing buffer during the handoff, perspective correction and GPU particle interpolation. Chapter easing is reversible and evidence reveals settle by elapsed time. The workspace uses shorter card stagger and a gentler page entrance. Verified 52 frontend tests, lint, types, production build and live review checks. Browser checks covered 1366 x 768 and 390 x 844, rapid direction changes, replay, pause, resume, skip, lightweight and 3D modes, and workspace navigation. No runtime errors appeared. The dependency warning about THREE.Clock remains. No device-wide frame rate guarantee.

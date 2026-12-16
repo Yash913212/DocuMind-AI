@@ -146,7 +146,9 @@ export default function LandingPage() {
       if (!page) return;
       const desktop = Boolean(media.conditions?.desktop) && (navigator.hardwareConcurrency || 8) > 2;
       // Touch uses native scrolling. Desktop interpolation shares GSAP's ticker.
-      const lenis = desktop ? new Lenis({ duration: .62, anchors: true, smoothWheel: true,
+      // Time-correct interpolation follows continuous wheel input without
+      // restarting a long easing curve for each new wheel event.
+      const lenis = desktop ? new Lenis({ lerp: .13, anchors: true, smoothWheel: true,
         prevent: node => Boolean(node.closest('dialog, [role="dialog"], .mobile-menu')) }) : null;
       lenis?.on('scroll', ScrollTrigger.update);
       // Release wheel momentum before the browser handles a navigation key.
@@ -198,7 +200,7 @@ export default function LandingPage() {
             if (sequence) {
               const faq = element.matches('.faq-list');
               gsap.fromTo(Array.from(element.children), { x: faq ? -12 : 0, y: faq ? 0 : 14, opacity: .6 },
-                { y: 0, opacity: 1, stagger: .045, duration: .48, ease: 'power3.out', clearProps: 'transform,opacity' });
+                { x: 0, y: 0, opacity: 1, stagger: .045, duration: .48, ease: 'power3.out', clearProps: 'transform,opacity' });
             } else {
               const card = element.matches('.capability-card, .workflow-step');
               gsap.fromTo(element, { y: card ? 16 : 12, opacity: .6, rotation: card && desktop ? -.6 : 0, scale: card ? .985 : 1 },

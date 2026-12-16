@@ -10,6 +10,11 @@ import { pageCascade } from './bookScrollMotion';
 const SILVER = '#C0C0C0', CHARCOAL = '#2A2A2A', RED = '#E10600';
 const worldOffset = (t: number) => -36 * ramp(t, 14.2, 16);
 const bookPresence = (t: number) => ramp(t, .35, 1.8) * (1 - ramp(t, 10.8, 12.3)) + ramp(t, 16, 17.7);
+const pageSegments = 28;
+const pageCurve = Array.from({ length: pageSegments + 1 }, (_, i) => {
+  const u = i / pageSegments;
+  return { u, arc: Math.sin(u * Math.PI), slope: Math.PI * Math.cos(u * Math.PI) };
+});
 
 // Preserve each material's authored opacity while fading entire scene layers.
 function fadeGroup(group: THREE.Group, opacity: number) {
@@ -39,7 +44,7 @@ function TurningPage({ index, texture, plate, motion }: { plate?: THREE.Texture;
   const pivot = useRef<THREE.Group>(null);
   const back = useRef<THREE.MeshStandardMaterial>(null);
   const previousTurn = useRef(-1);
-  const geometry = useMemo(() => new THREE.PlaneGeometry(2.78, 3.82, 28, 1).translate(1.39, 0, 0), []);
+  const geometry = useMemo(() => new THREE.PlaneGeometry(2.78, 3.82, pageSegments, 1).translate(1.39, 0, 0), []);
   const reverse = useMemo(() => { const map = texture.clone(); map.repeat.x = -1; map.offset.x = 1; map.needsUpdate = true; return map; }, [texture]);
   useEffect(() => () => { geometry.dispose(); reverse.dispose(); }, [geometry, reverse]);
   useFrame(() => {
@@ -56,15 +61,25 @@ function TurningPage({ index, texture, plate, motion }: { plate?: THREE.Texture;
     pivot.current.position.z = .24 + index * .009 + ripple * .14;
     if (turn === previousTurn.current) return;
     previousTurn.current = turn;
-    const position = geometry.attributes.position;
-    for (let i = 0; i < position.count; i++) {
-      const x = position.getX(i);
-      position.setZ(i, Math.sin(x / 2.78 * Math.PI) * Math.sin(turn * Math.PI) * .6 + Math.pow(x / 2.78, 2) * Math.sin(turn * Math.PI * 2) * .12);
+    const { position, normal } = geometry.attributes;
+    const bend = Math.sin(turn * Math.PI) * .6;
+    const curl = Math.sin(turn * Math.PI * 2) * .12;
+    // Both edges of the sheet share the same curve and analytic normal.
+    for (let i = 0; i < pageCurve.length; i++) {
+      const { u, arc, slope } = pageCurve[i];
+      const z = arc * bend + u * u * curl;
+      const dx = -(slope * bend + 2 * u * curl) / 2.78;
+      const nz = 1 / Math.sqrt(1 + dx * dx);
+      position.setZ(i, z);
+      position.setZ(i + pageCurve.length, z);
+      normal.setXYZ(i, dx * nz, 0, nz);
+      normal.setXYZ(i + pageCurve.length, dx * nz, 0, nz);
     }
     // R3F owns this mutable GPU buffer; frame updates do not mutate React state.
     // oxlint-disable-next-line react/immutability
     position.needsUpdate = true;
-    geometry.computeVertexNormals();
+    // oxlint-disable-next-line react/immutability
+    normal.needsUpdate = true;
   });
   return <group ref={pivot} position={[-1.39, 0, .24 + index * .009]}>
     <mesh geometry={geometry}><meshStandardMaterial map={texture} side={THREE.FrontSide} roughness={.78} metalness={.04} /></mesh>
@@ -165,7 +180,7 @@ function BookPlatform({ motion }: { motion: RefObject<CinemaMotion> }) {
 
 function Particles({ motion, compact }: { motion: RefObject<CinemaMotion>; compact: boolean }) {
   const ref = useRef<THREE.Points>(null);
-  const { geometry, start, end } = useMemo(() => {
+  const geometry = useMemo(() => {
     const count = compact ? 420 : 1600;
     const start = new Float32Array(count * 3), end = new Float32Array(count * 3);
     let seed = 91;
@@ -174,23 +189,20 @@ function Particles({ motion, compact }: { motion: RefObject<CinemaMotion>; compa
       start[i * 3] = (random() - .5) * 24; start[i * 3 + 1] = (random() - .5) * 16; start[i * 3 + 2] = (random() - .5) * 22;
       end[i * 3] = (random() - .5) * 3.1; end[i * 3 + 1] = (random() - .5) * 4.2; end[i * 3 + 2] = (random() - .5) * .6;
     }
-    const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(start.slice(), 3));
-    return { geometry, start, end };
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(start, 3));
+    geometry.morphAttributes.position = [new THREE.BufferAttribute(end, 3)];
+    return geometry;
   }, [compact]);
+  useLayoutEffect(() => { ref.current?.updateMorphTargets(); }, [geometry]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useFrame(() => {
     if (!ref.current) return;
     const t = motion.current.time, form = ramp(t, .2, 3.4), release = ramp(t, 4, 8);
     ref.current.visible = t < 16;
     if (!ref.current.visible) return;
-    const pos = geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) for (let j = 0; j < 3; j++) {
-      const k = i * 3 + j;
-      // Imperative particle-buffer update, owned by this Three.js scene.
-      // oxlint-disable-next-line react/immutability
-      pos.array[k] = THREE.MathUtils.lerp(start[k], end[k], form * (1 - release * .92));
-    }
-    pos.needsUpdate = true;
+    // Both particle poses stay on the GPU. Only the blend factor changes.
+    if (ref.current.morphTargetInfluences) ref.current.morphTargetInfluences[0] = form * (1 - release * .92);
     ref.current.position.z = worldOffset(t);
     (ref.current.material as THREE.PointsMaterial).opacity = (.35 - ramp(t, 3.3, 6) * .23) * (1 - ramp(t, 10, 13) * .75);
   });
@@ -263,7 +275,8 @@ function Tunnel({ motion, page, indexPage }: { motion: RefObject<CinemaMotion>; 
 }
 
 function World({ settled, step, still, leaf, motion, images, onReady, onError, compact }: Props) {
-  const { camera, gl, invalidate, size } = useThree();
+  const gl = useThree(state => state.gl);
+  const invalidate = useThree(state => state.invalidate);
   const ready = useRef(false);
   const rim = useRef<THREE.DirectionalLight>(null);
   const [cover, indexPage, page] = useMemo(() => images.map(image => { const texture = new THREE.Texture(image); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = compact ? 2 : 4; texture.needsUpdate = true; return texture; }), [images, compact]);
@@ -318,11 +331,16 @@ function World({ settled, step, still, leaf, motion, images, onReady, onError, c
     gl.domElement.addEventListener('webglcontextlost', lose);
     return () => { delete state.invalidate; gl.domElement.removeEventListener('webglcontextlost', lose); };
   }, [motion, invalidate, gl, onError]);
-  useFrame(() => {
+  useFrame(({ camera, size }) => {
     const t = motion.current.time, approach = ramp(t, 0, 5), dive = ramp(t, 10.5, 16);
     // Let the canvas ResizeObserver own sizing; avoid layout reads during rendering.
     const { width, height } = size;
-    const aspect = width / Math.max(1, height);
+    const aspect = motion.current.dockAspect ?? width / Math.max(1, height);
+    // Correct the perspective for the displayed rectangle during the CSS handoff.
+    if (camera instanceof THREE.PerspectiveCamera && camera.aspect !== aspect && aspect > 0) {
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+    }
     const fit = Math.max(13.5, 4.8 / (Math.tan(THREE.MathUtils.degToRad(19)) * aspect));
     if (rim.current) {
       const sweep = Math.sin(ramp(t, 17.4, 19.9) * Math.PI);
@@ -352,5 +370,7 @@ function World({ settled, step, still, leaf, motion, images, onReady, onError, c
 }
 
 export default function BookScene(props: Props) {
-  return <Canvas resize={{ scroll: false, debounce: 0 }} frameloop="demand" dpr={props.compact ? 1 : [1, 1.5]} camera={{ position: [0, .4, 12], fov: 38, near: .05, far: 90 }} gl={{ antialias: !props.compact, alpha: true, powerPreference: 'low-power' }} onCreated={({ gl }) => { gl.setClearColor(0x000000, 0); gl.toneMapping = THREE.ACESFilmicToneMapping; }}><World {...props} /></Canvas>;
+  // Reserve high pixel density for the smaller reading surface.
+  const maxDpr = props.compact ? 1 : props.settled ? 1.5 : 1;
+  return <Canvas resize={{ scroll: false, debounce: 0 }} frameloop="demand" dpr={[1, maxDpr]} camera={{ position: [0, .4, 12], fov: 38, near: .05, far: 90 }} gl={{ antialias: !props.compact, alpha: true, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.setClearColor(0x000000, 0); gl.toneMapping = THREE.ACESFilmicToneMapping; }}><World {...props} /></Canvas>;
 }

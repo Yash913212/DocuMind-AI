@@ -275,7 +275,8 @@
 .magic-stars, .magic-embers { transform-origin: 50% 60%; }
 .magic-stars {
   transform: translateY(var(--rise, 0px)) rotate(var(--twist, 0deg));
-  filter: drop-shadow(0 0 3px #ff9b28);
+  stroke: #ffb763;
+  stroke-width: 1.2;
 }
 .magic-embers {
   transform: translateY(calc(var(--rise, 0px) * .6)) rotate(calc(var(--twist, 0deg) * -.7));
