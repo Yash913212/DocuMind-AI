@@ -57,9 +57,3 @@ Preserve the local single-user demo. Protect refused questions and temporary con
 Status: FINALIZED
 
 Keep the reading surface stable on fast scrolling. Add chapter guidance, visible evidence and comparison cues, respect motion controls, and reduce blocking backend reads and map work.
-
-## Document knowledge maps
-
-Status: FINALIZED
-
-Select a single document from the active library and immediately see only its own ordered map and source text. Keep optional connections scoped to that document, reset stale selections, and support narrow screens.

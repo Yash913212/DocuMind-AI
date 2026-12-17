@@ -51,7 +51,6 @@ from backend.config import (
     is_private_mode,
 )
 from backend.database import db_manager
-from backend.document_map import build_document_map, document_vectors
 from backend.privacy_manager import (
     ensure_privacy_manifest,
     get_file_privacy,
@@ -1044,35 +1043,12 @@ async def generate_quiz(request: QuizRequest):
         raise HTTPException(502, "Could not verify the study answers against the document. Try fewer items.")
 
 
-def check_map_scope(document, privacy_mode):
-    active = get_privacy_mode()
-    if privacy_mode is not None and privacy_mode != active:
-        raise HTTPException(status_code=409, detail="Workspace changed. Reload the document list.")
-    set_request_privacy_mode(active)
-    if document is not None:
-        registered_document(document)
-        require_safe_normal_content(document)
-
-
-@app.get("/documents/{name}/map")
-async def get_document_map(name: str, privacy_mode: Optional[str] = None):
-    check_map_scope(name, privacy_mode)
-
-    def read_contents():
-        return build_document_map(name, db_manager.get_document_chunks(name))
-
-    contents = await asyncio.to_thread(read_contents)
-    return JSONResponse(contents, headers={"Cache-Control": "no-store"})
-
-
 @app.get("/map")
-async def get_knowledge_map(document: Optional[str] = None, privacy_mode: Optional[str] = None):
-    check_map_scope(document, privacy_mode)
+async def get_knowledge_map():
     await ensure_rag_ready()
     from backend.map_projection import project_map
+    set_request_privacy_mode(get_privacy_mode())
     data = await asyncio.to_thread(db_manager.get_all_with_embeddings)
-    if document is not None:
-        data = await asyncio.to_thread(document_vectors, document, data)
     return await asyncio.to_thread(project_map, data)
 
 
@@ -1248,9 +1224,10 @@ async def compare_docs(request: CompareRequest):
 # ── Interactive Engineering Knowledge Graph Endpoint ──
 
 @app.get("/knowledge-graph")
-async def get_knowledge_graph(document: Optional[str] = None, privacy_mode: Optional[str] = None):
+async def get_knowledge_graph(document: Optional[str] = None):
     """Get the interactive engineering knowledge graph (nodes + explicit relationship edges)."""
-    check_map_scope(document, privacy_mode)
+    if document:
+        registered_document(document)
     await ensure_rag_ready()
     # The graph reads screened rows once. A second whole-library read here
     # would reject unrelated safe files whenever a legacy record was restricted.

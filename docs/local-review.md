@@ -72,10 +72,8 @@ For the real Telugu OCR integration test in PowerShell, set
 3. Upload `demo-water-te.txt`, select it in Chat, and ask **ట్యాంకు సామర్థ్యం ఎంత?**
    The supporting line reads **600 లీటర్లు**. Open the citation. For a separate
    scanned PDF, select Telugu + English and inspect the original page.
-4. Open Knowledge map from the library. Choose file A, select a branch and
-   inspect its source. Switch to B and verify that only its own text is shown.
-   Use Connections to explore entities within B. Generate study questions
-   from one file and open Architecture. Settings shows recent operation times for this session.
+4. Use an indexed file to generate study questions, explore the knowledge map
+   and open Architecture. Settings shows recent operation times for this session.
 5. Use synthetic examples for the privacy demonstration. Show that Normal mode
    declines a bank statement, then switch to Private mode and upload it there.
    Switch back to confirm separation. Web search is opt-in in Normal mode.

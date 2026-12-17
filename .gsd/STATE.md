@@ -50,11 +50,3 @@ The intro uses a fixed drawing buffer during the handoff, perspective correction
 The atlas now has numbered chapter bookmarks with keyboard focus and a moving marker. Scroll input exits the intro, and layout refresh waits for scrolling to finish. The evidence thread follows changed selections. Chat batches streamed updates by frame, and citations and comparisons underline relevant excerpts. Document comparison reads each index once. Study, preview, document metadata and knowledge map work run off the API event loop.
 
 Verified 146 backend tests with OCR, 56 frontend tests, 12 isolated smoke checks, lint, typechecking, production build and review readiness. Desktop and mobile browser tests exercised scroll-to-skip, rapid reversals, bookmarks, pause and resume, phone navigation between pages 07 and 08, and workspace navigation. The browser recorded no errors. React Three Fiber still emits a Three.js Clock deprecation warning. No frame rate guarantee was measured.
-
-## Document knowledge maps · 2026-12-17
-
-The map opens a single file with ordered branches and indexed passages. The library links directly to the file. Optional connections use the same selection.
-
-- Passed 152 backend tests with OCR integration, 56 frontend tests, lint, typecheck, production build and local readiness checks.
-- Isolated HTTP smoke passed with two pressure values in different files, single-document embedding projection, large PDF, OCR and privacy checks.
-- Verified the library shortcut, branch navigation, PDF source inspection, Telugu reading, file switching and optional connections in the browser. Screenshots checked at 1440 and 360 px. Reconnected to the regular library and verified loaded content without recording document text.

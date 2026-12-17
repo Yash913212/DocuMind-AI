@@ -64,7 +64,7 @@ export function CommandPalette({ onClose, onNavigate }) {
     },
     {
       id: "nav-map",
-      title: "Open document knowledge map",
+      title: "Explore 3D Knowledge Map",
       category: "Navigation",
       icon: Map,
       shortcut: "M",

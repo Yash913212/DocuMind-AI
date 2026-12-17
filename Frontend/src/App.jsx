@@ -41,7 +41,6 @@ function AppContent() {
   const pathname = usePathname();
   const activeView = workspaceRouteFromPath(pathname)?.id || 'home';
   const { paused, toggle } = useWorkspaceMotion();
-  const [mapSource, setMapSource] = useState(null);
   const [comparisonSource, setComparisonSource] = useState(null);
   const [bookOpen, setBookOpen] = useState(false);
   const [journeyOpen, setJourneyOpen] = useState(false);
@@ -121,18 +120,12 @@ function AppContent() {
             className="workspace-view min-h-0 flex-1 w-full overflow-hidden flex flex-col transform-gpu">
             {activeView === "home" && <Overview onNavigate={navigateTo} onOpenCommandPalette={() => setCommandPaletteOpen(true)} />}
             {activeView === "chat" && <Chat />}
-            {activeView === "library" && <Library onMap={name => {
-              closeInspector();
-              setMapSource({ name, mode: privacyMode });
-              navigateTo("map");
-            }} onCompare={name => {
+            {activeView === "library" && <Library onCompare={name => {
               setComparisonSource({ name, mode: privacyMode });
               navigateTo("compare");
             }} />}
             {activeView === "compare" && <Compare key={privacyMode} baseline={comparisonSource?.mode === privacyMode ? comparisonSource.name : ""} />}
-            {activeView === "map" && <KnowledgeMap key={privacyMode}
-              selectedName={mapSource?.mode === privacyMode ? mapSource.name : ""}
-              onSelect={name => setMapSource({ name, mode: privacyMode })} />}
+            {activeView === "map" && <KnowledgeMap />}
             {activeView === "architecture" && <Architecture />}
             {activeView === "study" && <StudyMode key={privacyMode} />}
           </motion.div>
@@ -159,7 +152,6 @@ function AppContent() {
 
       {/* Inspector Slide-over Drawer */}
       <Inspector
-        key={activeView === "map" ? `map-${privacyMode}-${inspectorOpen}` : "workspace"}
         isOpen={inspectorOpen}
         onClose={closeInspector}
         content={inspectorContent}
