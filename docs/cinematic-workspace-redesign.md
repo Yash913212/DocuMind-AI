@@ -35,7 +35,7 @@ Paths are relative to `Frontend/` unless stated otherwise. Some already containe
 | Related workspace tools | `src/pages/Chat.jsx`, `src/pages/Compare.jsx`, `src/pages/StudyMode.jsx` |
 | Dialogs and status | `src/components/StudioDialog.jsx`, `src/components/CommandPalette.jsx`, `src/components/ThemeSettings.jsx`, `src/components/WorkspaceStatus.jsx`, `src/components/WorkspaceEmptyState.jsx`, `src/components/PrivacyTransitionHUD.jsx`, `src/components/ThemeTransitionOverlay.jsx` |
 | Motion and scrolling | `src/utils/workspaceMotion.js`, `src/components/CinematicFX.jsx`, `src/context/ScrollContext.jsx` |
-| Overview and route styling | `src/app/layout.tsx`, `src/app/workspace/layout.tsx`, `src/app/globals.css`, `src/components/landing/LandingPage.tsx`, `src/components/landing/DocumentScene.tsx`, `src/pages/Landing.jsx` |
+| Overview and route styling | `src/app/layout.tsx`, `src/app/workspace/layout.tsx`, `src/app/globals.css`, `src/components/landing/LandingPage.tsx`, `src/components/landing/DocumentScene.tsx` |
 | Delivery notes | `docs/cinematic-workspace-redesign.md` at the repository root |
 
 ## Preserved workflows

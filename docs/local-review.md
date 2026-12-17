@@ -50,13 +50,14 @@ npm run lint:frontend
 npm --prefix Frontend run typecheck
 npm run review:smoke
 npm run review:benchmark
+npm run review:probes
 ```
 
-The last two commands use temporary local Chroma libraries and synthetic files.
+The last three commands use isolated local data and synthetic files.
 They leave the active library and its privacy mode alone. Smoke testing includes
 a single-page PDF with an embedded payload to exercise the 20 MB upload path.
-A dense scanned book can take much longer. The benchmark uses four text files,
-20 questions including six in Telugu, and five searches across the whole library.
+A dense scanned book can take much longer. The benchmark uses 13 text files,
+110 questions including 36 in Telugu, and 14 searches across the whole library.
 It separately measures retrieval, citations, numbers with recognized units,
 word overlap and response time. The first model call may take several minutes.
 For the real Telugu OCR integration test in PowerShell, set
@@ -79,6 +80,14 @@ For the real Telugu OCR integration test in PowerShell, set
    Dictation appears only in browsers supporting on-device recognition and
    needs a local speech pack and microphone permission.
 
+6. Open **Chat tools → Temporary chat**. Ask a question and inspect the source.
+   Closing the dialog or leaving it idle for 15 minutes clears its conversation.
+   Web search stays off. Configured Normal mode model providers still apply.
+   Use Private mode for personal records. Temporary chat does not delete files.
+7. In **Overview**, expand the language and method section. Show the measured
+   scores and explain the difference between retrieval, citation and answer checks.
+   The saved reports update after successful benchmark and probe runs.
+
 ## Limits to explain accurately
 
 - The default upload limit is 50 MB; document complexity and available memory
@@ -95,13 +104,23 @@ For the real Telugu OCR integration test in PowerShell, set
 
 ## Local verification on 16 December 2026
 
-With llama3.2:3b available locally, the 20-question synthetic benchmark retrieved
-the target passage and cited the expected source in 20 of 20 cases. The measured
-numbers and recognized units matched in 20 cases. The seven longer replies
-included additional words or reference labels, so 13 of 20 answers matched
-the normalized short reference exactly. Mean token F1 was 0.7515 overall and
-0.8036 across six Telugu questions. Mean retrieval precision was 0.8875.
-Mean time per question was 3.75 seconds on this run, excluding indexing.
-These results include direct extraction of unambiguous measurements where
-possible. They describe a small text dataset and do not predict OCR accuracy,
-cold-start latency or success on arbitrary documents.
+The isolated run retrieved and cited the expected passage on 110 of 110
+questions. Of the 110 questions, 96 selected a file in advance and 14 searched
+the entire library. Mean retrieval precision was 90.45%. The normalized short
+answer matched in 102 cases, including all 36 Telugu questions. Overall token
+F1 was 0.9398. Numeric lists matched in 103 of 104 numeric cases. In the
+remaining case, the answer gave the expected three seconds and included an
+additional product identifier in a copied source heading.
+
+All 104 recognized unit-bearing claims appeared in their cited excerpts.
+This is a literal check. A number may occur in a different row or apply under
+different conditions. Mean response time was 0.403 seconds with the local
+service running, excluding indexing and suggested follow-ups. Many of the
+questions use direct field extraction. The average is unsuitable for estimating
+long-form generation time or cold startup.
+
+The separate comparison suite passed 13 tests. One bilingual OCR test used
+the same sample in JPEG and scanned PDF form and checked selected words and
+numbers. This does not establish accuracy on arbitrary scans. See the latest
+saved results in `Frontend/public/review-metrics.json` and
+`Frontend/public/review-probes.json`.

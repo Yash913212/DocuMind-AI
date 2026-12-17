@@ -36,3 +36,11 @@ limits and startup instructions.
 ## Animation performance verified
 
 The intro uses a fixed drawing buffer during the handoff, perspective correction and GPU particle interpolation. Chapter easing is reversible and evidence reveals settle by elapsed time. The workspace uses shorter card stagger and a gentler page entrance. Verified 52 frontend tests, lint, types, production build and live review checks. Browser checks covered 1366 x 768 and 390 x 844, rapid direction changes, replay, pause, resume, skip, lightweight and 3D modes, and workspace navigation. No runtime errors appeared. The dependency warning about THREE.Clock remains. No device-wide frame rate guarantee.
+
+## Local engineering review verified on 17 December 2026
+
+- The final automated suite passed 143 backend tests with OCR enabled and 55 frontend tests. Frontend lint, typechecking, the production build and service readiness checks passed.
+- The isolated service run passed all 12 checks including a single-page 20 MB PDF, temporary history, private answers, refusal, comparisons, flashcards, maps and cleanup. Separate probes passed 13 comparison tests and one English and Telugu OCR integration test with JPEG and scanned PDF inputs.
+- The saved 110-question synthetic benchmark recorded 110 expected citation targets, 102 exact answers and 103 numeric matches out of 104. See docs/local-review.md for the denominators and limitations.
+- Browser checks covered the intro, mobile scrolling, missing-evidence example, all seven workspace sections, the score breakdown, and Normal and temporary chat refusals. The refused prompt was absent after reload. The final build also showed no empty conversation in history. No browser console errors were observed. The Three.js Clock deprecation warning remains.
+- Review target is a single-user local computer. Real-world OCR accuracy, long-form generation quality, speech capture, and operating system print dialogs remain outside these checks.

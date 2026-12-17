@@ -1023,14 +1023,21 @@ Table: High Temperature Tensile Data
 ---
 
 ### 8. Empirical NLP Quantitative Evaluation & Benchmarks
-Run `npm run review:benchmark` to test 20 synthetic questions against four
-files in `eval/documents`. The dataset includes six Telugu questions and five
+Run `npm run review:benchmark` to test 110 synthetic questions against 13
+files in `eval/documents`. The dataset includes 36 Telugu questions and 14
 library-wide searches. See `eval/golden_engineering_benchmark.jsonl`.
 English and Telugu scores preserve Unicode letters and combining marks.
 A source hit requires a numbered citation to the expected file and location.
 Retrieval recall separately checks whether that passage was returned.
 Exact measurement extraction can answer simple, unambiguous labels directly.
 The benchmark measures the application as a whole, including this extraction step.
+The Overview panel reads aggregate results from `Frontend/public/review-metrics.json`.
+The isolated runner publishes counts and scores only. It excludes raw questions,
+answers, filenames and source passages. Run `npm run review:probes` for separate
+comparison and bilingual OCR checks. See [the local review guide](docs/local-review.md).
+Numeric matching keeps unit case and signs. Only questions with numeric references
+contribute to the numeric score. Measurement checks look for supported values and
+units in the cited excerpt. A match alone cannot establish the meaning of a claim.
 Token F1 measures word overlap with short references. It does not establish
 factual correctness. Numeric scoring recognizes a limited list of units.
 Earlier ten-question results in `eval/local-smoke-results.json` predate this dataset.
@@ -1377,7 +1384,7 @@ DocuMind-AI/
 │       │   ├── workspaceMotion.js    # Spring physics & transition presets
 │       │   └── audioHaptics.js       # Synthesized Web Audio API sound telemetry
 │       ├── pages/
-│       │   ├── Landing.jsx          # Interactive hero landing page
+│       │   ├── WorkspaceOverview.jsx # Live workspace and saved evaluation results
 │       │   ├── Chat.jsx             # Streaming conversation with citation chips & document memory
 │       │   ├── Library.jsx          # Dual-mode Document Library (Public Repository vs Private Vault)
 │       │   ├── Compare.jsx          # Side-by-side document revision diff UI
