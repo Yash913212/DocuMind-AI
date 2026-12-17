@@ -265,6 +265,24 @@ def load_with_docling(
     ext = os.path.splitext(filename)[1].lower()
     file_type = ext.lstrip(".") or "txt"
 
+    if ext == ".txt":
+        # Markdown conversion folds adjacent rows together. Preserve plain-text
+        # field boundaries, signs and Unicode for retrieval and comparison.
+        try:
+            with open(file_path, encoding="utf-8-sig") as stream:
+                raw = stream.read()
+        except UnicodeDecodeError:
+            pass  # retain converter support for other encodings
+        else:
+            require_safe_normal_content(filename, raw)
+            splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
+            chunks = [Document(page_content=piece, metadata={
+                "source": file_path, "page": -1, "document_name": filename, "document_id": document_id,
+                "chunk_type": "text", "file_type": file_type, "loader": "text",
+                "source_anchor": f"Passage {i + 1}",
+            }) for i, piece in enumerate(splitter.split_text(raw)) if piece.strip()]
+            return DoclingLoadResult(chunks=chunks, metadata={"loader": "text"})
+
     result = _convert_source(file_path, filename)
     docling_doc = result.document
     # Screen the complete local extraction before chunk boundaries can split

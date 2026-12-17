@@ -1,0 +1,10 @@
+Buffer capacity: 64 MB
+Backup interval = 7 days
+The clock rate is 800 MHz.
+Link distance: 120 m
+Startup latency = 38 ms
+The supply ripple is 14 mV.
+Fan speed: 2200 rpm
+Watchdog timeout = 2 seconds
+The idle consumption is 0.4 W.
+Transport protocol: TCP

@@ -25,3 +25,10 @@ RAG atlas content increment (21 November 2026): complete. Replaced mechanical bo
 ## Animation performance
 
 Reduce full-screen rendering cost, tune scroll and workspace transitions, then exercise replay, reverse scrolling, motion controls and the running build at desktop and phone widths.
+
+## Engineering review follow-up
+
+1. Reproduce review cases in regression tests and share measurement validation between scoring, comparison and chat.
+2. Separate evaluation and generation, add over 100 cases and run the local suite.
+3. Protect chat history, support temporary sessions, ground study cards and implement evidence, dashboard and comparison controls.
+4. Adjust the landing layout, verify desktop and phone behavior and rerun the isolated service checks.

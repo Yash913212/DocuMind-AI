@@ -1,0 +1,10 @@
+Generator power: 5 MW
+Rotor speed = 1500 rpm
+The lubricant pressure is 3.8 bar.
+Bearing limit: 85 °C
+Shutdown delay = 18 seconds
+The inspection interval is 6 months.
+Shaft mass: 245 kg
+Grid frequency = 50 Hz
+The rated torque margin is 12 %.
+Housing material: steel

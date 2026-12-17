@@ -47,3 +47,8 @@ Restore the connection between the website and FastAPI on loopback, correct Telu
 Status: FINALIZED
 
 Preserve the atlas, chapter navigation and motion preferences. Smooth the intro handoff, chapter movement and workspace transitions. Leave the production build running locally.
+
+## Engineering review follow-up
+Status: FINALIZED
+
+Preserve the local single-user demo. Protect refused questions and temporary conversations. Respect unit case, signs, tolerances and context in comparisons and scoring. Validate measurements and study excerpts. Improve comparison navigation, progress, privacy controls, evaluation visibility and the responsive atlas. Verify with real services and synthetic data.

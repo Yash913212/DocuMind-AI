@@ -67,8 +67,10 @@ from backend.conversation_manager import (
     delete_document_conversations,
     delete_workspace_conversations,
 )
+from backend.evidence import check_evidence
+from backend.followups import generate_suggestions
 from backend.citations import citation_issues
-from backend.measurements import extract_measurement, measurement_label
+from backend.measurements import extract_measurement, measurement_label, measurement_candidates
 from backend.catalog import inventory_question, indexed_names, catalog_events
 from backend.llm import (
     create_qa_chain,
@@ -99,7 +101,7 @@ from backend.knowledge_graph import generate_knowledge_graph, clear_knowledge_gr
 from backend.nlp import analyze_nlp_query
 
 from backend.storage_errors import StorageOperationError
-from backend.study import parse_study_output
+from backend.study import parse_study_output, select_context, study_prompt, cloze_cards
 from backend.ingestion.ocr import begin_ocr_request, requested_languages, validate_requested_models, ocr_capabilities
 
 # ── Logging ──
@@ -389,7 +391,7 @@ async def chat(request: ChatRequest):
         chain = summary_chain
     else:
         chain = qa_chain_technical if use_technical else qa_chain
-        if use_technical and measurement_label(request.query) and re.search(r"[\u0c00-\u0c7f]", request.query):
+        if use_technical and measurement_label(request.query):
             query_type = "specification"
         elif use_technical:
             try:
@@ -437,7 +439,7 @@ async def chat(request: ChatRequest):
 
     # ── Step 3: Web search augmentation (disabled in private mode or summary mode) ──
     async def fetch_web_search():
-        if not request.allow_web:
+        if request.temporary or not request.allow_web:
             return []
         if is_private_mode():
             logger.info("Private mode enabled: skipping external web search.")
@@ -581,6 +583,11 @@ async def chat(request: ChatRequest):
         try:
             inputs = {"input": request.query, "context": chain_context, "history": history_tuples}
             measurement = extract_measurement(request.query, sources) if use_technical and query_type != "summary" else None
+            if not measurement and use_technical and query_type != "summary":
+                competing = measurement_candidates(request.query, sources)
+                if len(competing) > 1:
+                    measurement = "The retrieved records disagree. Check each value before using it.\n\n" + "\n".join(
+                        f"- {value[:100]} [{ref}]" for value, ref in list(competing.items())[:8])
             if measurement:
                 full_answer = measurement
                 yield sse({"type": "content", "token": measurement})
@@ -615,7 +622,14 @@ async def chat(request: ChatRequest):
             ]})
             return
 
-        if citation_issues(full_answer, sources):
+        evidence = check_evidence(full_answer, sources, request.query)
+        if evidence["status"] in ("unsupported", "conflict"):
+            reason = ("The retrieved sources give different values for this field." if evidence["status"] == "conflict"
+                      else "A measurement could not be matched to its cited excerpt.")
+            warning = "\n\n> Citation check: " + reason + " Verify the original before using this answer."
+            full_answer += warning
+            yield sse({"type": "content", "token": warning})
+        elif citation_issues(full_answer, sources):
             warning = (
                 "\n\n> Citation check: the answer omitted a source location or included a page/section reference "
                 "that could not be matched to retrieved evidence. Review the source cards before relying on it."
@@ -623,28 +637,10 @@ async def chat(request: ChatRequest):
             full_answer += warning
             yield sse({"type": "content", "token": warning})
 
-        # Generate follow-up suggestions
-        try:
-            suggestion_prompt = (
-                f"Based on the following conversation and answer, suggest 3 short follow-up questions the user could ask. "
-                f"Return ONLY a JSON array of strings.\n\nAnswer: {full_answer}\n\nQuestions:"
-            )
-            sug_result = await asyncio.wait_for(
-                answer_llm.ainvoke(suggestion_prompt), timeout=FOLLOWUP_TIMEOUT_SECONDS
-            )
-            sug_text = sug_result.content if hasattr(sug_result, "content") else str(sug_result)
-            match = re.search(r"\[.*\]", sug_text, re.DOTALL)
-            suggestions = json.loads(match.group(0)) if match else []
-            if not isinstance(suggestions, list) or not suggestions or any(
-                not isinstance(item, str) or not item.strip() for item in suggestions
-            ):
-                raise ValueError("Invalid follow-up questions")
-            suggestions = [item.strip()[:200] for item in suggestions[:3]]
-        except Exception:
-            suggestions = ["Can you elaborate?", "What are the key takeaways?", "Tell me more."]
+        suggestions = await generate_suggestions(answer_llm, full_answer, FOLLOWUP_TIMEOUT_SECONDS) if request.include_suggestions else []
 
         # Automatically persist Q&A to document's conversation history
-        if target_document and full_answer:
+        if target_document and full_answer and not request.temporary:
             try:
                 history_msgs = []
                 if request.history:
@@ -667,7 +663,7 @@ async def chat(request: ChatRequest):
                 logger.warning("Could not auto-save document conversation", exc_info=True)
                 yield sse({"type": "warning", "message": "The answer history was not saved. Restore storage and retry."})
 
-        yield sse({"type": "end", "suggestions": suggestions})
+        yield sse({"type": "end", "suggestions": suggestions, "evidence": evidence})
 
     return StreamingResponse(generate_sse(), media_type="text/event-stream")
 
@@ -1018,26 +1014,11 @@ async def generate_quiz(request: QuizRequest):
     if not chunks:
         raise HTTPException(status_code=404, detail="Document chunks not found")
 
-    import random
-    content_list = [c.get("content", "") for c in chunks if c.get("content")]
-    require_safe_normal_content("\n".join(content_list))
-    selected_chunks = random.sample(content_list, min(len(content_list), 10))
-    context_str = "\n---\n".join(selected_chunks)
-
-    if request.kind == "quiz":
-        prompt = (
-            f"Based on the following document context, generate a multiple-choice quiz with {request.count} questions. "
-            f"Return ONLY a JSON array of objects. Each object must have 'question', 'options' (array of 4 strings), "
-            f"'answer' (exact match to one option), 'explanation', and 'source' (brief excerpt). "
-            f"Do not include markdown formatting like ```json.\n\nContext:\n{context_str}"
-        )
-    else:
-        prompt = (
-            f"Based on the following document context, generate {request.count} flashcards. "
-            f"Return ONLY a JSON array of objects. Each object must have 'front' (concept or question), "
-            f"'back' (definition or answer), and 'source' (brief excerpt). "
-            f"Do not include markdown formatting like ```json.\n\nContext:\n{context_str}"
-        )
+    require_safe_normal_content("\n".join(c.get("content") or "" for c in chunks))
+    context_str = select_context(chunks)
+    if not context_str:
+        raise HTTPException(422, "No readable material was found for study.")
+    prompt = study_prompt(request.kind, request.count, context_str)
 
     try:
         result_obj = await asyncio.to_thread(llm_instance.invoke, prompt)
@@ -1050,9 +1031,13 @@ async def generate_quiz(request: QuizRequest):
     result = result_obj.content if hasattr(result_obj, "content") else str(result_obj)
 
     try:
-        return parse_study_output(result, request.kind, request.count)
+        return parse_study_output(result, request.kind, request.count, context_str)
     except (ValueError, TypeError):
-        raise HTTPException(502, "The model returned incomplete study material. Please try again.")
+        if request.kind == "flashcards":
+            cards = cloze_cards(context_str, request.count)
+            if cards:
+                return cards
+        raise HTTPException(502, "Could not verify the study answers against the document. Try fewer items.")
 
 
 @app.get("/map")

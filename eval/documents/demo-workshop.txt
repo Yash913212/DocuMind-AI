@@ -1,0 +1,10 @@
+Bench height: 930 mm
+Airflow rate = 25 L/s
+The feed speed is 6 mm/s.
+Cutting depth: 1.5 mm
+Tool life = 80 hours
+The lubricant volume is 3 L.
+Surface temperature: 42 °C
+Clamping pressure = 5 bar
+The drive frequency is 60 Hz.
+Coolant type: water

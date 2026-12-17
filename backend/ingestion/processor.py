@@ -190,7 +190,7 @@ async def _process_with_docling(
         "type": "done",
         "filename": filename,
         "chunks_added": total,
-        "loader": "docling",
+        "loader": doc_metadata.get("loader", "docling"),
         "ocr_languages": list(requested_languages()) or ["auto"],
     }
     if ext == ".pdf":

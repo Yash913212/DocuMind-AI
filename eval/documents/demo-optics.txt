@@ -1,0 +1,10 @@
+Alignment beam power: 5 mW
+Lens diameter = 42 mm
+The detector voltage is 3.3 V.
+Standby current: 250 µA
+Laser wavelength = 532 nm
+The pulse duration is 15 ns.
+Receiver sensitivity: -20 dB
+Mirror angle = 45 deg
+The sampling frequency is 2 MHz.
+Filter material: quartz

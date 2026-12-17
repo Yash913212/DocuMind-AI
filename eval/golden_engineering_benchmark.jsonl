@@ -18,3 +18,93 @@
 {"library_wide":true,"query":"For Demo Pump P-101 revision A, what is the maximum inlet temperature?","reference_answer":"65 °C","expected_document":"demo-pump-rev-a.txt","expected_anchor":"Passage 1"}
 {"library_wide":true,"query":"What is the amber indicator delay for Demo Controls C-20?","reference_answer":"8 seconds","expected_document":"demo-controls.txt","expected_anchor":"Passage 1"}
 {"library_wide":true,"language":"te","query":"జల శుద్ధి కేంద్రంలో ట్యాంకు సామర్థ్యం ఎంత?","reference_answer":"600 లీటర్లు","expected_document":"demo-water-te.txt","expected_anchor":"Passage 1"}
+{"query": "What is the alignment beam power?", "reference_answer": "5 mW", "expected_document": "demo-optics.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the lens diameter?", "reference_answer": "42 mm", "expected_document": "demo-optics.txt", "expected_anchor": "Passage 1", "language": "en", "library_wide": true}
+{"query": "What is the detector voltage?", "reference_answer": "3.3 V", "expected_document": "demo-optics.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the standby current?", "reference_answer": "250 µA", "expected_document": "demo-optics.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the laser wavelength?", "reference_answer": "532 nm", "expected_document": "demo-optics.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the pulse duration?", "reference_answer": "15 ns", "expected_document": "demo-optics.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the receiver sensitivity?", "reference_answer": "-20 dB", "expected_document": "demo-optics.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the mirror angle?", "reference_answer": "45 deg", "expected_document": "demo-optics.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the sampling frequency?", "reference_answer": "2 MHz", "expected_document": "demo-optics.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "Which material is the filter made of?", "reference_answer": "quartz", "expected_document": "demo-optics.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the generator power?", "reference_answer": "5 MW", "expected_document": "demo-turbine.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the rotor speed?", "reference_answer": "1500 rpm", "expected_document": "demo-turbine.txt", "expected_anchor": "Passage 1", "language": "en", "library_wide": true}
+{"query": "What is the lubricant pressure?", "reference_answer": "3.8 bar", "expected_document": "demo-turbine.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the bearing limit?", "reference_answer": "85 °C", "expected_document": "demo-turbine.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the shutdown delay?", "reference_answer": "18 seconds", "expected_document": "demo-turbine.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the inspection interval?", "reference_answer": "6 months", "expected_document": "demo-turbine.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the shaft mass?", "reference_answer": "245 kg", "expected_document": "demo-turbine.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the grid frequency?", "reference_answer": "50 Hz", "expected_document": "demo-turbine.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the rated torque margin?", "reference_answer": "12 %", "expected_document": "demo-turbine.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What material is used for the housing?", "reference_answer": "steel", "expected_document": "demo-turbine.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the freezer setpoint?", "reference_answer": "-25 °C", "expected_document": "demo-cold-room.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the coolant reserve?", "reference_answer": "55 L", "expected_document": "demo-cold-room.txt", "expected_anchor": "Passage 1", "language": "en", "library_wide": true}
+{"query": "What is the air speed?", "reference_answer": "1.2 m/s", "expected_document": "demo-cold-room.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the compressor load?", "reference_answer": "760 W", "expected_document": "demo-cold-room.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the door alarm delay?", "reference_answer": "90 seconds", "expected_document": "demo-cold-room.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the defrost interval?", "reference_answer": "8 hours", "expected_document": "demo-cold-room.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the minimum clearance?", "reference_answer": "0.35 m", "expected_document": "demo-cold-room.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the sensor tolerance?", "reference_answer": "±0.5 °C", "expected_document": "demo-cold-room.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the humidity ceiling?", "reference_answer": "65 %", "expected_document": "demo-cold-room.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "Which color indicates the alarm?", "reference_answer": "orange", "expected_document": "demo-cold-room.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the buffer capacity?", "reference_answer": "64 MB", "expected_document": "demo-network.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the backup interval?", "reference_answer": "7 days", "expected_document": "demo-network.txt", "expected_anchor": "Passage 1", "language": "en", "library_wide": true}
+{"query": "What is the clock rate?", "reference_answer": "800 MHz", "expected_document": "demo-network.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the link distance?", "reference_answer": "120 m", "expected_document": "demo-network.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the startup latency?", "reference_answer": "38 ms", "expected_document": "demo-network.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the supply ripple?", "reference_answer": "14 mV", "expected_document": "demo-network.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the fan speed?", "reference_answer": "2200 rpm", "expected_document": "demo-network.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the watchdog timeout?", "reference_answer": "2 seconds", "expected_document": "demo-network.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the idle consumption?", "reference_answer": "0.4 W", "expected_document": "demo-network.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "Which protocol handles transport?", "reference_answer": "TCP", "expected_document": "demo-network.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the battery capacity?", "reference_answer": "2.5 Ah", "expected_document": "demo-rover.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the charging current?", "reference_answer": "600 mA", "expected_document": "demo-rover.txt", "expected_anchor": "Passage 1", "language": "en", "library_wide": true}
+{"query": "What is the charging voltage?", "reference_answer": "12.6 V", "expected_document": "demo-rover.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the wheel diameter?", "reference_answer": "175 mm", "expected_document": "demo-rover.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the payload limit?", "reference_answer": "12 kg", "expected_document": "demo-rover.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the cruising speed?", "reference_answer": "0.75 m/s", "expected_document": "demo-rover.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the braking distance?", "reference_answer": "80 cm", "expected_document": "demo-rover.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the sensor range?", "reference_answer": "8 m", "expected_document": "demo-rover.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the ground clearance?", "reference_answer": "65 mm", "expected_document": "demo-rover.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "Which material is used for the frame?", "reference_answer": "aluminium", "expected_document": "demo-rover.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "సౌర ఫలకం శక్తి ఎంత?", "reference_answer": "350 వాట్లు", "expected_document": "demo-solar-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "బ్యాటరీ వోల్టేజ్ ఎంత?", "reference_answer": "24 వోల్టులు", "expected_document": "demo-solar-te.txt", "expected_anchor": "Passage 1", "language": "te", "library_wide": true}
+{"query": "శుభ్రపరిచే వ్యవధి ఎంత?", "reference_answer": "15 రోజులు", "expected_document": "demo-solar-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "గరిష్ఠ ఉష్ణోగ్రత ఎంత?", "reference_answer": "60 డిగ్రీలు", "expected_document": "demo-solar-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "విద్యుత్ సరఫరా సమయం ఎంత?", "reference_answer": "6 గంటలు", "expected_document": "demo-solar-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "ఫలకం బరువు ఎంత?", "reference_answer": "18 కిలోలు", "expected_document": "demo-solar-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "స్తంభం ఎత్తు ఎంత?", "reference_answer": "4 మీటర్లు", "expected_document": "demo-solar-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "పరీక్ష సమయం ఎంత?", "reference_answer": "30 నిమిషాలు", "expected_document": "demo-solar-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "తీగ పొడవు ఎంత?", "reference_answer": "12 మీటర్లు", "expected_document": "demo-solar-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "రక్షణ ఆలస్యం ఎంత?", "reference_answer": "5 సెకన్లు", "expected_document": "demo-solar-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "నీటి నిల్వ సామర్థ్యం ఎంత?", "reference_answer": "850 లీటర్లు", "expected_document": "demo-farm-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "పైపు పొడవు ఎంత?", "reference_answer": "45 మీటర్లు", "expected_document": "demo-farm-te.txt", "expected_anchor": "Passage 1", "language": "te", "library_wide": true}
+{"query": "పంపు శక్తి ఎంత?", "reference_answer": "750 వాట్లు", "expected_document": "demo-farm-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "నీటి ఒత్తిడి ఎంత?", "reference_answer": "3 బార్", "expected_document": "demo-farm-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "నీరు పెట్టే సమయం ఎంత?", "reference_answer": "25 నిమిషాలు", "expected_document": "demo-farm-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "ఎరువు బరువు ఎంత?", "reference_answer": "20 కిలోలు", "expected_document": "demo-farm-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "బావి లోతు ఎంత?", "reference_answer": "15 మీటర్లు", "expected_document": "demo-farm-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "మోటారు వోల్టేజ్ ఎంత?", "reference_answer": "220 వోల్టులు", "expected_document": "demo-farm-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "పంట కాలం ఎంత?", "reference_answer": "90 రోజులు", "expected_document": "demo-farm-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "విశ్రాంతి సమయం ఎంత?", "reference_answer": "2 గంటలు", "expected_document": "demo-farm-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "పరీక్ష గది పొడవు ఎంత?", "reference_answer": "9 మీటర్లు", "expected_document": "demo-lab-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "పరికరం బరువు ఎంత?", "reference_answer": "7 కిలోలు", "expected_document": "demo-lab-te.txt", "expected_anchor": "Passage 1", "language": "te", "library_wide": true}
+{"query": "కొలత సమయం ఎంత?", "reference_answer": "40 సెకన్లు", "expected_document": "demo-lab-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "ద్రవ పరిమాణం ఎంత?", "reference_answer": "12 లీటర్లు", "expected_document": "demo-lab-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "నిల్వ ఉష్ణోగ్రత ఎంత?", "reference_answer": "8 డిగ్రీలు", "expected_document": "demo-lab-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "నమూనా గడువు ఎంత?", "reference_answer": "3 రోజులు", "expected_document": "demo-lab-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "విద్యుత్ అవసరం ఎంత?", "reference_answer": "90 వాట్లు", "expected_document": "demo-lab-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "గాలి ఒత్తిడి ఎంత?", "reference_answer": "2 బార్", "expected_document": "demo-lab-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "శీతలీకరణ సమయం ఎంత?", "reference_answer": "18 నిమిషాలు", "expected_document": "demo-lab-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "పని వ్యవధి ఎంత?", "reference_answer": "5 గంటలు", "expected_document": "demo-lab-te.txt", "expected_anchor": "Passage 1", "language": "te"}
+{"query": "What is the bench height?", "reference_answer": "930 mm", "expected_document": "demo-workshop.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the airflow rate?", "reference_answer": "25 L/s", "expected_document": "demo-workshop.txt", "expected_anchor": "Passage 1", "language": "en", "library_wide": true}
+{"query": "What is the feed speed?", "reference_answer": "6 mm/s", "expected_document": "demo-workshop.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the cutting depth?", "reference_answer": "1.5 mm", "expected_document": "demo-workshop.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the tool life?", "reference_answer": "80 hours", "expected_document": "demo-workshop.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the lubricant volume?", "reference_answer": "3 L", "expected_document": "demo-workshop.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the surface temperature?", "reference_answer": "42 °C", "expected_document": "demo-workshop.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the clamping pressure?", "reference_answer": "5 bar", "expected_document": "demo-workshop.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "What is the drive frequency?", "reference_answer": "60 Hz", "expected_document": "demo-workshop.txt", "expected_anchor": "Passage 1", "language": "en"}
+{"query": "Which coolant does the workshop use?", "reference_answer": "water", "expected_document": "demo-workshop.txt", "expected_anchor": "Passage 1", "language": "en"}

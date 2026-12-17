@@ -22,7 +22,7 @@ class StudyValidationTests(unittest.TestCase):
                 parse_study_output(json.dumps(payload), "flashcards", 5)
 
     def test_quiz_answers_must_match_distinct_options(self):
-        question = {"question": "Voltage?", "options": ["24V", "12V", "48V", "120V"], "answer": "24V", "explanation": "The document specifies 24V."}
+        question = {"source": "Rated voltage is 24V.", "question": "Voltage?", "options": ["24V", "12V", "48V", "120V"], "answer": "24V", "explanation": "The document specifies 24V."}
         self.assertEqual(parse_study_output(json.dumps([question]), "quiz", 1), [question])
         question["answer"] = "unknown"
         with self.assertRaises(ValueError):

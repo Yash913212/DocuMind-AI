@@ -44,4 +44,7 @@ def citation_issues(answer, sources):
     issues.extend(f"[{value}]" for value in cited if value not in valid_ids)
     if sources and not cited and not LOCATION.search(answer):
         issues.append("Missing source citation")
+    if any("text" in source for source in sources):
+        from backend.evidence import check_evidence
+        issues.extend("Unsupported measurement: " + value for value in check_evidence(answer, sources)["unsupported"])
     return issues

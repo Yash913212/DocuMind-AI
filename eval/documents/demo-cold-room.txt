@@ -1,0 +1,10 @@
+Freezer setpoint: -25 °C
+Coolant reserve = 55 L
+The air speed is 1.2 m/s.
+Compressor load: 760 W
+Door alarm delay = 90 seconds
+The defrost interval is 8 hours.
+Minimum clearance: 0.35 m
+Sensor tolerance = ±0.5 °C
+The humidity ceiling is 65 %.
+Alarm color: orange

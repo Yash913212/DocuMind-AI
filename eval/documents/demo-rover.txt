@@ -1,0 +1,10 @@
+Battery capacity: 2.5 Ah
+Charging current = 600 mA
+The charging voltage is 12.6 V.
+Wheel diameter: 175 mm
+Payload limit = 12 kg
+The cruising speed is 0.75 m/s.
+Braking distance: 80 cm
+Sensor range = 8 m
+The ground clearance is 65 mm.
+Frame material: aluminium

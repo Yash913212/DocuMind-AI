@@ -73,13 +73,18 @@ def main():
         call("DELETE", "/conversations", params={"session_id": prefix + "-chat", "privacy_mode": "normal"})
         assert not call("GET", "/documents/" + a + "/conversations").json()
         passed("local chat, sources, saved history and persisted deletion")
+        temporary = events(call("POST", "/chat", json={"query": "What is the pump operating pressure?",
+            "document": a, "temporary": True, "include_suggestions": False, "privacy_mode": "normal"}))
+        assert temporary[-1]["evidence"]["status"] == "matched", temporary[-1]
+        assert not call("GET", "/documents/" + a + "/conversations").json()
+        passed("temporary answer with cited measurements leaves no document history")
         general = events(call("POST", "/chat", json={"query": "State the motor supply voltage.", "document": a,
                                                      "technical_mode": False, "privacy_mode": "normal"}))
         assert general[0]["query_type"] is None and general[0]["sources"]
         assert general[-1]["type"] == "end" and "480" in "".join(e.get("token", "") for e in general)
         passed("general mode retrieval and local model answer")
         deck = call("POST", "/quiz", json={"document": a, "kind": "flashcards", "count": 3}).json()
-        assert 1 <= len(deck) <= 3 and all(card["front"] and card["back"] for card in deck)
+        assert 1 <= len(deck) <= 3 and all(card["front"] and card["back"] and card["source"] for card in deck)
         call("POST", "/quiz", expected=422, json={"document": a, "count": 0})
         passed("real study generation and invalid-request handling")
         call("GET", "/knowledge-graph", params={"document": a})

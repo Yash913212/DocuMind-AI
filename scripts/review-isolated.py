@@ -51,6 +51,16 @@ def main():
                     run("eval/evaluate_rag.py", "eval/golden_engineering_benchmark.jsonl",
                         "--api", base, "--output", str(output), "--summary-only")
                     result = json.loads(output.read_text(encoding="utf-8"))
+                    public_fields = (
+                        "case_count", "run_utc", "mean_seconds", "mean_retrieval_precision",
+                        "mean_retrieval_recall", "citation_valid_rate", "mean_token_f1",
+                        "exact_match_rate", "citation_hit_rate", "numeric_exact_match_rate",
+                        "numeric_case_count", "by_language", "library_cases",
+                        "measurement_claims", "measurement_support_rate",
+                    )
+                    aggregate = {key: result[key] for key in public_fields}
+                    path = Path("Frontend/public/review-metrics.json")
+                    path.write_text(json.dumps(aggregate, indent=2) + "\n", encoding="utf-8")
                     for row in result.pop("results"):
                         if not row["exact_match"] or not row["citation_hit"]:
                             print(f"Case {row['case']}: {row['answer'][:160]}")

@@ -7,6 +7,7 @@
     "review:start": "node scripts/run-python.cjs scripts/review-start.py",
     "review:check": "node scripts/run-python.cjs scripts/review-check.py",
     "review:smoke": "node scripts/run-python.cjs scripts/review-isolated.py",
+    "review:probes": "node scripts/run-python.cjs scripts/review-probes.py",
     "review:benchmark": "node scripts/run-python.cjs scripts/review-isolated.py --benchmark",
     "dev:frontend": "cd Frontend && npm run dev",
     "dev:backend": "node scripts/run-python.cjs -m uvicorn api:app --reload --host 127.0.0.1 --port 9000",

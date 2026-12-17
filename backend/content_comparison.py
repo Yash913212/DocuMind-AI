@@ -1,6 +1,8 @@
 """Evidence-first comparison of every indexed passage, without generated claims."""
 
 import re
+import unicodedata
+from backend.quantities import label_key, passage_key, literals
 from collections import Counter, defaultdict
 
 from backend.models import ChangeItem, CompareResult, ComparisonPassage, SimilarityItem
@@ -10,15 +12,51 @@ _STOP_WORDS = set("a an the and or of in on to for from with by as is are was we
 
 
 def _key(text):
-    return re.sub(r"\s+", " ", text).strip().casefold()
+    return passage_key(text) if text else None
+
+
+def _field(text):
+    match = re.match(r"^\s*\|?\s*([^:|=\n]{1,100}?)(?:\s*[:=|]|\s+(?:is\s+)?(?=[+±−.\d-]))", text, re.I)
+    if match and any(c.isalpha() for c in match[1]):
+        return label_key(match[1])
+    return None
 
 
 def _tokens(text):
-    return set(re.findall(r"\w+", text.casefold())) - _STOP_WORDS
+    words = "".join(c if c.isalnum() or unicodedata.category(c).startswith("M") else " "
+                    for c in label_key(text))
+    return set(words.split()) - _STOP_WORDS
 
 
 def _number(value, default=0):
     return value if isinstance(value, int) and not isinstance(value, bool) else default
+
+
+def _table_rows(text):
+    """Preserve column identity for Markdown tables even if columns move."""
+    def cells(line):
+        return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+    rows = text.splitlines()
+    i = 0
+    while i < len(rows):
+        headers = cells(rows[i])
+        separator = cells(rows[i+1]) if i+1 < len(rows) else []
+        if (len(headers) >= 2 and len(headers) == len(separator) and all(headers)
+                and len(set(headers)) == len(headers)
+                and all(re.fullmatch(r":?-{2,}:?", value) for value in separator)
+                and i + 2 < len(rows) and len(cells(rows[i+2])) == len(headers)):
+            i += 2
+            while i < len(rows) and len(cells(rows[i])) == len(headers):
+                values = cells(rows[i])
+                # Keep the first (row identifier) column first. Other fields
+                # are sorted by header so values cannot drift across columns.
+                pairs = sorted(zip(headers[1:], values[1:]))
+                yield f"{headers[0]} {values[0]} | " + " | ".join(f"{k}: {v}" for k, v in pairs)
+                i += 1
+        else:
+            yield rows[i]
+            i += 1
 
 
 def _read_passages(chunks):
@@ -44,7 +82,10 @@ def _read_passages(chunks):
         # Split sentences and paragraphs, retaining complete table rows. Never cut
         # at decimal points. Single PDF line wraps remain in the same passage.
         pattern = r"\n+|(?<=[.!?])\s+(?=[^\W\d_])" if source.kind == "table" else r"\n\s*\n|(?<=[.!?])\s+(?=[^\W\d_])"
-        for part in re.split(pattern, text):
+        if sum(bool(_field(row)) for row in text.splitlines()) >= 2:
+            pattern = r"\n+|(?<=[.!?])\s+(?=[^\W\d_])"
+        parts = _table_rows(text) if "|" in text and "---" in text else re.split(pattern, text)
+        for part in parts:
             part = part.strip()
             key = _key(part)
             if key and key not in seen:
@@ -58,8 +99,9 @@ def compare_indexed_content(doc_a, doc_b, chunks_a, chunks_b):
     content_b, passages_b = _read_passages(chunks_b)
     note = (
         "Compared all available indexed text, tables, and figure descriptions. "
-        "Repeated passages are counted once. Matches ignore letter case and whitespace; "
-        "related wording is shown as a difference, not assumed to mean the same thing. "
+        "Table findings pair cells with column names. Original rows appear in Contents. "
+        "Repeated passages are counted once. Matches preserve measurement units and signs while ignoring prose case and extra spaces. "
+        "Related wording is shown as a difference, not assumed to mean the same thing. "
         "Scans or images without extracted content cannot be compared."
     )
     common = dict(doc_a=doc_a, doc_b=doc_b, content_a=content_a, content_b=content_b,
@@ -79,7 +121,7 @@ def compare_indexed_content(doc_a, doc_b, chunks_a, chunks_b):
         used_b.add(j)
         similarities.append(SimilarityItem(category="text", item=a.title,
             shared_value=a.content, value_a=a.content, value_b=b.content,
-            page_a=a.page, page_b=b.page, details="Matching text in both files (ignoring case and whitespace)."))
+            page_a=a.page, page_b=b.page, details="Matching text in both files (preserving unit case and signs)."))
 
     # Use a word index instead of comparing every passage to every other passage.
     # Very common terms are not useful evidence for aligning two passages.
@@ -89,9 +131,18 @@ def compare_indexed_content(doc_a, doc_b, chunks_a, chunks_b):
         if j not in used_b:
             for word in words:
                 index[word].append(j)
+    # Prioritize an unambiguous row label even when the value is the only other word.
+    fields_a = [_field(p.content) for p in passages_a]
+    fields_b = [_field(p.content) for p in passages_b]
+    counts_a, counts_b = Counter(fields_a), Counter(fields_b)
+    rows = {name: j for j, name in enumerate(fields_b) if name and counts_b[name] == 1}
     candidates = []
     for i, a in enumerate(passages_a):
         if i in used_a:
+            continue
+        field = fields_a[i]
+        if field in rows and counts_a[field] == 1 and rows[field] not in used_b:
+            candidates.append((-2, i, rows[field]))
             continue
         words = _tokens(a.content)
         hits = Counter()
@@ -111,7 +162,7 @@ def compare_indexed_content(doc_a, doc_b, chunks_a, chunks_b):
         used_b.add(j)
         label = a.content.split(":", 1)[0].strip() if ":" in a.content else a.title
         category = "table" if a.kind == b.kind == "table" else "text"
-        if re.findall(r"\d+(?:\.\d+)?", a.content) != re.findall(r"\d+(?:\.\d+)?", b.content):
+        if literals(a.content) != literals(b.content):
             category = "value"
         changes.append(ChangeItem(category=category, item=label[:100].title(),
             old_value=a.content, new_value=b.content, page_old=a.page, page_new=b.page,

@@ -17,11 +17,13 @@ from pathlib import Path
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from backend.evidence import check_evidence
+from backend.quantities import canonical, literals
 from backend.citations import CITATION, normalize_location, source_locations, citation_issues
 
 
 def normalize(text):
-    text = unicodedata.normalize("NFC", CITATION.sub(" ", text or "").casefold())
+    text = CITATION.sub(" ", canonical(text)).casefold()
     # Telugu vowels and viramas include combining marks, which \w discards.
     chars = (ch if ch.isalnum() or unicodedata.category(ch).startswith("M")
              else " " for ch in text)
@@ -30,7 +32,7 @@ def normalize(text):
 
 def exact_match(prediction, reference):
     expected = normalize(reference)
-    return bool(expected) and normalize(prediction) == expected
+    return bool(expected) and normalize(prediction) == expected and literals(prediction) == literals(reference)
 
 
 def token_f1(prediction, reference):
@@ -52,16 +54,7 @@ def token_f1(prediction, reference):
 
 
 def numbers_and_units(text, query=""):
-    # A model identifier repeated from the question is not a measurement.
-    # Keep unexpected IDs, different quantities, signs and ranges scoreable.
-    for code in re.findall(r"\b[A-Za-z]+-\d+\b", query):
-        text = re.sub(r"\b" + re.escape(code) + r"\b", "", text, flags=re.I)
-    text = re.sub(r"(?im)^\s*\[\d+\]\s*[^\w\n]*\b(?:text|table|figure|diagram|visual page) +— +[^\n]+$", "", text)
-    matches = re.findall(
-        r"[-+]?\d+(?:[.,]\d+)?\s*(?:°\s*[CF]|MPa|kPa|bar|psi|V(?:\s*AC|\s*DC)?|kV|A|mA|kW|MW|Hz|rpm|mm|cm|kg|%|seconds?|minutes?|hours?|బార్|వోల్టులు|లీటర్లు|డిగ్రీలు|రోజులు)?",
-        CITATION.sub("", text or ""), re.IGNORECASE,
-    )
-    return sorted(re.sub(r"\s+", "", value).casefold() for value in matches)
+    return sorted(literals(text, query))
 
 
 def retrieval_scores(item, sources):
@@ -89,6 +82,7 @@ def query_api(base_url, item):
         "document": None if item.get("library_wide") else item.get("expected_document"),
         "technical_mode": True,
         "allow_web": False,
+        "temporary": True, "include_suggestions": False,
         "history": [],
     }).encode()
     request = Request(base_url.rstrip("/") + "/chat", data=payload,
@@ -138,7 +132,10 @@ def main():
         precision, recall = retrieval_scores(item, sources)
         expected_numbers = numbers_and_units(item.get("reference_answer", ""), item["query"])
         predicted_numbers = numbers_and_units(scored_answer, item["query"])
+        evidence = check_evidence(scored_answer, sources, item["query"])
         result = {
+            "supported": len(evidence["matched"]),
+            "unsupported": len(evidence["unsupported"]),
             "case": index,
             "query": item["query"],
             "answer": answer,
@@ -159,7 +156,14 @@ def main():
         results.append(result)
         print(f"[{index}/{len(cases)}] retrieval={recall} token_f1={result['token_f1']:.3f} numeric={result['numeric_exact_match']}")
 
+    numeric = [r for r in results if r["expected_numbers"]]
+    supported = sum(r["supported"] for r in results)
+    total_claims = supported + sum(r["unsupported"] for r in results)
     summary = {
+        "measurement_claims": total_claims,
+        "measurement_support_rate": round(supported / total_claims, 4) if total_claims else None,
+        "numeric_case_count": len(numeric),
+        "library_cases": sum(r["library_wide"] for r in results),
         "case_count": len(results),
         "run_utc": datetime.now(timezone.utc).isoformat(),
         "model": os.environ.get("LLM_PRIMARY", "server configuration"),
@@ -177,7 +181,7 @@ def main():
         "mean_token_f1": round(sum(r["token_f1"] for r in results) / len(results), 4),
         "exact_match_rate": round(sum(r["exact_match"] for r in results) / len(results), 4),
         "citation_hit_rate": round(sum(r["citation_hit"] for r in results) / len(results), 4),
-        "numeric_exact_match_rate": round(sum(r["numeric_exact_match"] for r in results) / len(results), 4),
+        "numeric_exact_match_rate": round(sum(r["numeric_exact_match"] for r in numeric) / len(numeric), 4) if numeric else None,
         "results": results,
     }
     encoded = json.dumps(summary, indent=2, ensure_ascii=False)
