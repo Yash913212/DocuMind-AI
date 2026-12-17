@@ -8,7 +8,7 @@ import { matchingSentence } from "../utils/reviewEvidence";
 import { useState } from "react";
 
 function EvidencePanel({ source, answer }) {
-  const { canPreviewPage, locationLabel } = getSourcePresentation(source);
+  const { kind, canPreviewPage, locationLabel } = getSourcePresentation(source);
   const [failed, setFailed] = useState(false);
   const text = source.text || "";
   const exact = matchingSentence(text, answer);
@@ -22,6 +22,8 @@ function EvidencePanel({ source, answer }) {
         <img src={src} alt={locationLabel} onError={() => setFailed(true)} />
         Open full page ↗
       </a>)}
+    {kind === "document" && source.document && !source.document.includes('/') && !source.document.includes('\\') &&
+      <a href={API_BASE + "/files/" + encodeURIComponent(source.document)} target="_blank" rel="noreferrer" className="text-link">Open original file ↗</a>}
     <h4>{exact ? "Exact sentence repeated in the answer" : "Retrieved passage"}</h4>
     <p style={{ whiteSpace: "pre-wrap" }}>{exact ? <>{text.slice(0, offset)}<mark>{exact}</mark>{text.slice(offset + exact.length)}</> : text}</p>
   </>;

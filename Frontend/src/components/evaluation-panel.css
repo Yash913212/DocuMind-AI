@@ -1,0 +1,13 @@
+.evaluation-panel { margin: 32px 0; padding: clamp(18px, 3vw, 36px); color: var(--theme-text); border: 1px solid var(--theme-border); border-radius: 20px; background: var(--theme-surface); overflow-wrap: anywhere; }
+.evaluation-panel h2 { margin: 12px 0; font-size: clamp(24px, 2.5vw, 36px); line-height: 1.1; letter-spacing: -.04em; }
+.evaluation-panel p, .evaluation-panel details { font-size: 14px; line-height: 1.6; margin-block: 8px; }
+.evaluation-scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 36px; margin: 28px 0; }
+.evaluation-scores > div > div:first-child { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:6px; font-size:14px; }
+.evaluation-scores strong { font-variant-numeric: tabular-nums; font-size: 20px; }
+.evaluation-scores small { font-size: 13px; color: var(--theme-text-muted); }
+.evaluation-track { margin: 8px 0; background: var(--theme-border); height: 4px; }
+.evaluation-track i { display: block; height: 100%; background: var(--theme-text); border-right: 3px solid var(--brand-red); }
+.evaluation-panel summary { cursor: pointer; padding-block: 10px; border-top: 1px solid var(--theme-border); }
+.evaluation-panel a { text-decoration: underline; text-underline-offset: 4px; }
+@media(max-width: 920px) { .evaluation-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media(max-width: 540px) { .evaluation-scores { grid-template-columns: 1fr; gap: 16px; } }

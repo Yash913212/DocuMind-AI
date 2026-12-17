@@ -165,3 +165,26 @@
   .workspace-shell:not(.workspace-motion-paused) .workspace-more-sheet[open] { animation: sheet-arrival .22s ease-out; }
   @keyframes sheet-arrival { from { opacity: .3; transform: translateY(14px); } }
 }
+
+.answer-checks, .refusal-notice {
+  margin-block: 12px; padding: 12px 16px; line-height: 1.6; font-size: 14px;
+  border: 1px solid var(--theme-border); border-radius: 12px;
+  overflow-wrap: anywhere; background: var(--theme-surface); color: var(--theme-text);
+}
+.answer-checks summary, .temporary-thread summary { cursor: pointer; font-weight: 600; }
+.answer-checks small { display: block; margin-top: 6px; font-size: 13px; }
+.refusal-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; z-index: 2; max-height: 32dvh; overflow-y: auto; flex-shrink: 0; }
+.refusal-notice button { padding: 8px; }
+.studio-dialog.desk-tools-dialog.temporary-desk { width: min(610px, calc(100% - 24px)); padding: clamp(16px, 4vw, 30px); overflow-wrap: anywhere; }
+.temporary-desk p, .temporary-thread { font-size: 14px; line-height: 1.65; margin-top: 10px; white-space: pre-wrap; }
+.temporary-thread { max-height: 34dvh; overflow-y: auto; }
+.temporary-thread article { border-top: 1px solid var(--theme-border); padding: 14px 0; }
+.temporary-desk textarea { width: 100%; font-size: 16px; resize: vertical; margin-block: 12px; padding: 12px; border: 1px solid var(--theme-border); border-radius: 9px; }
+.temporary-desk form button { margin-left: auto; }
+.index-steps { display: flex; gap: 18px; margin-bottom: 6px; font-size: 12px; }
+.index-steps [aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.index-book { display:inline-block; position:relative; width:22px; height:14px; margin-right:10px; vertical-align:middle; border:1px solid currentColor; border-radius:2px; perspective:60px; }
+.index-book::before { content:''; position:absolute; inset:0 0 0 50%; background:currentColor; transform-origin:left; animation:index-turn 1.5s ease-in-out infinite; }
+@keyframes index-turn { to { transform:rotateY(-180deg); } }
+@media(prefers-reduced-motion: reduce) { .index-book::before { animation:none; } }
+.motion-paused .index-book::before, [data-motion="paused"] .index-book::before { animation:none; }

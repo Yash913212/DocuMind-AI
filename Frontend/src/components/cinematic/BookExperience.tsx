@@ -133,7 +133,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
     state.time = 0;
     const animation = gsap.timeline({ onComplete: () => finish() });
     timeline.current = animation;
-    animation.to(state, { time: INTRO_DURATION, duration: 10, ease: 'none', onUpdate: () => {
+    animation.to(state, { time: INTRO_DURATION, duration: 7.8, ease: 'none', onUpdate: () => {
       const t = state.time;
       // Read before HUD writes. The target stays fixed while intro scrolling is locked.
       if (t >= 17.8 && stage.current && slot.current) {

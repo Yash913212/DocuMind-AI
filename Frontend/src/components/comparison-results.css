@@ -23,3 +23,11 @@
 .comparison-pagination { justify-content: space-between; font-size: 12px; }
 .comparison-pagination button:disabled { opacity: .4; cursor: default; }
 @media (max-width: 680px) { .comparison-pair { grid-template-columns: minmax(0, 1fr); } .comparison-summary { padding: 18px; } }
+
+.comparison-sync { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; padding: 12px 0; cursor: pointer; }
+.comparison-sync input { width: 16px; height: 16px; accent-color: var(--brand-red); }
+.comparison-reader { overflow: auto; max-height: 55dvh; scrollbar-gutter: stable; padding-right: 6px; }
+.comparison-reader:focus-visible { outline: 2px solid var(--theme-text); outline-offset: 2px; }
+.comparison-excerpt mark { background: #efaa4852; color: inherit; border-bottom: 2px solid #c28b32; }
+.comparison-passage-match mark { background: #43866b26; border: none; }
+@media print { .comparison-reader { overflow: visible; max-height: none; } }

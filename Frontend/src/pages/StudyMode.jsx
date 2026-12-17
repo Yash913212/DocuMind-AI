@@ -95,7 +95,7 @@ function Flashcard({ card, onSwipe }) {
             </p>
             {card.source && (
               <div className="font-data-mono text-[11px] text-brass/80 mt-3 p-2 rounded-lg bg-ink/50 border border-fog/10">
-                📄 {card.source}
+                {card.method === "excerpt" ? "Fill-in exercise" : "Source"} · {card.source}
               </div>
             )}
           </div>
@@ -207,7 +207,7 @@ export function StudyMode() {
       if (!Array.isArray(data) || data.length === 0) {
         throw new Error("The model returned an empty study deck.");
       }
-      if (data.some(card => typeof card.front !== "string" || typeof card.back !== "string")) throw new Error("The model returned an invalid card. Please try again.");
+      if (data.some(card => typeof card.front !== "string" || typeof card.back !== "string" || !card.source?.trim())) throw new Error("The model returned an invalid card. Please try again.");
       updateActivity(operation, { phase: "done", label: `${data.length} questions generated`, detail: selectedDoc });
       setCards(data.map((c, i) => ({ ...c, id: i })));
       setCurrentIndex(0);

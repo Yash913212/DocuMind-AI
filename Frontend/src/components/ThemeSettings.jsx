@@ -139,6 +139,7 @@ export function ThemeSettings({ isOpen, onClose }) {
                   ? "Private sources use the configured local inference and retrieval services."
                   : "Normal mode can use configured cloud providers. Web search is optional in Chat tools."}
               </p>
+              <p className="mt-2 text-xs leading-relaxed">Conversations stay in this browser and document chats may also be saved on the server. Manage them in Chat tools → Conversation history. Temporary chat clears messages on close or after 15 minutes idle. Files stay in the library until deleted.</p>
             </div>
 
             <div className="mb-6">

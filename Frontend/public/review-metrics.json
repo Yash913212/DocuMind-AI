@@ -1,0 +1,26 @@
+{
+  "case_count": 110,
+  "run_utc": "2026-12-16T16:25:23.167149+00:00",
+  "mean_seconds": 0.403,
+  "mean_retrieval_precision": 0.9045,
+  "mean_retrieval_recall": 1.0,
+  "citation_valid_rate": 1.0,
+  "mean_token_f1": 0.9398,
+  "exact_match_rate": 0.9273,
+  "citation_hit_rate": 1.0,
+  "numeric_exact_match_rate": 0.9904,
+  "numeric_case_count": 104,
+  "by_language": {
+    "en": {
+      "cases": 74,
+      "mean_token_f1": 0.9105
+    },
+    "te": {
+      "cases": 36,
+      "mean_token_f1": 1.0
+    }
+  },
+  "library_cases": 14,
+  "measurement_claims": 104,
+  "measurement_support_rate": 1.0
+}

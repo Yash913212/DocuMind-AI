@@ -7,7 +7,7 @@ const commandPalette = readFileSync(
   new URL("../src/components/CommandPalette.jsx", import.meta.url),
   "utf8",
 );
-const landing = readFileSync(new URL("../src/pages/Landing.jsx", import.meta.url), "utf8");
+const landing = readFileSync(new URL("../src/components/landing/cinematic-hero.css", import.meta.url), "utf8");
 const library = readFileSync(new URL("../src/pages/Library.jsx", import.meta.url), "utf8");
 
 test("keeps the light theme free of blue accent tokens", () => {
@@ -26,7 +26,8 @@ test("does not offer a blue accent in the command palette", () => {
 test("keeps the landing hero background free of red ambient washes", () => {
   assert.doesNotMatch(landing, /bg-brass\/\[(?:0\.07|0\.04)\]/);
   assert.doesNotMatch(landing, /bg-brass\/10 blur-\[130px\]/);
-  assert.match(landing, /bg-silver\/\[0\.05\] blur-\[130px\]/);
+  assert.match(landing, /background: var\(--brand-silver\)/);
+  assert.doesNotMatch(landing, /radial-gradient\([^;]*brand-red/);
 });
 
 test("uses StudioDialog for modal overlays in library instead of unencapsulated dialog elements", () => {

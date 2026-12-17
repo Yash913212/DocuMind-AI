@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { changedParts } from '../utils/passageDiff';
+import { useRef, useState } from 'react';
 import './comparison-results.css';
 
 const PAGE_SIZE = 8;
@@ -18,15 +19,31 @@ function PagedList({ items, label, render, empty }) {
   </div>;
 }
 
-function Passage({ file, content, page, title, kind, matched, onInspect }) {
+function Passage({ file, content, page, title, kind, matched, onInspect, counterpart }) {
+  const [before, change, after] = counterpart && content ? changedParts(content, counterpart) : [content];
+  const location = page ? 'Page ' + page : 'Inspect excerpt';
   return <article className={`comparison-passage${matched ? ' comparison-passage-match' : ''}`}>
-    <header><strong title={file}>{file}</strong>{page ? <button type="button" className="text-link" onClick={() => onInspect({ source: { document: file, page_number: page, text: content } })} aria-label={`Inspect ${file}, page ${page}`}>Page {page}</button> : <span>Page not available</span>}</header>
+    <header><strong title={file}>{file}</strong><button type="button" className="text-link" onClick={() => onInspect({ source: { document: file, page_number: page, text: content, section: title } })} aria-label={location + ' · ' + file}>{location}</button></header>
     {title && <p className="comparison-passage-title">{title}{kind && kind !== 'text' ? ` · ${kind}` : ''}</p>}
-    <p className="comparison-excerpt">{content || 'No excerpt available.'}</p>
+    <p className="comparison-excerpt">{matched ? <mark>{content}</mark> : <>{before}{change && <mark>{change}</mark>}{after}</>}{!content && 'No excerpt available.'}</p>
   </article>;
 }
 
 export function ComparisonResults({ result, onInspect }) {
+  const [linked, setLinked] = useState(true);
+  const columns = useRef([]);
+  const updating = useRef(null);
+  function syncScroll(event, side) {
+    const from = event.currentTarget;
+    const to = columns.current[1 - side];
+    if (!linked || !to || from.scrollHeight <= from.clientHeight) return;
+    if (updating.current === from) { updating.current = null; return; }
+    const top = (to.scrollHeight - to.clientHeight) * from.scrollTop / (from.scrollHeight - from.clientHeight);
+    if (Math.abs(top - to.scrollTop) > 1) {
+      updating.current = to;
+      to.scrollTop = top;
+    }
+  }
   const [view, setView] = useState('findings');
   const similarities = list(result.similarities), changes = list(result.changes);
   const onlyA = list(result.only_a), onlyB = list(result.only_b);
@@ -61,8 +78,8 @@ export function ComparisonResults({ result, onInspect }) {
         <h2>Different portions <span>{changes.length}</span></h2>
         <p>Related passages with different wording or values. Compare the actual text in each file.</p>
         <PagedList items={changes} label="Different portions" empty={onlyA.length || onlyB.length ? 'No related passages were paired. Unmatched content is shown below.' : 'No paired textual differences were found.'} render={(item, i) => <div key={i} className="comparison-pair">
-          <Passage file={result.doc_a} content={item.old_value || 'No corresponding passage in this file.'} page={item.page_old} title={item.item} onInspect={onInspect} />
-          <Passage file={result.doc_b} content={item.new_value || 'No corresponding passage in this file.'} page={item.page_new} title={item.item} onInspect={onInspect} />
+          <Passage file={result.doc_a} content={item.old_value || 'No corresponding passage in this file.'} counterpart={item.new_value} page={item.page_old} title={item.item} onInspect={onInspect} />
+          <Passage file={result.doc_b} content={item.new_value || 'No corresponding passage in this file.'} counterpart={item.old_value} page={item.page_new} title={item.item} onInspect={onInspect} />
         </div>} />
       </section>
       {!legacy && (onlyA.length > 0 || onlyB.length > 0) && <section className="comparison-section" aria-label="Content without a match">
@@ -77,11 +94,15 @@ export function ComparisonResults({ result, onInspect }) {
 
     {(view === 'contents' || unrelated || unavailable) && <section className="comparison-section" aria-label="File contents side by side">
       <h2>Contents side by side</h2>
-      <p>Read each file independently. Rows in these columns do not imply a match.</p>
+      <p>Columns show each file in source order. Scroll together by relative position within each visible page of excerpts.</p>
+      <label className="comparison-sync"><input type="checkbox" checked={linked} onChange={event => setLinked(event.target.checked)} /> Link scrolling</label>
       <div className="comparison-pair comparison-columns">
-        {[['A', result.doc_a, list(result.content_a)], ['B', result.doc_b, list(result.content_b)]].map(([side, file, items]) => <div key={side}>
+        {[['A', result.doc_a, list(result.content_a)], ['B', result.doc_b, list(result.content_b)]].map(([side, file, items], index) => <div key={side}>
           <h3>File {side} · {file}</h3>
+          <div className="comparison-reader" role="region" aria-label={'File ' + side + ' excerpts'} tabIndex={0}
+            ref={element => { columns.current[index] = element; }} onScroll={event => syncScroll(event, index)}>
           <PagedList items={items} label={`File ${side} contents`} empty={legacy ? 'Run the comparison again to load this file’s contents.' : 'No readable indexed content. Upload or re-index this file.'} render={(p, i) => passage(file, p, i)} />
+          </div>
         </div>)}
       </div>
     </section>}

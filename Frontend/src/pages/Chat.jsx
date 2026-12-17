@@ -1,9 +1,12 @@
+import { AnswerChecks } from "../components/AnswerChecks";
+import { TemporaryChat } from "../components/TemporaryChat";
+import { chatStream, PrivacyRefusal } from "../utils/chatStream";
 import { navigateWorkspace } from "../utils/workspaceRoutes";
 import { OcrLanguageSelect } from "../components/OcrLanguageSelect";
 import { readOptionalStorage, writeOptionalStorage } from "../utils/optionalStorage";
 import { useWorkspaceMotion } from "../context/WorkspaceMotionContext";
 import { readEventStream } from "../utils/readEventStream";
-import { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
+import { useCallback, useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowUp,
@@ -38,6 +41,7 @@ import {
   getActiveSessionId,
   setActiveSessionId,
   saveSession,
+  draftSession,
   createNewSession,
   deleteSession,
   updateSessionTitle,
@@ -141,6 +145,8 @@ export function Chat() {
   const textareaRef = useRef(null);
   const dragCounter = useRef(0);
   const requestRef = useRef(null);
+  const resumeRef = useRef(null);
+  useEffect(() => () => resumeRef.current?.abort(), [privacyMode]);
   useEffect(() => () => requestRef.current?.abort(), [privacyMode]);
   const prevPrivacyModeRef = useRef(privacyMode);
 
@@ -166,6 +172,9 @@ export function Chat() {
   const [uploadProgress, setUploadProgress] = useState(null);
   const [suggestions, setSuggestions] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
+  const [temporary, setTemporary] = useState(null);
+  const closeTemporary = useCallback(() => setTemporary(false), []);
+  const [refusal, setRefusal] = useState("");
   const [toolsOpen, setToolsOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
@@ -240,6 +249,8 @@ export function Chat() {
     const target = visibleSessions.find((s) => s.id === sessionId);
     if (!target) return;
 
+    resumeRef.current?.abort();
+    setRefusal("");
     setCurrentSessionId(target.id);
     setActiveSessionId(target.id);
     setMessages(target.messages || []);
@@ -263,6 +274,12 @@ export function Chat() {
       });
     }
 
+    resumeRef.current?.abort();
+    const resume = new AbortController();
+    resumeRef.current = resume;
+    setMessages([]);
+    setSuggestions([]);
+    setRefusal("");
     setActiveDocument(newDoc);
 
     // 2. Load or create document session
@@ -274,9 +291,10 @@ export function Chat() {
       // If local session has no messages, attempt sync from server-side document store
       if (newDoc !== "ALL" && (!docSession.messages || docSession.messages.length === 0)) {
         try {
-          const res = await fetch(`${API_BASE}/documents/${encodeURIComponent(newDoc)}/conversations`);
+          const res = await fetch(`${API_BASE}/documents/${encodeURIComponent(newDoc)}/conversations`, { signal: resume.signal });
           if (res.ok) {
             const backendConvs = await res.json();
+            if (resume.signal.aborted) return;
             if (Array.isArray(backendConvs) && backendConvs.length > 0) {
               const latest = backendConvs[0];
               if (latest.messages && latest.messages.length > 0) {
@@ -288,6 +306,7 @@ export function Chat() {
             }
           }
         } catch (e) {
+          if (resume.signal.aborted) return;
           console.warn("Could not sync conversations for document", e);
         }
       }
@@ -309,6 +328,9 @@ export function Chat() {
         if (!result?.ok) return;
       }
       if (targetDoc) {
+        resumeRef.current?.abort();
+        setMessages([]);
+        setCurrentSessionId(null);
         setActiveDocument(targetDoc);
         const stored = getStoredSessions();
         const found = stored.find((s) => (s.privacyMode || "normal") === (targetMode || privacyMode) && (s.id === sessionId || s.document === targetDoc));
@@ -329,6 +351,8 @@ export function Chat() {
 
   const handleNewChat = (modeOverride = null, isModeSwitch = false) => {
     if (isLoading || isUploading) return toast.error("Wait for the current operation to finish.");
+    resumeRef.current?.abort();
+    setRefusal("");
     const currentMode = modeOverride || privacyMode;
     const isPrivate = currentMode === "private";
 
@@ -387,6 +411,9 @@ export function Chat() {
   useEffect(() => {
     if (prevPrivacyModeRef.current !== privacyMode) {
       prevPrivacyModeRef.current = privacyMode;
+      setTemporary(false);
+      setRefusal("");
+      setToolsOpen(false);
       setWebSearch(false);
       const isPriv = privacyMode === "private";
       const fresh = createNewSession({
@@ -558,11 +585,13 @@ export function Chat() {
       toast.error("Reconnect your document library before asking a question.");
       return;
     }
+    resumeRef.current?.abort();
     const targetDocument = forcedDocument || activeDocument;
     if (forcedDocument) setActiveDocument(forcedDocument);
     requestRef.current?.abort();
     const controller = new AbortController(); requestRef.current = controller;
-    const operation = beginActivity("chat", "Requesting document context…", { detail: query });
+    setRefusal("");
+    const operation = beginActivity("chat", "Requesting document context…", { detail: "Checking document access" });
     const started = performance.now();
     let sourceCount = 0, answerText = "", lastVisualUpdate = 0;
 
@@ -583,24 +612,20 @@ export function Chat() {
     setIsLoading(true);
     setSuggestions([]);
 
-    // Ensure active session exists
-    let activeId = forcedDocument ? null : currentSessionId;
-    if (!activeId) {
-      const fresh = createNewSession({ document: targetDocument, technicalMode, privacyMode });
-      activeId = fresh.id;
-      setCurrentSessionId(activeId);
-      setActiveSessionId(activeId);
-    }
+    const pending = forcedDocument || !currentSessionId
+      ? draftSession({ document: targetDocument, technicalMode, privacyMode })
+      : null;
+    const activeId = pending?.id || currentSessionId;
 
     // Keep a request-local transcript so React render retries and mode
     // switches cannot save messages from a different conversation.
     let reply = initialUpdated[initialUpdated.length - 1];
     const transcript = () => [...conversationMessages, newMsg, reply];
     const persist = () => saveSession({
+      ...pending,
       id: activeId, document: targetDocument, technicalMode, privacyMode,
       messages: [...conversationMessages, newMsg, { ...reply, isStreaming: false }],
     });
-    persist();
 
     try {
       const response = await fetch(`${API_BASE}/chat`, {
@@ -618,14 +643,8 @@ export function Chat() {
         }),
       });
 
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(typeof error.detail === "string" ? error.detail : "Chat request failed");
-      }
-
-      let completed = false;
-      for await (const data of readEventStream(response.body)) {
-        if (data.type === 'error' || (data.type === 'end' && data.status === 'error')) throw new Error(data.error || data.message || 'The model could not complete the answer.');
+      for await (const data of chatStream(response)) {
+        if (controller.signal.aborted) return;
         if (data.type === 'warning') toast(data.message);
         if (data.type === 'sources') {
           sourceCount = data.sources?.length || 0;
@@ -637,27 +656,35 @@ export function Chat() {
             updateActivity(operation, { phase: 'generating', label: 'The book is speaking', detail: 'Answer streaming in the conversation', answerPreview: answerText.slice(0, 160) });
           }
         } else if (data.type === 'end') {
-          completed = true;
           setSuggestions(data.suggestions || []);
           updateActivity(operation, { phase: 'done', label: 'Answer received', answerPreview: answerText.slice(0, 160), detail: sourceCount ? 'Review the cited evidence in the conversation.' : 'No document evidence was returned for this answer.' });
         }
         if (data.type === 'sources') reply = { ...reply, sources: data.sources || [] };
         if (data.type === 'content') reply = { ...reply, content: answerText };
-        if (data.type === 'end') reply = { ...reply, isStreaming: false, seconds: ((performance.now() - started) / 1000).toFixed(1) };
+        if (data.type === 'end') reply = { ...reply, evidence: data.evidence, isStreaming: false, seconds: ((performance.now() - started) / 1000).toFixed(1) };
         if (!controller.signal.aborted) setMessages(transcript());
       }
-      if (!completed) throw new Error('The answer stream ended before completion. You can retry your question.');
+      if (!controller.signal.aborted) {
+        const saved = persist();
+        if (pending) {
+          setCurrentSessionId(activeId);
+          if (saved) setActiveSessionId(activeId);
+        }
+        if (!saved) toast.error("Browser history could not be saved. Check available storage.");
+      }
     } catch (err) {
       const reason = controller.signal.aborted ? "Answer interrupted." : err.message || "Unable to connect to the backend.";
       updateActivity(operation, { phase: "error", label: "Answer interrupted", detail: reason });
-      reply = { ...reply, content: reply.content + "\n\n*" + reason + "*", isStreaming: false };
-      if (!controller.signal.aborted) setMessages(transcript());
+      if (!controller.signal.aborted) {
+        if (forcedDocument) setActiveDocument(activeDocument);
+        setMessages(messages);
+        if (err instanceof PrivacyRefusal) setRefusal(reason);
+        else toast.error(reason);
+      }
     } finally {
-      const saved = persist();
       if (requestRef.current === controller) {
         setIsLoading(false);
         if (!controller.signal.aborted) {
-          if (!saved) toast.error("Browser history could not be saved. Check available storage.");
           setSessions(getStoredSessions());
         }
       }
@@ -767,6 +794,11 @@ export function Chat() {
           <button type="button" onClick={() => handleNewChat()}><Plus size={16} />New chat</button>
         </div>
       </header>
+      {refusal && <div className="refusal-notice" role="alert">{refusal}
+        <button type="button" className="studio-button" disabled={isModeLoading} onClick={() => setPrivacyMode("private")}>Switch to Private</button>
+        <button type="button" aria-label="Dismiss privacy message" onClick={() => setRefusal("")}><X size={16} /></button>
+      </div>}
+      {temporary === privacyMode && <TemporaryChat mode={privacyMode} documentName={activeDocument} technicalMode={technicalMode} onClose={closeTemporary} />}
       <StudioDialog open={toolsOpen} onClose={() => setToolsOpen(false)} labelledBy="desk-tools-title" className="desk-tools-dialog">
         <header><h2 id="desk-tools-title">Chat tools</h2><button aria-label="Close chat tools" onClick={() => setToolsOpen(false)}><X size={18} /></button></header>
         <button type="button" disabled={isModeLoading} onClick={() => setPrivacyMode(privacyMode === "private" ? "normal" : "private")}>
@@ -781,6 +813,8 @@ export function Chat() {
           <button type="button" role="switch" aria-checked={webSearch} onClick={() => setWebSearch(!webSearch)}>Include web search <strong>{webSearch ? "On" : "Off"}</strong></button>
           <p className="px-2 pb-2 text-sm">When enabled, all-library questions may be sent to a search provider.</p>
         </>}
+        <button disabled={isLoading || isUploading || isModeLoading} onClick={() => { setToolsOpen(false); setTemporary(privacyMode); }}><Clock size={17} />Temporary chat</button>
+        <p className="px-2 pb-2 text-sm">No saved conversation. Clear on close or after 15 minutes idle.</p>
         <button onClick={() => { setToolsOpen(false); setIsHistoryOpen(true); }}><Clock size={17} />Conversation history</button>
         <button onClick={() => { setToolsOpen(false); setIsSummaryModalOpen(true); }}><Sparkles size={17} />Summarize conversations</button>
       </StudioDialog>
@@ -964,7 +998,8 @@ export function Chat() {
                   m.sources &&
                   m.sources.length > 0 &&
                   !m.isStreaming && (
-                    <EvidenceSources sources={m.sources} onClick={source => handleCitationClick(source, m.content)} />
+                    <><AnswerChecks evidence={m.evidence} />
+                    <EvidenceSources sources={m.sources} onClick={source => handleCitationClick(source, m.content)} /></>
                   )}
 
                 {m.role === "assistant" && !m.isStreaming && m.content && (
@@ -1029,7 +1064,7 @@ export function Chat() {
       <ConversationHistoryDrawer
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
-        sessions={visibleSessions}
+        sessions={visibleSessions.filter(session => session.messages?.length)}
         activeSessionId={currentSessionId}
         onSelectSession={handleSelectSession}
         onNewChat={handleNewChat}

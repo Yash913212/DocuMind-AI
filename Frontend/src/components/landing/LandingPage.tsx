@@ -235,7 +235,7 @@ export default function LandingPage() {
             <h1 className="heading-1 hero-heading" id="hero-title" tabIndex={-1} aria-label="Knowledge awakens. Intelligence begins.">
               {['KNOWLEDGE', 'AWAKENS.', 'INTELLIGENCE', 'BEGINS.'].map((line, i) => <span className={`hero-line ${i > 1 ? 'hero-line-muted' : ''}`} key={line} aria-hidden="true"><span>{line.endsWith('.') ? <>{line.slice(0, -1)}<b className="hero-stop">.</b></> : line}</span></span>)}
             </h1>
-            <p className="hero-description body-3" data-hero>Ask a question across manuals, drawings, and tables. Follow the answer back to the page it came from.</p>
+            <p className="hero-description body-3" data-hero>Ask your documents a question. Compare revisions, check measurements and trace each answer back to its source.</p>
             <div className="hero-action" data-hero><a className="primary-button button-sm" href={workspace}>Open document library <ArrowUpRight size={18} /></a></div>
             <a href="#intelligence" className="hero-secondary" data-hero>Try a sample question <ArrowDown size={15} /></a>
             <div className="hero-proof caption-4" data-hero><span><Quotes size={16} /> Source linked answers</span><span><Cube size={16} /> Multimodal by design</span></div>

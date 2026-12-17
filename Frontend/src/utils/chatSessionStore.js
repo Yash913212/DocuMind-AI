@@ -1,3 +1,4 @@
+import { cleanLegacySession } from "./chatStream";
 import { navigateWorkspace } from "./workspaceRoutes";
 /**
  * chatSessionStore.js
@@ -38,7 +39,11 @@ export function getStoredSessions() {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
+    const safe = parsed.map(cleanLegacySession);
+    if (safe.some((s, i) => s !== parsed[i])) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(safe)); } catch { /* filter in memory if storage is unavailable */ }
+    }
+    return safe.sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
   } catch (err) {
     console.error("Failed to parse stored chat sessions", err);
     return [];
@@ -112,10 +117,10 @@ export function saveSession(session) {
 }
 
 /**
- * Create a new session and make it active
+ * Reserve an ID for a pending chat without changing saved history.
  */
-export function createNewSession({ title = "New Conversation", document = "ALL", technicalMode = true, privacyMode = "normal" } = {}) {
-  const newSession = {
+export function draftSession({ title = "New Conversation", document = "ALL", technicalMode = true, privacyMode = "normal" } = {}) {
+  return {
     id: generateSessionId(),
     title,
     createdAt: new Date().toISOString(),
@@ -125,7 +130,10 @@ export function createNewSession({ title = "New Conversation", document = "ALL",
     privacyMode: privacyMode || "normal",
     messages: [],
   };
+}
 
+export function createNewSession(options) {
+  const newSession = draftSession(options);
   try {
     const sessions = getStoredSessions();
     sessions.unshift(newSession);

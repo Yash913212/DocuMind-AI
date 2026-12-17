@@ -1,5 +1,6 @@
 import { ArrowUpRight, BookOpen, MessageSquare, GitCompare, Network, Layers, Workflow, Upload, FileText, ArrowRight, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
+import { EvaluationPanel } from '../components/EvaluationPanel';
 import { CitationTrace } from '../components/CitationTrace';
 import { evidenceExamples } from '../data/evidenceExamples';
 import { ProjectGuideCard } from '../components/ProjectGuideCard';
@@ -61,6 +62,7 @@ export function WorkspaceOverview({ onNavigate }) {
       </div>
     </section>
     <div className="overview-metrics">{stats.map(([label, value], i) => <div key={label}><span className="metric-index">0{i + 1}</span><div><strong>{unknown ? '—' : value.toLocaleString()}</strong><span>{label}</span></div><span className="metric-tick" /></div>)}</div>
+    <EvaluationPanel />
     <ProjectGuideCard />
     <div className="section-heading"><div><span className="instrument-label">END-TO-END INTELLIGENCE PIPELINE</span><h2>Horizontal AI journey map.</h2></div><span className="section-counter">01 → 06 STATIONS</span></div>
     <CinematicJourneyMap activeView="home" onNavigate={onNavigate} paused={paused} variant="embedded" />
