@@ -35,3 +35,9 @@ Reduce full-screen rendering cost, tune scroll and workspace transitions, then e
 
 ## Reading transitions and responsiveness
 Verify privacy and read counts, move map projection off the event loop, improve the scroll controller and evidence cues, then check both automated suites, isolated workflows and the local production UI.
+
+## Document knowledge maps
+
+1. Add mode-checked, single-document contents and scope projection before layout.
+2. Connect the library to a file picker, branch navigator and source reader. Keep the interactive connections view optional.
+3. Verify isolation, navigation, responsiveness and regression suites with local test documents.

@@ -58,6 +58,13 @@ def main():
         b = upload("-b.txt", b"Pump operating pressure is 30 bar.\n\nMotor supply is 480 V.\n\nInspection interval is 60 days.")
         assert a in [doc["name"] for doc in call("GET", "/documents").json()]
         assert "25 bar" in call("GET", "/files/" + a).text
+        for name, expected, excluded in ((a, "25 bar", "30 bar"), (b, "30 bar", "25 bar")):
+            contents = call("GET", "/documents/" + name + "/map", params={"privacy_mode": "normal"}).json()
+            text = "\n".join(section["text"] for section in contents["sections"])
+            assert contents["document"] == name and expected in text and excluded not in text
+        points = call("GET", "/map", params={"document": a, "privacy_mode": "normal"}).json()["points"]
+        assert points and all(point["source"] == a for point in points)
+        passed("separate document maps and single-file projection")
         call("GET", "/documents/" + a + "/info")
         call("GET", "/search", params={"q": "motor"})
         passed("upload, library, source download, metadata and search")

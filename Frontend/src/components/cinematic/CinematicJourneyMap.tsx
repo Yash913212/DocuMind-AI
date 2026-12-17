@@ -75,7 +75,7 @@ export const JOURNEY_STAGES: JourneyStage[] = [
     title: 'Knowledge Understanding',
     shortTitle: 'Knowledge',
     subtitle: 'Semantic nodes & relationship map',
-    detail: 'Connect components, specifications, and safety procedures across your library in an interactive knowledge atlas.',
+    detail: 'Open a document, explore its branches and read the source text for each one.',
     viewId: 'map',
     toolLabel: 'Knowledge map',
     accent: 'purple',

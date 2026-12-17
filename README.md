@@ -206,7 +206,7 @@ Open your browser and navigate to:
 * **Chat & Reasoning**: [http://127.0.0.1:3000/workspace/chat](http://127.0.0.1:3000/workspace/chat)
 * **Document Library**: [http://127.0.0.1:3000/workspace/documents](http://127.0.0.1:3000/workspace/documents)
 * **Revision Drift Comparison**: [http://127.0.0.1:3000/workspace/revision-comparison](http://127.0.0.1:3000/workspace/revision-comparison)
-* **3D Knowledge Map**: [http://127.0.0.1:3000/workspace/knowledge-map](http://127.0.0.1:3000/workspace/knowledge-map)
+* **Document knowledge map**: [http://127.0.0.1:3000/workspace/knowledge-map](http://127.0.0.1:3000/workspace/knowledge-map)
 
 ---
 
@@ -448,7 +448,9 @@ When conducting comprehensive engineering reviews across multiple equipment subs
 
 ## 🗺️ Interactive 3D Visual Maps & Representations
 
-DocuMind AI features two distinct 3D visual representations powered by **Three.js**, **React Three Fiber**, and **WebGL**. A toggle in the Knowledge Map header allows instant switching between both paradigms.
+Select a file under **Knowledge map** or use its map button in the library. The map shows only that document’s indexed text. Select a numbered branch to read its passage, use the section menu to jump ahead, or choose **Inspect source** for the original page when available. The reader works without a generation request.
+
+**Connections** opens the selected document’s entity graph and embedding atlas. The optional 3D views use **Three.js**, **React Three Fiber**, and **WebGL**.
 
 ```
        ┌─────────────────────────────────────────────────────────────┐
@@ -469,7 +471,7 @@ DocuMind AI features two distinct 3D visual representations powered by **Three.j
 
 ### Map A: Interactive 3D Engineering Knowledge Graph
 
-The **Engineering Knowledge Graph** (`backend/knowledge_graph.py` & `Frontend/src/pages/KnowledgeMap.jsx`) models explicit, directed dependencies between verified engineering entities:
+The **Engineering Knowledge Graph** (`backend/knowledge_graph.py` & `Frontend/src/pages/AdvancedMap.jsx`) models explicit, directed dependencies between verified engineering entities:
 
 ```
                                   [Drive Motor M1]
@@ -513,7 +515,7 @@ The **Engineering Knowledge Graph** (`backend/knowledge_graph.py` & `Frontend/sr
 
 ### Map B: 3D Semantic Embedding Atlas
 
-The **Semantic Embedding Atlas** (`/map` endpoint & `Frontend/src/pages/KnowledgeMap.jsx`) visualizes the latent geometric space of document chunks:
+The **Semantic Embedding Atlas** (`/map` endpoint & `Frontend/src/pages/AdvancedMap.jsx`) visualizes the latent geometric space of document chunks:
 
 ```
   ChromaDB Chunks           PCA Dimensionality Reduction           K-Means Clustering
@@ -997,7 +999,7 @@ DocuMind AI incorporates a domain-specialized rule and neural extraction engine 
   Entities are synthesized into directed semantic triples:
   $$\langle \text{Subject}, \text{Relation}, \text{Object} \rangle \in \mathcal{E} \times \mathcal{R} \times \mathcal{E}$$
   Where $\mathcal{R} = \{\text{HAS\_SPEC}, \text{SHOWN\_IN}, \text{HAS\_WARNING}, \text{MAINTENANCE}, \text{CONNECTS\_TO}, \text{GOVERNED\_BY}\}$.
-  These relationships are rendered dynamically in the **3D Force-Directed Knowledge Graph** (`Frontend/src/pages/KnowledgeMap.jsx`).
+  These relationships are rendered dynamically in the **3D Force-Directed Knowledge Graph** (`Frontend/src/pages/AdvancedMap.jsx`).
 
 ---
 
@@ -1213,7 +1215,7 @@ To check the workspace enhancements in the running application:
 
 * Visit **Library**, **Compare**, **Map**, or **Study** to view the non-blocking workspace status strip.
 * In **Chat** and **Library**, use the empty workspace state to attach a source; page previews are offered only for document sources with a valid page number.
-* On **Knowledge Map**, activate the semantic button with a click, `Tab` + `Enter`, or `Tab` + `Space`; WebGL does not initialize until this activation.
+* Under **Knowledge map → Connections**, choose a 3D view and activate **Enter 3D view** with a click, `Enter`, or `Space` to initialize WebGL.
 * Enable `prefers-reduced-motion: reduce` in your browser or operating system to suppress looping decorative effects.
 
 ---
@@ -1296,8 +1298,9 @@ CROSS_ENCODER_TOP_N=25
 | `GET` | `/search` | Standalone hybrid search endpoint returning ranked chunks without LLM synthesis. |
 | `POST` | `/chat` | Server-Sent Events (SSE) streaming chat endpoint with citations, document memory, and technical verification. |
 | `POST` | `/compare` | Compares all indexed passages in two files: matches, differences, unmatched content, and side-by-side sources. |
-| `GET` | `/knowledge-graph` | Retrieves 3D force-directed entity nodes and explicit relational edges. |
-| `GET` | `/map` | Returns 3D coordinate points and K-Means clusters for the semantic embedding atlas. |
+| `GET` | `/documents/{name}/map?privacy_mode=normal` | Returns ordered sections with source anchors and indexed text for one document in the active mode. |
+| `GET` | `/knowledge-graph?document={name}` | Retrieves 3D force-directed entity nodes and explicit relational edges. |
+| `GET` | `/map?document={name}` | Returns 3D coordinate points and K-Means clusters for the semantic embedding atlas. |
 | `POST` | `/nlp/analyze` | Full NLP pipeline diagnostics: tokenization, intent classification, NER, relation extraction, and RRF rank fusion. |
 | `POST` | `/quiz` | Generates context-grounded multiple-choice quizzes and flashcards for operator training. |
 | `POST` | `/clear` | Clears documents, index entries, and document conversations only in the active mode; preserves the other workspace. |
@@ -1388,7 +1391,8 @@ DocuMind-AI/
 │       │   ├── Chat.jsx             # Streaming conversation with citation chips & document memory
 │       │   ├── Library.jsx          # Dual-mode Document Library (Public Repository vs Private Vault)
 │       │   ├── Compare.jsx          # Side-by-side document revision diff UI
-│       │   ├── KnowledgeMap.jsx     # 3D Knowledge Graph & Embedding Atlas (Three.js)
+│       │   ├── KnowledgeMap.jsx     # Document picker, contents map and text reader
+│       │   ├── AdvancedMap.jsx      # Optional per-file graph and embedding atlas
 │       │   └── StudyMode.jsx        # Quiz and flashcard practice interface
 │       └── context/
 │           ├── UIContext.jsx        # Inspector, document library, and privacy mode provider

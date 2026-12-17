@@ -12,7 +12,7 @@ const tools = [
   { id: 'chat', icon: MessageSquare, label: 'Chat & reasoning', copy: 'Ask a question. Follow the answer back to its source.', tag: 'SOURCE-LINKED ANSWERS' },
   { id: 'library', icon: BookOpen, label: 'Document library', copy: 'Bring manuals, drawings and notes into one collection.', tag: 'YOUR KNOWLEDGE BASE' },
   { id: 'compare', icon: GitCompare, label: 'Revision comparison', copy: 'Find changed specifications and inspect the evidence.', tag: 'CHANGE INTELLIGENCE' },
-  { id: 'map', icon: Network, label: 'Knowledge map', copy: 'Explore the connections between components and concepts.', tag: 'CONNECTED CONTEXT' },
+  { id: 'map', icon: Network, label: 'Knowledge map', copy: 'Choose a document and read the passages behind each branch.', tag: 'CONNECTED CONTEXT' },
   { id: 'study', icon: Layers, label: 'Generate questions', copy: 'Turn indexed documents into a focused study session.', tag: 'ACTIVE RECALL' },
   { id: 'architecture', icon: Workflow, label: 'System architecture', copy: 'See how documents become searchable context.', tag: 'UNDER THE SURFACE' },
 ];
