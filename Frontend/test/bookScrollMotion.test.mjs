@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approachNote, bookScrollPose, dockTransform, pageCascade } from '../src/components/cinematic/bookScrollMotion.js';
+import { approachNote, bookScrollPose, readingIndex, dockTransform, pageCascade } from '../src/components/cinematic/bookScrollMotion.js';
 
 test('intro reaches the dock without distorting the camera on desktop or mobile', () => {
   for (const [w,h,slot] of [
@@ -23,6 +23,17 @@ test('note easing follows elapsed time, reverses cleanly and returns to idle', (
   const reversed = approachNote(mid, 0, 16);
   assert.ok(reversed > 0 && reversed < mid);
   assert.equal(run(60, 32), 1);
+});
+
+test('reading marker follows jumps, reverse scroll and equal offsets with bounded reads', () => {
+  const positions = [30, 80, 80, 200, 300];
+  for (const [line, expected] of [[5, -1], [300, 4], [80, 2], [79, 0], [290, 3], [0, -1]]) {
+    assert.equal(readingIndex(positions.length, line, i => positions[i]), expected);
+  }
+  let reads = 0;
+  assert.equal(readingIndex(500, 301, i => { reads++; return i; }), 301);
+  assert.ok(reads <= 9);
+  assert.equal(readingIndex(0, 0, () => assert.fail()), -1);
 });
 
 const chapters = ['anatomy', 'editions', 'evidence', 'reading-room', 'insight', 'workflow', 'shelf'];

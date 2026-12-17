@@ -1,7 +1,7 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import type { LeafId } from './atlasWalkthrough';
 import { clamp, ramp, type CinemaMotion } from './timeline';
-import { approachNote, bookScrollPose } from './bookScrollMotion';
+import { approachNote, bookScrollPose, readingIndex } from './bookScrollMotion';
 const mix = (a: number, b: number, n: number) => a + (b - a) * n;
 
 export function useBookDock(
@@ -21,8 +21,12 @@ export function useBookDock(
     stops.push({ anchor: ending, aperture: shelf, name: 'shelf' });
     const markers = Array.from(page.querySelectorAll<HTMLElement>('[data-atlas-step]'));
     const thread = page.querySelector<SVGPathElement>('.living-thread path');
-    const threadTargets = new Map(Array.from(page.querySelectorAll<HTMLElement>('[data-thread-target]'),
-      el => [el.dataset.threadTarget, el] as const));
+    // Evidence cards mount on demand and the selected diagram node can change.
+    let threadTarget: HTMLElement | null = null;
+    let threadColumn: HTMLElement | null = null;
+    let targetKey = '';
+    let previousPath = '';
+    let previousOpacity = '';
     let lastStep: string | undefined;
     let frame = 0, previousRender = '';
 
@@ -43,14 +47,9 @@ export function useBookDock(
       const scroll = scrollY;
       const jumped = Math.abs(scroll - lastScroll) > height * .6;
       const sightline = height * (innerWidth <= 800 ? .58 : .54);
-      let marker = markers[0];
-      let markerTop = Infinity;
-      for (const candidate of markers) {
-        const top = candidate.getBoundingClientRect().top;
-        if (top > sightline) break;
-        markerTop = top;
-        marker = candidate;
-      }
+      const current = readingIndex(markers.length, sightline, i => markers[i].getBoundingClientRect().top);
+      let marker = markers[Math.max(0, current)];
+      let markerTop = current < 0 ? Infinity : marker.getBoundingClientRect().top;
       const picked = page.dataset.pickedStep;
       if (picked) {
         const focused = document.activeElement?.closest<HTMLElement>('[data-atlas-step]');
@@ -60,14 +59,14 @@ export function useBookDock(
           marker = choice;
           markerTop = rect.top;
         }
-        else delete page.dataset.pickedStep;
+        // A focused destination may still be outside the viewport during a
+        // long jump. Manual input releases the pick via releaseChoice.
+        else if (!choice || choice !== focused) delete page.dataset.pickedStep;
       }
       const id = marker.dataset.atlasStep as LeafId;
       if (lastStep !== id) { lastStep = id; onStep(id); }
 
-      // Walk backwards so a hash jump or a fast scroll needs no intermediate frames.
-      let index = stops.length - 1;
-      while (index >= 0 && stops[index].anchor.getBoundingClientRect().top > height * .92) index--;
+      const index = readingIndex(stops.length, height * .92, i => stops[i].anchor.getBoundingClientRect().top);
       const dest = stops[index];
       const source = index > 0 ? stops[index - 1].aperture : origin;
       const from = source.getBoundingClientRect();
@@ -107,21 +106,30 @@ export function useBookDock(
       const render = [id, w, h, reveal, insight, flight, travel, close, drift, leafLift,
         movement.pitch, movement.yaw, movement.roll, movement.turnProgress, movement.turnStrength].join(',');
 
-      if (thread && innerWidth > 800) {
-        const selected = page.dataset.readingStep ?? id;
-        const element = threadTargets.get(selected);
-        const target = element?.getBoundingClientRect();
-        const column = element?.closest('.atlas-sections')?.getBoundingClientRect();
-        const visible = target && target.top > 82 && target.top < height * .91 && innerWidth > 800 && reveal > .65;
-        thread.style.opacity = visible ? String(reveal * .65) : '0';
-        if (visible && target) {
-          const sx = x + w * .52, sy = y + h * .30;
-          const edge = column ?? target;
-          const tx = edge.left > sx ? edge.left - 6 : edge.right + 6, ty = target.top + target.height / 2;
-          const mid = (sx + tx) / 2;
-          thread.setAttribute('d', `M${sx} ${sy} C${mid} ${sy},${mid} ${ty},${tx} ${ty}`);
+      if (thread) {
+        let opacity = '0';
+        if (inView && innerWidth > 800 && reveal > .65) {
+          const selected = page.dataset.readingStep ?? id;
+          if (selected !== targetKey || (threadTarget && !threadTarget.isConnected)) {
+            targetKey = selected;
+            threadTarget = page.querySelector<HTMLElement>('[data-thread-target="' + selected + '"]');
+            threadColumn = threadTarget?.closest<HTMLElement>('.atlas-sections') ?? null;
+          }
+          const target = threadTarget?.getBoundingClientRect();
+          if (target && target.top > 82 && target.top < height * .91) {
+            const edge = threadColumn?.getBoundingClientRect() ?? target;
+            const sx = x + w * .52, sy = y + h * .30;
+            const tx = edge.left > sx ? edge.left - 6 : edge.right + 6, ty = target.top + target.height / 2;
+            const mid = (sx + tx) / 2;
+            // Round to device-independent pixels to skip subpixel path repaints at rest.
+            const path = 'M' + [sx, sy].map(Math.round).join(' ') + ' C' +
+              [mid, sy, mid, ty, tx, ty].map(Math.round).join(' ');
+            if (previousPath !== path) { thread.setAttribute('d', path); previousPath = path; }
+            opacity = (reveal * .65).toFixed(2);
+          }
         }
-      } else if (thread) thread.style.opacity = '0';
+        if (opacity !== previousOpacity) { thread.style.opacity = opacity; previousOpacity = opacity; }
+      }
       // Let native scrolling and sticky positioning carry the book. Moving
       // only the unmanaged portal host preserves the canvas and React tree.
       const dock = incoming && dest ? dest.aperture : source;
@@ -170,17 +178,21 @@ export function useBookDock(
     window.addEventListener('touchmove', releaseChoice, { passive: true });
     window.addEventListener('hashchange', releaseChoice);
     window.addEventListener('keydown', keyScroll);
-    const mutations = new MutationObserver(schedule);
-    mutations.observe(page, { attributes: true, attributeFilter: ['data-picked-step','data-reading-step', 'aria-pressed'], subtree: true });
+    const mutations = new MutationObserver(() => {
+      targetKey = '';
+      schedule();
+    });
+    mutations.observe(page, { attributes: true, attributeFilter: ['data-picked-step','data-reading-step','data-thread-target','aria-pressed','aria-selected','open'], subtree: true });
     place(performance.now());
     document.addEventListener('visibilitychange', schedule);
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     return () => {
+      if (thread) thread.style.opacity = '0';
       document.removeEventListener('visibilitychange', schedule);
       window.removeEventListener('wheel', releaseChoice); window.removeEventListener('touchmove', releaseChoice);
       window.removeEventListener('hashchange', releaseChoice); window.removeEventListener('keydown', keyScroll);
-      mutations.disconnect(); if (thread) thread.style.opacity = '0';
+      mutations.disconnect();
       observer.disconnect(); cancelAnimationFrame(frame);
       clearTimeout(fadeTimer);
       fadeMagic();

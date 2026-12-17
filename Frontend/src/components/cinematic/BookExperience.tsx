@@ -104,8 +104,27 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
     const oldOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     skipButton.current?.focus({ preventScroll: true });
+    // An intentional scroll is also a way out of the intro, including asset loading.
+    // Do not take over subsequent wheel events or trackpad momentum.
+    let leaving = false;
+    let touchStart: number | undefined;
+    const leaveOnScroll = () => {
+      if (leaving) return;
+      leaving = true;
+      finish();
+    };
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.defaultPrevented && event.deltaY > (event.deltaMode === 0 ? 3 : 0)) leaveOnScroll();
+    };
+    const start = (event: TouchEvent) => { touchStart = event.touches.length === 1 ? event.touches[0].clientY : undefined; };
+    const swipe = (event: TouchEvent) => {
+      if (touchStart !== undefined && event.touches.length === 1 && touchStart - event.touches[0].clientY > 24) leaveOnScroll();
+    };
+    window.addEventListener('wheel', wheel, { passive: true });
+    window.addEventListener('touchstart', start, { passive: true });
+    window.addEventListener('touchmove', swipe, { passive: true });
     const keydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') finish();
+      if (['Escape', 'PageDown', 'End', 'ArrowDown'].includes(event.key)) leaveOnScroll();
       if (event.key === 'Tab') {
         const elements = Array.from(hud.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || []);
         const first = elements[0], last = elements.at(-1);
@@ -114,7 +133,14 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
       }
     };
     document.addEventListener('keydown', keydown);
-    return () => { document.body.style.overflow = oldOverflow; document.removeEventListener('keydown', keydown); requestAnimationFrame(() => document.getElementById('hero-title')?.focus({ preventScroll: true })); };
+    return () => {
+      window.removeEventListener('wheel', wheel);
+      window.removeEventListener('touchstart', start);
+      window.removeEventListener('touchmove', swipe);
+      document.body.style.overflow = oldOverflow;
+      document.removeEventListener('keydown', keydown);
+      requestAnimationFrame(() => document.getElementById('hero-title')?.focus({ preventScroll: true }));
+    };
   }, [active, finish]);
 
   useEffect(() => {

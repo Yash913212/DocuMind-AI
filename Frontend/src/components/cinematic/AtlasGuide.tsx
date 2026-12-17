@@ -1,6 +1,6 @@
 'use client';
 import type { ReactNode } from 'react';
-import { leafIds, selectedLeaf, type LeafId, type ReadingState } from './atlasWalkthrough';
+import { atlasLeaves, leafIds, selectedLeaf, type LeafId, type ReadingState } from './atlasWalkthrough';
 
 const chapters = {
   anatomy: ['structure', 'layers', 'retrieval'],
@@ -10,8 +10,8 @@ const chapters = {
   workflow: ['add', 'ask', 'verify', 'questions'],
 } satisfies Record<string, LeafId[]>;
 
-export function AtlasChapter({ name, step, reading, opening, children }: {
-  name: keyof typeof chapters; step: LeafId; reading: ReadingState; opening?: ReactNode; children: ReactNode;
+export function AtlasChapter({ name, step, reading, opening, children, onJump }: {
+  onJump: (id: LeafId) => void; name: keyof typeof chapters; step: LeafId; reading: ReadingState; opening?: ReactNode; children: ReactNode;
 }) {
   const group: LeafId[] = chapters[name];
   const index = leafIds.indexOf(step);
@@ -29,6 +29,17 @@ export function AtlasChapter({ name, step, reading, opening, children }: {
         <div className="atlas-byline"><span>{leaf.chapter}</span><span>{number} / {leafIds.length}</span></div>
         <h3>{leaf.title}</h3><p>{leaf.note}</p>
       </div>
+      <nav aria-label={leaf.chapter + ' pages'} className="folio-tabs">
+        <i aria-hidden="true" style={{ transform: 'translateX(' + group.indexOf(localStep) * 100 + '%)', width: (100 / group.length) + '%' }} />
+        {group.map(id => {
+          const label = atlasLeaves[id].title || 'Inspect the sample answer';
+          const pageNumber = String(leafIds.indexOf(id) + 1).padStart(2, '0');
+          return <button type="button" key={id} aria-current={localStep === id ? 'step' : undefined}
+            title={label} aria-label={'Page ' + pageNumber + ' · ' + label} onClick={() => onJump(id)}>
+            <span>{pageNumber}</span>
+          </button>;
+        })}
+      </nav>
     </aside>
     <div className="atlas-sections">{children}</div>
   </div></div>;

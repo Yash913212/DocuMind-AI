@@ -44,3 +44,9 @@ The intro uses a fixed drawing buffer during the handoff, perspective correction
 - The saved 110-question synthetic benchmark recorded 110 expected citation targets, 102 exact answers and 103 numeric matches out of 104. See docs/local-review.md for the denominators and limitations.
 - Browser checks covered the intro, mobile scrolling, missing-evidence example, all seven workspace sections, the score breakdown, and Normal and temporary chat refusals. The refused prompt was absent after reload. The final build also showed no empty conversation in history. No browser console errors were observed. The Three.js Clock deprecation warning remains.
 - Review target is a single-user local computer. Real-world OCR accuracy, long-form generation quality, speech capture, and operating system print dialogs remain outside these checks.
+
+## Reading transitions and responsiveness verified
+
+The atlas now has numbered chapter bookmarks with keyboard focus and a moving marker. Scroll input exits the intro, and layout refresh waits for scrolling to finish. The evidence thread follows changed selections. Chat batches streamed updates by frame, and citations and comparisons underline relevant excerpts. Document comparison reads each index once. Study, preview, document metadata and knowledge map work run off the API event loop.
+
+Verified 146 backend tests with OCR, 56 frontend tests, 12 isolated smoke checks, lint, typechecking, production build and review readiness. Desktop and mobile browser tests exercised scroll-to-skip, rapid reversals, bookmarks, pause and resume, phone navigation between pages 07 and 08, and workspace navigation. The browser recorded no errors. React Three Fiber still emits a Three.js Clock deprecation warning. No frame rate guarantee was measured.

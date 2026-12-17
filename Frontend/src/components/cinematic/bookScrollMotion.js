@@ -54,6 +54,18 @@ export function bookScrollPose(name, phase, { from = 'hero', compact = false, st
   };
 }
 
+/** Find the last marker above the sightline without reading every DOM rect.
+ * @param {number} count @param {number} line @param {(index:number) => number} readTop */
+export function readingIndex(count, line, readTop) {
+  let start = 0, end = count;
+  while (start < end) {
+    const mid = (start + end) >>> 1;
+    if (readTop(mid) <= line) start = mid + 1;
+    else end = mid;
+  }
+  return start - 1;
+}
+
 export function pageCascade(progress, index, strength) {
   const phase = clamp((progress - .08 - index * .09) / .60);
   return phase === 0 || phase === 1 ? 0 : Math.sin(Math.PI * phase) ** 2 * strength;

@@ -1,4 +1,5 @@
-import { motion, AnimatePresence } from "framer-motion";
+import { useWorkspaceMotion } from "../context/WorkspaceMotionContext";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { X, FileText } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { API_BASE } from "../config";
@@ -25,7 +26,7 @@ function EvidencePanel({ source, answer }) {
     {kind === "document" && source.document && !source.document.includes('/') && !source.document.includes('\\') &&
       <a href={API_BASE + "/files/" + encodeURIComponent(source.document)} target="_blank" rel="noreferrer" className="text-link">Open original file ↗</a>}
     <h4>{exact ? "Exact sentence repeated in the answer" : "Retrieved passage"}</h4>
-    <p style={{ whiteSpace: "pre-wrap" }}>{exact ? <>{text.slice(0, offset)}<mark>{exact}</mark>{text.slice(offset + exact.length)}</> : text}</p>
+    <p style={{ whiteSpace: "pre-wrap" }}>{exact ? <>{text.slice(0, offset)}<mark className="evidence-ink">{exact}</mark>{text.slice(offset + exact.length)}</> : text}</p>
   </>;
 }
 
@@ -37,9 +38,9 @@ function SourcePreview({ src, alt }) {
 }
 
 export function Inspector({ isOpen, onClose, content }) {
-  const prefersReducedMotion =
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const { paused } = useWorkspaceMotion();
+  const reduced = useReducedMotion();
+  const prefersReducedMotion = paused || reduced;
 
   return (
     <AnimatePresence>
@@ -50,6 +51,7 @@ export function Inspector({ isOpen, onClose, content }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : .15 }}
             onClick={onClose}
             className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden"
           />
@@ -64,7 +66,7 @@ export function Inspector({ isOpen, onClose, content }) {
             exit={
               prefersReducedMotion ? { opacity: 0 } : { x: "100%", opacity: 0 }
             }
-            transition={{ type: "spring", stiffness: 300, damping: 30 }}
+            transition={prefersReducedMotion ? { duration: 0 } : { duration: .24, ease: [.2, .75, .25, 1] }}
             className="source-inspector fixed lg:static top-0 right-0 h-full w-full max-w-sm bg-[var(--theme-surface)] border-l border-[var(--theme-border)] text-[var(--theme-text)] z-50 flex flex-col shrink-0 shadow-2xl"
           >
             <header className="px-5 py-4 border-b border-[var(--theme-border)] flex justify-between items-center bg-[var(--theme-bg)]/80 backdrop-blur-md">
@@ -84,7 +86,7 @@ export function Inspector({ isOpen, onClose, content }) {
             </header>
 
             <div className="flex-1 overflow-y-auto p-5 font-sans text-xs leading-relaxed text-[var(--theme-text)] markdown-body">
-              {content?.source ? <EvidencePanel key={JSON.stringify([content.source.document, content.source.page_number])} {...content} /> :
+              {content?.source ? <EvidencePanel key={JSON.stringify([content.source.document, content.source.page_number, content.source.source_anchor, content.source.text])} {...content} /> :
               <ReactMarkdown components={{ img: SourcePreview }} remarkPlugins={[remarkGfm]}>
                 {content || "Select a citation or chunk to inspect it here."}
               </ReactMarkdown>}

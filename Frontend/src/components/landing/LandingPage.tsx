@@ -80,6 +80,7 @@ function KnowledgeVisual({ selected, onSelect }: { selected: number; onSelect: (
 export default function LandingPage() {
   const root = useRef<HTMLDivElement>(null);
   const [reading, setReading] = useState<ReadingState>({ format: 0, layer: 0, example: 0, node: 0, question: null, highlights: true, faq: null, inspecting: false });
+  const scrollEngine = useRef<Lenis | null>(null);
   const [step, setStep] = useState<LeafId>('structure');
   const select = (id: LeafId, change: Partial<ReadingState>) => {
     // Expanding an answer can move the browser's scroll anchor while it is being read.
@@ -104,6 +105,24 @@ export default function LandingPage() {
   const [paused, setPaused] = useState(false);
   const [activeSection, setActiveSection] = useState('');
   const [cinemaActive, setCinemaActive] = useState(false);
+  const jumpToLeaf = (id: LeafId) => {
+    const page = root.current;
+    // A section and its first card may share a step. Prefer the specific card.
+    const marker = page?.querySelector<HTMLElement>('article[data-atlas-step="' + id + '"]')
+      ?? page?.querySelector<HTMLElement>('[data-atlas-step="' + id + '"]');
+    if (!page || !marker) return;
+    const offset = Math.max(105, Math.round(window.innerHeight * .18));
+    const instant = paused || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    marker.tabIndex = -1;
+    marker.focus({ preventScroll: true });
+    page.dataset.pickedStep = id;
+    const top = marker.getBoundingClientRect().top + window.scrollY - offset;
+    if (scrollEngine.current && !instant) {
+      scrollEngine.current.scrollTo(top, { duration: .55, lerp: 0 });
+    } else {
+      window.scrollTo({ top, behavior: instant ? 'instant' : 'smooth' });
+    }
+  };
   const presentedCinema = useRef(false);
   const revealedElements = useRef(new WeakSet<Element>());
   const onCinemaActive = useCallback((active: boolean) => setCinemaActive(active), []);
@@ -150,6 +169,7 @@ export default function LandingPage() {
       // restarting a long easing curve for each new wheel event.
       const lenis = desktop ? new Lenis({ lerp: .13, anchors: true, smoothWheel: true,
         prevent: node => Boolean(node.closest('dialog, [role="dialog"], .mobile-menu')) }) : null;
+      scrollEngine.current = lenis;
       lenis?.on('scroll', ScrollTrigger.update);
       // Release wheel momentum before the browser handles a navigation key.
       const releaseWheel = (event: KeyboardEvent) => {
@@ -168,7 +188,8 @@ export default function LandingPage() {
       document.addEventListener('visibilitychange', syncVisibility);
       page.classList.add('scroll-enhanced');
       const context = gsap.context(() => {
-        if (!presentedCinema.current) {
+        if (!presentedCinema.current && window.scrollY < 32) {
+        presentedCinema.current = true;
         const entrance = gsap.timeline({ defaults: { ease: 'power3.out' } });
         entrance.from('.hero-line > span', { yPercent: 105, stagger: .09, duration: .95, clearProps: 'transform' })
           .from('[data-hero]', { y: 16, opacity: 0, stagger: .08, duration: .7, clearProps: 'transform,opacity' }, .2);
@@ -210,8 +231,29 @@ export default function LandingPage() {
         });
       }, { threshold: .1 });
       page.querySelectorAll('[data-reveal], .story-chapter, .final-copy').forEach(el => revealObserver.observe(el));
+      // Expanding a source or FAQ changes every later trigger position.
+      let refreshTimer = 0;
+      let lastHeight = page.offsetHeight;
+      const refreshWhenIdle = () => {
+        if (disposed) return;
+        if (ScrollTrigger.isScrolling()) {
+          refreshTimer = window.setTimeout(refreshWhenIdle, 140);
+          return;
+        }
+        ScrollTrigger.refresh();
+      };
+      const layout = new ResizeObserver(() => {
+        if (lastHeight === page.offsetHeight) return;
+        lastHeight = page.offsetHeight;
+        clearTimeout(refreshTimer);
+        refreshTimer = window.setTimeout(refreshWhenIdle, 180);
+      });
+      layout.observe(page);
       return () => {
+        layout.disconnect();
+        clearTimeout(refreshTimer);
         disposed = true;
+        scrollEngine.current = null;
         window.removeEventListener('keydown', releaseWheel);
         revealObserver.disconnect(); context.revert(); lenis?.destroy(); gsap.ticker.remove(tick);
         document.removeEventListener('visibilitychange', syncVisibility);
@@ -245,19 +287,19 @@ export default function LandingPage() {
         <div className="hero-bottom caption-5"><a href="#architecture">SCROLL TO DISCOVER <ArrowDown size={14} /></a><span>ENGINEERED AROUND YOUR EVIDENCE</span><button className="motion-control caption-5" aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? 'Enable motion' : 'Pause motion'}<span aria-hidden="true">{paused ? '▷' : 'Ⅱ'}</span></button></div>
         <div className="hero-progress" aria-hidden="true"><span className="hero-progress-fill" /></div>
       </section>
-      <div className="atlas-journey"><AtlasChapter name="anatomy" step={step} reading={reading}>
+      <div className="atlas-journey"><AtlasChapter onJump={jumpToLeaf} name="anatomy" step={step} reading={reading}>
       <KnowledgeStory format={reading.format} layer={reading.layer} choose={(row, column) => row === 0 ? select('structure', { format: column }) : select('layers', { layer: column })} /></AtlasChapter>
-      <AtlasChapter name="editions" step={step} reading={reading}><KnowledgeStory secondHalf />
+      <AtlasChapter onJump={jumpToLeaf} name="editions" step={step} reading={reading}><KnowledgeStory secondHalf />
       <div className="format-strip"><div className="format-inner"><span className="caption-4">Complexity comes in many formats.<br /><span className="muted">Clarity should come in one.</span></span><div className="formats">{[['PDF', 'Technical manuals'], ['DOCX', 'Specifications'], ['XLSX', 'Engineering data'], ['PPTX', 'Presentations']].map(([format, label]) => <div key={format}><FileText size={21} weight="light" /><span className="title-3">{format}</span><span className="caption-5">{label}</span></div>)}</div></div></div>
       </AtlasChapter>
-      <AtlasChapter name="evidence" step={step} reading={reading}>
+      <AtlasChapter onJump={jumpToLeaf} name="evidence" step={step} reading={reading}>
       <section className="section evidence-section" id="intelligence" data-atlas-step="evidence"><div className="section-intro" data-reveal><div><Eyebrow number="01">Beyond the search bar</Eyebrow><h2 className="heading-2">An answer is only as good<br />as the evidence behind it.</h2></div><p className="body-3">Move from searching through pages to understanding what matters. Text, tables, and diagrams come together, with the source always within reach.</p></div><EvidenceDemo selected={reading.example} setSelected={example => select('example', { example, inspecting: false })} onInspect={() => select('example', { inspecting: true })} /><div className="evidence-footer caption-4"><span><span className="status-dot" /> Try the example. Switch topics. Inspect the citation.</span><span>Sample content for demonstration</span></div></section>
       <section className="tagline section" aria-label="Our approach"><Eyebrow number="02">Less searching. More understanding.</Eyebrow><h2 className="heading-1">{['From scattered files', 'to a clearer picture.'].map((line, i) => <span className={`tagline-line ${i ? 'accent-line' : ''}`} key={line}>{line.split(' ').map(word => <span className="tagline-word" key={word}>{word} </span>)}</span>)}</h2><p className="body-3" data-reveal>Because the important detail is rarely on the first page.<br />Or in just one document.</p><div className="tagline-index caption-5">DOCUMENTS → CONTEXT → CLARITY</div></section>
       </AtlasChapter>
-      <AtlasChapter name="insight" opening={<div className="section-intro"><div><Eyebrow number="03">See what others miss</Eyebrow><h2 className="heading-2">Built for a deeper read.</h2></div><p className="body-3">From a changed specification to a hidden relationship. Give your technical knowledge another dimension.</p></div>} step={step} reading={reading}>
+      <AtlasChapter onJump={jumpToLeaf} name="insight" opening={<div className="section-intro"><div><Eyebrow number="03">See what others miss</Eyebrow><h2 className="heading-2">Built for a deeper read.</h2></div><p className="body-3">From a changed specification to a hidden relationship. Give your technical knowledge another dimension.</p></div>} step={step} reading={reading}>
       <section className="section capabilities" aria-label="Deeper reading tools" data-atlas-step="revision"><div className="capability-grid"><article className="capability-card" data-reveal><RevisionDemo changes={reading.highlights} setChanges={highlights => select('revision', { highlights })} /><div className="capability-copy"><span className="caption-3">01 / REVISION INTELLIGENCE</span><h3 className="heading-5">Small changes. Big implications.</h3><p className="body-6">Spot changed parameters and revised instructions. Compare both versions with their source references close at hand.</p><a className="text-link button-sm" href="/workspace/revision-comparison">Compare documents <ArrowUpRight size={17} /></a></div></article><article className="capability-card" data-atlas-step="connections" data-reveal><KnowledgeVisual selected={reading.node} onSelect={node => select('connections', { node })} /><div className="capability-copy"><span className="caption-3">02 / CONNECTED KNOWLEDGE</span><h3 className="heading-5">See the connections in context.</h3><p className="body-6">Explore components, specifications, and procedures in an interactive 3D map built from the documents in your library.</p><a className="text-link button-sm" href="/workspace/knowledge-map">Explore the knowledge map <ArrowUpRight size={17} /></a></div></article></div><div className="privacy-strip" data-atlas-step="private" data-reveal><div className="privacy-icon"><ShieldCheck size={28} weight="light" /></div><div><h3 className="title-3">A local path for sensitive work.</h3><p className="body-6">Run with local Ollama and ChromaDB in private mode. Your deployment, your configuration.</p></div><a className="text-link button-sm" href="/privacy">Understand private mode <ArrowUpRight size={17} /></a></div></section>
       </AtlasChapter>
-      <AtlasChapter name="workflow" step={step} reading={reading}>
+      <AtlasChapter onJump={jumpToLeaf} name="workflow" step={step} reading={reading}>
       <section className="section workflow-section" id="workflow" data-atlas-step="add"><div className="section-intro" data-reveal><div><Eyebrow number="04">From document to discovery</Eyebrow><h2 className="heading-2">Bring the questions.<br />Start with your sources.</h2></div><p className="body-3">A familiar workflow. A more connected way to work.<br />No signup or payment screen.</p></div><div className="workflow-grid">{[{ n: '01', leaf: 'add', icon: FileText, title: 'Add your documents.', text: 'Bring a manual, specification, or drawing into your library. DocuMind extracts its text, tables, and figures.', label: 'YOUR SOURCE MATERIAL' }, { n: '02', leaf: 'ask', icon: Graph, title: 'Ask the real question.', text: 'Ask naturally across your library. Retrieval finds relevant context and brings it into the conversation.', label: 'CONNECTED CONTEXT' }, { n: '03', leaf: 'verify', icon: Quotes, title: 'Go straight to the proof.', text: 'Follow citations to the original source. Inspect the detail, compare revisions, and build your understanding.', label: 'EVIDENCE YOU CAN INSPECT' }].map(step => <article className="workflow-step" data-atlas-step={step.leaf} key={step.n} data-reveal><div className="step-top"><span className="step-number heading-2">{step.n}</span><step.icon size={28} weight="light" /></div><h3 className="heading-5">{step.title}</h3><p className="body-6">{step.text}</p>{step.leaf === 'ask' && <div className="page-questions"><small>Try a question from the sample manual</small>{examples.map((e, i) => <button key={e.page} aria-pressed={reading.question === i} onClick={() => select('ask', { question: i })}>{e.question}<ArrowUpRight size={15} /></button>)}{reading.question !== null && <div key={reading.question} className="page-answer" data-thread-target="ask" aria-live="polite"><ol className="answer-path" aria-label="How the example answer is produced">{['Question','Retrieve','Evidence','LLM','Answer'].map((part, i) => <li key={part} style={{ animationDelay: i * 65 + 'ms' }}>{part}</li>)}</ol><p>{examples[reading.question].answer}</p><b>Sample pump manual · p. {examples[reading.question].page}</b></div>}</div>}<div className="step-label caption-5"><span className="status-dot" />{step.label}</div></article>)}</div></section>
       <section className="section faq-section" id="questions" data-atlas-step="questions"><div data-reveal><Eyebrow number="05">A little more context</Eyebrow><h2 className="heading-2">Good questions.<br />Clear answers.</h2><p className="body-3">A few things to know before<br />your first discovery.</p></div><div className="faq-list" data-reveal>{faqs.map(([question, answer], i) => <details className="faq-item" key={question} onToggle={event => { if (event.currentTarget.open) select('questions', { faq: { chapter: 'Reader’s question', title: question, note: answer } }); }}><summary className="title-3"><span className="faq-number caption-5">0{i + 1}</span>{question}<Plus size={20} /></summary><p className="body-6">{answer}</p></details>)}</div></section>
       </AtlasChapter></div>

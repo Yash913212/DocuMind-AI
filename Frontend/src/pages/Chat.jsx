@@ -28,9 +28,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useUI } from "../context/UIContext";
-import ReactMarkdown from "react-markdown";
+import { MessageBody } from "../components/MessageBody";
 import { copyText } from "../utils/clipboard";
-import remarkGfm from "remark-gfm";
 import toast from "react-hot-toast";
 import { API_BASE } from "../config";
 import { IndexingProgress } from "../components/IndexingProgress";
@@ -621,6 +620,11 @@ export function Chat() {
     // switches cannot save messages from a different conversation.
     let reply = initialUpdated[initialUpdated.length - 1];
     const transcript = () => [...conversationMessages, newMsg, reply];
+    let paint = 0;
+    const flush = () => {
+      paint = 0;
+      if (!controller.signal.aborted) setMessages(transcript());
+    };
     const persist = () => saveSession({
       ...pending,
       id: activeId, document: targetDocument, technicalMode, privacyMode,
@@ -662,7 +666,11 @@ export function Chat() {
         if (data.type === 'sources') reply = { ...reply, sources: data.sources || [] };
         if (data.type === 'content') reply = { ...reply, content: answerText };
         if (data.type === 'end') reply = { ...reply, evidence: data.evidence, isStreaming: false, seconds: ((performance.now() - started) / 1000).toFixed(1) };
-        if (!controller.signal.aborted) setMessages(transcript());
+        // Coalesce bursts without delaying the final answer or dropping tokens.
+        if (data.type === 'end') {
+          cancelAnimationFrame(paint);
+          flush();
+        } else if (!paint) paint = requestAnimationFrame(flush);
       }
       if (!controller.signal.aborted) {
         const saved = persist();
@@ -682,6 +690,7 @@ export function Chat() {
         else toast.error(reason);
       }
     } finally {
+      cancelAnimationFrame(paint);
       if (requestRef.current === controller) {
         setIsLoading(false);
         if (!controller.signal.aborted) {
@@ -914,85 +923,7 @@ export function Chat() {
                   </div>
                 )}
 
-                <div className="markdown-body">
-                  <ReactMarkdown disallowedElements={["img"]}
-                    remarkPlugins={[remarkGfm]}
-                    components={{
-                      table: ({ node: _node, ...props }) => (
-                        <div className="overflow-x-auto my-4">
-                          <table
-                            className="w-full text-left border-collapse"
-                            {...props}
-                          />
-                        </div>
-                      ),
-                      th: ({ node: _node, ...props }) => (
-                        <th
-                          className="border-b border-fog/30 p-2 font-ui-label text-brass bg-indigo/20"
-                          {...props}
-                        />
-                      ),
-                      td: ({ node: _node, ...props }) => (
-                        <td className="border-b border-fog/10 p-2" {...props} />
-                      ),
-                      a: ({ node: _node, ...props }) => (
-                        <a
-                          className="text-brass underline decoration-brass/30 underline-offset-2 hover:decoration-brass"
-                          {...props}
-                        />
-                      ),
-                      p: ({ node: _node, ...props }) => (
-                        <p
-                          className="mb-4 last:mb-0 leading-relaxed"
-                          {...props}
-                        />
-                      ),
-                      ul: ({ node: _node, ...props }) => (
-                        <ul
-                          className="list-disc pl-6 mb-4 space-y-1"
-                          {...props}
-                        />
-                      ),
-                      ol: ({ node: _node, ...props }) => (
-                        <ol
-                          className="list-decimal pl-6 mb-4 space-y-1"
-                          {...props}
-                        />
-                      ),
-                      h1: ({ node: _node, ...props }) => (
-                        <h1
-                          className="text-2xl font-hero text-brass mb-4 mt-6"
-                          {...props}
-                        />
-                      ),
-                      h2: ({ node: _node, ...props }) => (
-                        <h2
-                          className="text-xl font-hero text-brass mb-3 mt-5"
-                          {...props}
-                        />
-                      ),
-                      h3: ({ node: _node, ...props }) => (
-                        <h3
-                          className="text-lg font-hero text-parchment mb-2 mt-4"
-                          {...props}
-                        />
-                      ),
-                      code: ({ node: _node, inline, ...props }) =>
-                        inline ? (
-                          <code
-                            className="bg-ink/50 text-fog px-1.5 py-0.5 rounded text-sm font-data-mono"
-                            {...props}
-                          />
-                        ) : (
-                          <pre className="bg-ink/50 p-4 rounded-lg overflow-x-auto text-sm font-data-mono text-fog my-4 border border-fog/20">
-                            <code {...props} />
-                          </pre>
-                        ),
-                    }}
-                  >
-                    {m.content}
-                  </ReactMarkdown>
-                </div>
+                <MessageBody content={m.content} />
 
                 {m.role === "assistant" &&
                   m.sources &&

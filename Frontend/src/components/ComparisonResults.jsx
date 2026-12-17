@@ -7,14 +7,23 @@ const list = value => Array.isArray(value) ? value : [];
 
 function PagedList({ items, label, render, empty }) {
   const [page, setPage] = useState(0);
+  const start = useRef(null);
+  function showPage(next) {
+    setPage(next);
+    const list = start.current;
+    if (!list) return;
+    const reduce = list.closest('.workspace-motion-paused') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    list.focus({ preventScroll: true });
+    list.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
+  }
   const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
-  return <div className="comparison-list">
+  return <div ref={start} tabIndex={-1} className="comparison-list" role="group" aria-label={label}>
     {items.length ? items.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(render) : <p className="comparison-empty">{empty}</p>}
     {pages > 1 && <nav className="comparison-pagination" aria-label={`${label} pages`}>
-      <button className="studio-button" disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button>
+      <button className="studio-button" disabled={current === 0} onClick={() => showPage(current - 1)}>Previous</button>
       <span aria-live="polite">{current * PAGE_SIZE + 1}–{Math.min((current + 1) * PAGE_SIZE, items.length)} of {items.length}</span>
-      <button className="studio-button" disabled={current === pages - 1} onClick={() => setPage(current + 1)}>Next</button>
+      <button className="studio-button" disabled={current === pages - 1} onClick={() => showPage(current + 1)}>Next</button>
     </nav>}
   </div>;
 }
@@ -25,7 +34,7 @@ function Passage({ file, content, page, title, kind, matched, onInspect, counter
   return <article className={`comparison-passage${matched ? ' comparison-passage-match' : ''}`}>
     <header><strong title={file}>{file}</strong><button type="button" className="text-link" onClick={() => onInspect({ source: { document: file, page_number: page, text: content, section: title } })} aria-label={location + ' · ' + file}>{location}</button></header>
     {title && <p className="comparison-passage-title">{title}{kind && kind !== 'text' ? ` · ${kind}` : ''}</p>}
-    <p className="comparison-excerpt">{matched ? <mark>{content}</mark> : <>{before}{change && <mark>{change}</mark>}{after}</>}{!content && 'No excerpt available.'}</p>
+    <p key={content} className="comparison-excerpt">{matched ? <mark>{content}</mark> : <>{before}{change && <mark>{change}</mark>}{after}</>}{!content && 'No excerpt available.'}</p>
   </article>;
 }
 
