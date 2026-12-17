@@ -52,3 +52,8 @@ Preserve the atlas, chapter navigation and motion preferences. Smooth the intro 
 Status: FINALIZED
 
 Preserve the local single-user demo. Protect refused questions and temporary conversations. Respect unit case, signs, tolerances and context in comparisons and scoring. Validate measurements and study excerpts. Improve comparison navigation, progress, privacy controls, evaluation visibility and the responsive atlas. Verify with real services and synthetic data.
+
+## Reading transitions and responsiveness
+Status: FINALIZED
+
+Keep the reading surface stable on fast scrolling. Add chapter guidance, visible evidence and comparison cues, respect motion controls, and reduce blocking backend reads and map work.

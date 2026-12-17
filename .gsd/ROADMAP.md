@@ -32,3 +32,6 @@ Reduce full-screen rendering cost, tune scroll and workspace transitions, then e
 2. Separate evaluation and generation, add over 100 cases and run the local suite.
 3. Protect chat history, support temporary sessions, ground study cards and implement evidence, dashboard and comparison controls.
 4. Adjust the landing layout, verify desktop and phone behavior and rerun the isolated service checks.
+
+## Reading transitions and responsiveness
+Verify privacy and read counts, move map projection off the event loop, improve the scroll controller and evidence cues, then check both automated suites, isolated workflows and the local production UI.

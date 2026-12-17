@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 from fastapi.testclient import TestClient
 from backend import api
@@ -25,7 +25,7 @@ class ComparisonAPITests(unittest.TestCase):
 
     def test_comparison_does_not_need_a_generation_model(self):
         chunks = [{"content": "Protect the cooling fan during maintenance.", "metadata": {"page": 2}}]
-        with patch.object(api.db_manager, "get_document_chunks", return_value=chunks), \
+        with patch.object(api.db_manager, "get_document_chunks", return_value=chunks) as read, \
              patch.object(api, "ensure_rag_ready", new_callable=AsyncMock) as ready, \
              patch("backend.comparison.create_llm_instance") as model:
             response = self.compare(privacy_mode="normal")
@@ -34,6 +34,7 @@ class ComparisonAPITests(unittest.TestCase):
         self.assertEqual(response.json()["content_a"][0]["page"], 3)
         ready.assert_not_called()
         model.assert_not_called()
+        self.assertEqual(read.call_args_list, [call("a.pdf"), call("b.pdf")])
 
     def test_stale_workspace_mode_is_rejected_before_reading_content(self):
         with patch.object(api.db_manager, "get_document_chunks") as read:

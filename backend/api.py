@@ -971,11 +971,12 @@ async def delete_document(name: str):
 
 @app.get("/files/{name}")
 async def get_file(name: str):
+    set_request_privacy_mode(get_privacy_mode())
     safe_name = registered_document(name)
     if not is_private_mode():
         await ensure_rag_ready()
         require_safe_normal_content(safe_name)
-        db_manager.get_document_chunks(safe_name)  # Screens legacy indexed content.
+        await asyncio.to_thread(db_manager.get_document_chunks, safe_name)  # Screens legacy indexed content.
     if not is_document_allowed_in_current_mode(safe_name):
         raise HTTPException(status_code=404, detail="File not found in the active mode.")
     file_path = os.path.join(DATA_DIR, safe_name)
@@ -1007,15 +1008,17 @@ async def search_documents(q: str):
 
 @app.post("/quiz")
 async def generate_quiz(request: QuizRequest):
+    set_request_privacy_mode(get_privacy_mode())
     registered_document(request.document)
     await ensure_rag_ready()
-    chunks = db_manager.get_document_chunks(request.document)
+    def study_context():
+        chunks = db_manager.get_document_chunks(request.document)
+        if not chunks:
+            raise HTTPException(status_code=404, detail="Document chunks not found")
+        require_safe_normal_content("\n".join(c.get("content") or "" for c in chunks))
+        return select_context(chunks)
 
-    if not chunks:
-        raise HTTPException(status_code=404, detail="Document chunks not found")
-
-    require_safe_normal_content("\n".join(c.get("content") or "" for c in chunks))
-    context_str = select_context(chunks)
+    context_str = await asyncio.to_thread(study_context)
     if not context_str:
         raise HTTPException(422, "No readable material was found for study.")
     prompt = study_prompt(request.kind, request.count, context_str)
@@ -1043,64 +1046,10 @@ async def generate_quiz(request: QuizRequest):
 @app.get("/map")
 async def get_knowledge_map():
     await ensure_rag_ready()
-    import numpy as np
-    from sklearn.cluster import KMeans
-    from sklearn.decomposition import PCA
-
+    from backend.map_projection import project_map
     set_request_privacy_mode(get_privacy_mode())
     data = await asyncio.to_thread(db_manager.get_all_with_embeddings)
-    embeddings = data["embeddings"]
-
-    if len(embeddings) == 0:
-        return {"points": [], "clusters": [], "restricted": data.get("restricted", False)}
-
-    X = np.array(embeddings)
-
-    if len(X) == 1:
-        X_3d = np.array([[0.0, 0.0, 0.0]])
-        labels = np.array([0])
-        n_clusters = 1
-    elif len(X) < 3:
-        pca = PCA(n_components=1)
-        X_1d = pca.fit_transform(X)
-        X_3d = np.pad(X_1d, ((0, 0), (0, 2)))
-        n_clusters = min(2, len(X))
-        kmeans = KMeans(n_clusters=n_clusters, random_state=42)
-        labels = kmeans.fit_predict(X)
-    else:
-        pca = PCA(n_components=3)
-        X_3d = pca.fit_transform(X)
-        n_clusters = min(5, len(X))
-        kmeans = KMeans(n_clusters=n_clusters, random_state=42)
-        labels = kmeans.fit_predict(X)
-
-    # Use the most represented source as a stable label. Opening the map
-    # should not queue multiple model generations ahead of the user's chat.
-    from collections import Counter
-    clusters = []
-    for i in sorted(set(labels.tolist())):
-        indices = np.where(labels == i)[0]
-        names = Counter(os.path.basename((data["metadatas"][idx] or {}).get("source", ""))
-                        for idx in indices)
-        name = names.most_common(1)[0][0]
-        clusters.append({"id": i, "count": len(indices),
-                         "label": f"{i + 1} · {name[:32]}" if name else f"Topic {i + 1}"})
-
-    points = []
-    for i, meta in enumerate(data["metadatas"]):
-        chunk_type = meta.get("chunk_type", "text") if meta else "text"
-        points.append({
-            "id": data["ids"][i],
-            "x": float(X_3d[i, 0]),
-            "y": float(X_3d[i, 1]),
-            "z": float(X_3d[i, 2]),
-            "cluster": int(labels[i]),
-            "source": os.path.basename(meta.get("source", "")) if meta else "",
-            "text": data["documents"][i],
-            "chunk_type": chunk_type,
-        })
-
-    return {"points": points, "clusters": clusters, "restricted": data.get("restricted", False)}
+    return await asyncio.to_thread(project_map, data)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -1111,11 +1060,12 @@ async def get_knowledge_map():
 @app.get("/documents/{name}/pages/{page_number}")
 async def get_page_image(name: str, page_number: int):
     """Serve a rendered page image for the PDF viewer."""
+    set_request_privacy_mode(get_privacy_mode())
     source_name = registered_document(name)
     if not is_private_mode():
         await ensure_rag_ready()
         require_safe_normal_content(source_name)
-        db_manager.get_document_chunks(source_name)
+        await asyncio.to_thread(db_manager.get_document_chunks, source_name)
     if not is_document_allowed_in_current_mode(source_name):
         raise HTTPException(status_code=404, detail="Page image not found in the active mode.")
     if not source_name.lower().endswith(".pdf") or page_number < 0:
@@ -1131,8 +1081,9 @@ async def get_page_image(name: str, page_number: int):
 @app.get("/documents/{name}/info")
 async def get_document_info(name: str):
     """Get detailed processing info for a document."""
+    set_request_privacy_mode(get_privacy_mode())
     await ensure_rag_ready()
-    chunks = db_manager.get_document_chunks(registered_document(name))
+    chunks = await asyncio.to_thread(db_manager.get_document_chunks, registered_document(name))
 
     if not chunks:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -1252,20 +1203,22 @@ async def compare_docs(request: CompareRequest):
     """Compare two revisions of a technical manual and identify changed numerical values,
     units, warnings, component labels, and tables.
     """
-    if request.privacy_mode and request.privacy_mode != get_privacy_mode():
+    active_mode = get_privacy_mode()
+    if request.privacy_mode and request.privacy_mode != active_mode:
         raise HTTPException(409, "Workspace mode changed. Refresh before comparing.")
+    set_request_privacy_mode(active_mode)
     registered_document(request.doc_a)
     registered_document(request.doc_b)
     if request.doc_a == request.doc_b:
         raise HTTPException(400, "Choose two different documents.")
-    for name in (request.doc_a, request.doc_b):
-        require_safe_normal_content("\n".join(c.get("content", "") for c in db_manager.get_document_chunks(name)))
+    # The worker screens exactly the chunks it compares, once per document.
     try:
-        result = await compare_documents(request.doc_a, request.doc_b)
-        return result
-    except Exception as e:
-        logger.error(f"Error comparing documents: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        return await compare_documents(request.doc_a, request.doc_b)
+    except (SensitiveContentError, HTTPException):
+        raise
+    except Exception as exc:
+        logger.exception("Document comparison failed")
+        raise HTTPException(500, "Could not compare these documents. Check the index and retry.") from exc
 
 
 # ── Interactive Engineering Knowledge Graph Endpoint ──
