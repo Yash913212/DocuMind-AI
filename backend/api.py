@@ -118,6 +118,7 @@ qa_chain = None
 qa_chain_technical = None
 qa_chain_summary = None
 llm_instance = None
+_pipeline_task = None
 upload_lock = asyncio.Lock()
 active_uploads = set()
 
@@ -192,21 +193,43 @@ def init_rag_pipeline():
     db_manager.initialize()
 
     # Create LLM chains
-    qa_chain, llm_instance = create_qa_chain(technical_mode=False)
-    qa_chain_technical, _ = create_qa_chain(technical_mode=True)
-    qa_chain_summary, _ = create_qa_chain(summary_mode=True)
+    # Publish readiness only after all three chains are usable.
+    general, model = create_qa_chain(technical_mode=False)
+    technical, _ = create_qa_chain(technical_mode=True)
+    summary, _ = create_qa_chain(summary_mode=True)
+    qa_chain_technical, qa_chain_summary, llm_instance = technical, summary, model
+    qa_chain = general
 
     logger.info("RAG pipeline initialized.")
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    ensure_runtime_storage()
+async def _initialize_pipeline():
     try:
         await asyncio.to_thread(init_rag_pipeline)
+        return True
     except Exception as exc:
-        logger.error(f"RAG pipeline not ready at startup: {exc}")
-    yield
+        logger.error("RAG initialization failed: %s", exc)
+        return False
+
+
+def _start_pipeline():
+    """Share one warmup between startup and concurrent first requests."""
+    global _pipeline_task
+    if _pipeline_task is None or _pipeline_task.done():
+        _pipeline_task = asyncio.create_task(_initialize_pipeline())
+    return _pipeline_task
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global _pipeline_task
+    ensure_runtime_storage()
+    _start_pipeline()
+    try:
+        yield
+    finally:
+        await asyncio.shield(_pipeline_task)
+        _pipeline_task = None
 
 
 app = FastAPI(
@@ -274,15 +297,8 @@ def registered_document(name):
 
 
 async def ensure_rag_ready():
-    global qa_chain
-    if qa_chain is None:
-        try:
-            await asyncio.to_thread(init_rag_pipeline)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=503,
-                detail=f"RAG pipeline unavailable. {exc}",
-            )
+    if qa_chain is None and not await asyncio.shield(_start_pipeline()):
+        raise HTTPException(status_code=503, detail="Document search unavailable. Check the backend logs and retry.")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -293,8 +309,10 @@ async def ensure_rag_ready():
 @app.get("/health")
 async def health():
     from backend.llm import _is_ollama_available
+    warming = _pipeline_task is not None and not _pipeline_task.done()
     return {
-        "status": "ok" if qa_chain is not None else "degraded",
+        "status": "ok" if qa_chain is not None or warming else "degraded",
+        "warming_up": warming,
         "rag_initialized": qa_chain is not None,
         "technical_mode_available": ENABLE_TECHNICAL_MODE,
         "ollama_available": await asyncio.to_thread(_is_ollama_available),
@@ -1181,6 +1199,8 @@ async def get_mode():
 @app.post("/mode")
 async def set_mode(request: ModeRequest):
     """Set the privacy mode at runtime ('normal' or 'private')."""
+    # Never let startup publish a chain for the previous workspace.
+    initialized = _pipeline_task is None or await asyncio.shield(_pipeline_task)
     try:
         global qa_chain, qa_chain_technical, qa_chain_summary, llm_instance
         previous_mode = get_privacy_mode()
@@ -1194,7 +1214,7 @@ async def set_mode(request: ModeRequest):
             set_privacy_mode(previous_mode)
             raise
         llm_instance = next_llm
-        qa_chain = next_qa_chain
+        qa_chain = next_qa_chain if initialized else None
         qa_chain_technical = next_technical_chain
         qa_chain_summary = next_summary_chain
         clear_knowledge_graph_cache()

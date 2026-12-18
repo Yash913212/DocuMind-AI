@@ -98,15 +98,18 @@ export function UIProvider({ children }) {
 
   useEffect(() => {
     if (appHealth?.tone === 'ready' && !documentsError) return;
+    const warming = appHealth?.tone === 'pending' && !documentsError;
     const timer = window.setInterval(() => {
-      if (!document.hidden && !modeLock.current) retryWorkspace();
-    }, 10000);
+      if (document.hidden || modeLock.current) return;
+      if (!warming) retryWorkspace();
+      else if (!isHealthLoading) void refreshAppHealth();
+    }, warming ? 1500 : 10000);
     window.addEventListener("online", retryWorkspace);
     return () => {
       clearInterval(timer);
       window.removeEventListener("online", retryWorkspace);
     };
-  }, [appHealth?.tone, documentsError, retryWorkspace]);
+  }, [appHealth?.tone, documentsError, retryWorkspace, refreshAppHealth, isHealthLoading]);
 
   useEffect(() => {
     let active = true;

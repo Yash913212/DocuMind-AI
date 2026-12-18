@@ -5,6 +5,7 @@ import { useWorkspaceMotion } from "../../context/WorkspaceMotionContext";
 // Positions describe a presentation layout; only backend edges create connections.
 export function ConnectionAtlas({
   nodes,
+  offset = 0,
   edges,
   selectedNode,
   onSelect,
@@ -213,7 +214,7 @@ export function ConnectionAtlas({
                   <span className="atlas-entity-port" />
                   <span className="atlas-entity-code">
                     <Icon size={13} />
-                    {String(index + 1).padStart(3, "0")}
+                    {String(offset + index + 1).padStart(3, "0")}
                     <MoveUpRight size={12} />
                   </span>
                   <strong>{node.label}</strong>

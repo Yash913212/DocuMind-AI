@@ -15,6 +15,11 @@ services. The backend listens on `127.0.0.1:9000`. Use this address for
 `NEXT_PUBLIC_API_BASE_URL` in `Frontend/.env.local` and rebuild after changes.
 The development instructions below use port 3000 for the frontend.
 
+During startup the API can respond before document search is ready. Wait for
+**Backend online** before uploading or asking questions. The launcher also
+preloads the installed local answer model with an empty prompt. See the
+[review guide](docs/local-review.md) for the low-memory option and frame test.
+
 ### Review the website one section at a time
 
 Use two short sample files with one shared sentence and two different measurements. Keep personal information out of the demo. The links below use the local review server.
@@ -476,7 +481,12 @@ When conducting comprehensive engineering reviews across multiple equipment subs
 
 ### Map A: Interactive 3D Engineering Knowledge Graph
 
-The graph displays relationships extracted from indexed text. Components occupy an inner ring. Related nodes appear around them. Selecting an entity focuses the camera and lists its connections in the source panel. Use **Show contents** to return to the passage you were reading.
+The graph displays relationships extracted from indexed text. Select a file to limit the map and reader to that document. Small maps place related nodes around components. Larger groups spread entities over a sphere. Position is for readability. Only the connecting lines represent extracted relationships.
+
+1. Use **Previous**, **Next** or the group menu to browse up to 60 entities at a time. The total below the map covers the entire selected scope.
+2. Search names, documents or details across all groups. Press **Enter** for the next match or **Shift+Enter** for the previous one.
+3. Select an entity to focus the 3D camera and see its sources. A relationship or trail link opens the destination group and clears the search and type filter. Only links between currently displayed nodes are drawn.
+4. Use **Show contents** to return to the passage you were reading. **Lightweight 3D** reduces resolution, sphere detail and glow effects on slower devices.
 
 | Node | Example |
 | --- | --- |
@@ -594,7 +604,7 @@ font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
              "Helvetica Neue", Helvetica, Arial, sans-serif;
 ```
 * **Display Headlines**: SF Pro Display, tracking `-0.025em`, high-contrast moonlit silver (`#FFFFFF` to `#C0C0C0`).
-* Body text uses the available system font. The map uses compact labels of at least 10px and 14px passage text.
+* Body text uses the available system font. The map uses compact labels of at least 11px and 14px passage text.
 * **Monospace Data Elements**: SF Mono / JetBrains Mono for alphanumeric part numbers, tolerances (`±0.05 mm`), and coordinates.
 
 ### 2. Curated Color Architecture

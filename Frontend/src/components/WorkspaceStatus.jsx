@@ -40,19 +40,19 @@ export function WorkspaceStatus() {
     >
       <span className={`status-dot ${toneClasses[status.health.tone]}`} aria-hidden="true" />
       <div className="workspace-connection-copy">
-        <p className="truncate font-data-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-parchment">
+        <p className="truncate font-data-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-parchment">
           {connectionLabel}
         </p>
         <p className="workspace-connection-detail">{status.health.detail}</p>
       </div>
       <span className="hidden h-5 w-px bg-fog/20 sm:block" aria-hidden="true" />
-      <span className="flex items-center gap-1 text-[10px] font-data-mono text-silver-text" title={status.documentLabel}>
+      <span className="flex items-center gap-1 text-[11px] font-data-mono text-silver-text" title={status.documentLabel}>
         <FileStack size={13} aria-hidden="true" />
         <span>{documentCount ?? "—"}</span>
       </span>
       <span className="hidden h-5 w-px bg-fog/20 sm:block" aria-hidden="true" />
       <span
-        className={`hidden items-center gap-1 text-[10px] font-data-mono sm:flex ${
+        className={`hidden items-center gap-1 text-[11px] font-data-mono sm:flex ${
           isPrivate ? "text-brass" : "text-silver-text"
         }`}
         title={status.modeLabel}

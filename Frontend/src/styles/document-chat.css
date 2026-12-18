@@ -9,7 +9,7 @@
 .desk-logo { flex: none; }
 .desk-source { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .desk-source > span, .question-paper label, .desk-prompts h2 {
-  font: 600 10px/1.5 ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase;
+  font: 600 11px/1.5 ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase;
 }
 .desk-source select { min-width: 0; max-width: min(45vw, 330px); font: inherit; font-size: 14px; text-overflow: ellipsis; color: inherit; }
 .desk-source option { background: var(--theme-bg); color: var(--desk-ink); }

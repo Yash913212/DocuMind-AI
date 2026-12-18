@@ -239,35 +239,35 @@ export function InteractiveNLPLab({ onLaunchChat }) {
       {/* Real-time NLP Telemetry Counters */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3.5 rounded-xl bg-ink/70 border border-brass/25 flex flex-col justify-between">
-          <span className="text-[10px] font-data-mono text-fog uppercase">Linguistic Tokens</span>
+          <span className="text-[11px] font-data-mono text-fog uppercase">Linguistic Tokens</span>
           <div className="text-xl font-hero font-semibold text-brass mt-1">
             {analysis?.token_count || 0}
           </div>
-          <span className="text-[10px] font-body text-fog mt-0.5">Boundary-aware split</span>
+          <span className="text-[11px] font-body text-fog mt-0.5">Boundary-aware split</span>
         </div>
 
         <div className="p-3.5 rounded-xl bg-ink/70 border border-cyan/25 flex flex-col justify-between">
-          <span className="text-[10px] font-data-mono text-fog uppercase">Detected NLP Intent</span>
+          <span className="text-[11px] font-data-mono text-fog uppercase">Detected NLP Intent</span>
           <div className="text-lg font-hero font-semibold text-cyan mt-1 capitalize">
             {analysis?.detected_intent || "Factual"}
           </div>
-          <span className="text-[10px] font-body text-fog mt-0.5">Dynamic prompt routing</span>
+          <span className="text-[11px] font-body text-fog mt-0.5">Dynamic prompt routing</span>
         </div>
 
         <div className="p-3.5 rounded-xl bg-ink/70 border border-moss/25 flex flex-col justify-between">
-          <span className="text-[10px] font-data-mono text-fog uppercase">Extracted Entities</span>
+          <span className="text-[11px] font-data-mono text-fog uppercase">Extracted Entities</span>
           <div className="text-xl font-hero font-semibold text-moss mt-1">
             {analysis?.entities?.length || 0}
           </div>
-          <span className="text-[10px] font-body text-fog mt-0.5">Components & specs</span>
+          <span className="text-[11px] font-body text-fog mt-0.5">Components & specs</span>
         </div>
 
         <div className="p-3.5 rounded-xl bg-ink/70 border border-violet/25 flex flex-col justify-between">
-          <span className="text-[10px] font-data-mono text-fog uppercase">Latent Vector Dimension</span>
+          <span className="text-[11px] font-data-mono text-fog uppercase">Latent Vector Dimension</span>
           <div className="text-xl font-hero font-semibold text-violet mt-1">
             384-Dim / 768-Dim
           </div>
-          <span className="text-[10px] font-body text-fog mt-0.5">MPNet & MiniLM dense space</span>
+          <span className="text-[11px] font-body text-fog mt-0.5">MPNet & MiniLM dense space</span>
         </div>
       </div>
 
@@ -338,7 +338,7 @@ export function InteractiveNLPLab({ onLaunchChat }) {
                     )} ${isSelected ? "ring-2 ring-brass scale-105 shadow-md" : ""}`}
                   >
                     <span>{tok.text}</span>
-                    <span className="text-[9px] opacity-60">#{tok.token_id}</span>
+                    <span className="text-[11px] opacity-60">#{tok.token_id}</span>
                   </button>
                 );
               })}
@@ -463,7 +463,7 @@ export function InteractiveNLPLab({ onLaunchChat }) {
                       >
                         <span className="text-parchment font-semibold">"{ent.entity}"</span>
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                             ent.type === "COMPONENT"
                               ? "bg-brass/20 text-brass"
                               : ent.type === "SPECIFICATION"
@@ -502,7 +502,7 @@ export function InteractiveNLPLab({ onLaunchChat }) {
                       >
                         <div className="flex items-center gap-2">
                           <span className="text-brass font-semibold">[{rel.source}]</span>
-                          <span className="text-fog text-[10px]">&mdash; {rel.relation} &rarr;</span>
+                          <span className="text-fog text-[11px]">&mdash; {rel.relation} &rarr;</span>
                           <span className="text-moss font-semibold">[{rel.target}]</span>
                         </div>
                       </div>
@@ -552,7 +552,7 @@ export function InteractiveNLPLab({ onLaunchChat }) {
                   >
                     <div className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-indigo text-[10px] font-data-mono text-cyan">
+                        <span className="px-2 py-0.5 rounded bg-indigo text-[11px] font-data-mono text-cyan">
                           {simItem.category}
                         </span>
                         <span className="font-ui text-parchment font-medium truncate max-w-md">

@@ -172,7 +172,7 @@ export function CommandPalette({ onClose, onNavigate }) {
             placeholder="Type a command or jump to view..."
             className="w-full bg-transparent text-sm text-parchment placeholder:text-fog/60 focus:outline-none font-ui"
           />
-          <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-ink/80 border border-fog/20 text-[10px] font-data-mono text-fog shrink-0">
+          <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-ink/80 border border-fog/20 text-[11px] font-data-mono text-fog shrink-0">
             <span>ESC</span>
           </div>
         </div>
@@ -219,7 +219,7 @@ export function CommandPalette({ onClose, onNavigate }) {
                       >
                         {cmd.title}
                       </div>
-                      <div className="text-[10px] text-fog/70 font-data-mono">
+                      <div className="text-[11px] text-fog/70 font-data-mono">
                         {cmd.category}
                       </div>
                     </div>
@@ -227,12 +227,12 @@ export function CommandPalette({ onClose, onNavigate }) {
 
                   <div className="flex items-center gap-2">
                     {cmd.badge && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-data-mono bg-brass/10 border border-brass/30 text-brass">
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-data-mono bg-brass/10 border border-brass/30 text-brass">
                         {cmd.badge}
                       </span>
                     )}
                     {cmd.shortcut && (
-                      <span className="px-1.5 py-0.5 rounded bg-ink/70 border border-fog/20 text-[10px] font-data-mono text-fog">
+                      <span className="px-1.5 py-0.5 rounded bg-ink/70 border border-fog/20 text-[11px] font-data-mono text-fog">
                         {cmd.shortcut}
                       </span>
                     )}
@@ -250,16 +250,16 @@ export function CommandPalette({ onClose, onNavigate }) {
         <div className="px-4 py-2.5 bg-ink/60 border-t border-fog/10 flex items-center justify-between text-[11px] text-fog font-data-mono">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
-              <kbd className="px-1 py-0.5 rounded bg-indigo border border-fog/20 text-[9px]">
+              <kbd className="px-1 py-0.5 rounded bg-indigo border border-fog/20 text-[11px]">
                 ↑
               </kbd>
-              <kbd className="px-1 py-0.5 rounded bg-indigo border border-fog/20 text-[9px]">
+              <kbd className="px-1 py-0.5 rounded bg-indigo border border-fog/20 text-[11px]">
                 ↓
               </kbd>{" "}
               Navigate
             </span>
             <span className="flex items-center gap-1">
-              <kbd className="px-1.5 py-0.5 rounded bg-indigo border border-fog/20 text-[9px]">
+              <kbd className="px-1.5 py-0.5 rounded bg-indigo border border-fog/20 text-[11px]">
                 ↵
               </kbd>{" "}
               Select

@@ -188,7 +188,7 @@ export function ConversationSummaryModal({
                   <h2 className="font-hero text-lg sm:text-xl text-parchment font-semibold leading-tight">
                     Executive Conversation Synthesis
                   </h2>
-                  <span className="text-[10px] font-data-mono px-2 py-0.5 rounded-full bg-brass/15 text-brass border border-brass/30">
+                  <span className="text-[11px] font-data-mono px-2 py-0.5 rounded-full bg-brass/15 text-brass border border-brass/30">
                     All History
                   </span>
                 </div>
@@ -234,7 +234,7 @@ export function ConversationSummaryModal({
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               className="glass-card p-3 rounded-xl border border-fog/15 flex flex-col cursor-default"
             >
-              <span className="text-[10px] font-ui-label uppercase text-fog tracking-wider">Sessions</span>
+              <span className="text-[11px] font-ui-label uppercase text-fog tracking-wider">Sessions</span>
               <div className="flex items-baseline gap-1 mt-1">
                 <span className="font-data-mono text-xl font-bold text-parchment">
                   {summaryData.totalSessions}
@@ -248,7 +248,7 @@ export function ConversationSummaryModal({
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               className="glass-card p-3 rounded-xl border border-fog/15 flex flex-col cursor-default"
             >
-              <span className="text-[10px] font-ui-label uppercase text-fog tracking-wider">Inquiries</span>
+              <span className="text-[11px] font-ui-label uppercase text-fog tracking-wider">Inquiries</span>
               <div className="flex items-baseline gap-1 mt-1">
                 <span className="font-data-mono text-xl font-bold text-brass">
                   {summaryData.totalUserQueries}
@@ -262,7 +262,7 @@ export function ConversationSummaryModal({
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               className="glass-card p-3 rounded-xl border border-fog/15 flex flex-col cursor-default"
             >
-              <span className="text-[10px] font-ui-label uppercase text-fog tracking-wider">Grounded Docs</span>
+              <span className="text-[11px] font-ui-label uppercase text-fog tracking-wider">Grounded Docs</span>
               <div className="flex items-baseline gap-1 mt-1">
                 <span className="font-data-mono text-xl font-bold text-parchment">
                   {summaryData.uniqueDocs.length}
@@ -276,7 +276,7 @@ export function ConversationSummaryModal({
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               className="glass-card p-3 rounded-xl border border-fog/15 flex flex-col cursor-default"
             >
-              <span className="text-[10px] font-ui-label uppercase text-fog tracking-wider">Specs & Tolerances</span>
+              <span className="text-[11px] font-ui-label uppercase text-fog tracking-wider">Specs & Tolerances</span>
               <div className="flex items-baseline gap-1 mt-1">
                 <span className="font-data-mono text-xl font-bold text-parchment">
                   {summaryData.extractedSpecs.length}

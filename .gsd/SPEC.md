@@ -69,3 +69,9 @@ Add a document selector to the original knowledge atlas. Preserve the all-docume
 Status: FINALIZED
 
 Keep graph names inside their controls, remove floating text on hover, and retain full source details on selection. Review desktop and narrow layouts, add useful motion with pause support, and update the README.
+
+## Local review improvements
+
+Status: FINALIZED
+
+Make startup responsive with explicit search readiness, speed up repeat model use, improve navigation through large maps, raise small text sizes, and benchmark motion with a constrained rendering profile. Keep document isolation, original atlas, and local review workflow.

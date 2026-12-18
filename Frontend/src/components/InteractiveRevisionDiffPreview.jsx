@@ -80,7 +80,7 @@ export function InteractiveRevisionDiffPreview({ onOpenCompare }) {
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <label className="space-y-1">
-              <span className="text-[10px] uppercase tracking-wider text-fog font-ui-label">
+              <span className="text-[11px] uppercase tracking-wider text-fog font-ui-label">
                 Revision A
               </span>
               <select
@@ -96,7 +96,7 @@ export function InteractiveRevisionDiffPreview({ onOpenCompare }) {
               </select>
             </label>
             <label className="space-y-1">
-              <span className="text-[10px] uppercase tracking-wider text-fog font-ui-label">
+              <span className="text-[11px] uppercase tracking-wider text-fog font-ui-label">
                 Revision B
               </span>
               <select

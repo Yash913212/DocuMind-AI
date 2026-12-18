@@ -157,14 +157,14 @@ export function ThemeTransitionOverlay() {
                     }`}
                   />
                 </div>
-                <span className="text-[10px] font-ui-label text-fog">
+                <span className="text-[11px] font-ui-label text-fog">
                   {isDark ? "Dark Canvas Active" : "Daylight Studio Active"}
                 </span>
               </div>
 
               {/* Micro Badge */}
               <div
-                className={`ml-1 flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-data-mono uppercase tracking-widest border ${
+                className={`ml-1 flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-data-mono uppercase tracking-widest border ${
                   isDark
                     ? "bg-white/5 border-white/10 text-fog"
                     : "bg-black/5 border-black/10 text-fog"

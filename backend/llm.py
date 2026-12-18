@@ -116,25 +116,14 @@ def create_llm_instance(*, token_limit=3072):
     (llama3.2:3b) exclusively with num_ctx=8192.
     Otherwise, uses Ollama as primary with cloud fallbacks (Groq -> OpenRouter).
     """
+    # Local routing is fixed even when Ollama is still starting. Health
+    # probes belong in /health, not in every chain constructor.
+    if is_private_mode() or USE_ONLY_OLLAMA:
+        options = {"base_url": "http://127.0.0.1:11434"} if is_private_mode() else {}
+        return ChatOllama(model=LLM_PRIMARY, temperature=0.0, num_ctx=8192,
+                          num_predict=token_limit, **options)
+
     ollama_up = _is_ollama_available()
-
-    # ── Strict Ollama-first / Local-only mode ──
-    if is_private_mode():
-        if ollama_up:
-            logger.info("Private mode: using local Ollama only with num_ctx=8192.")
-        else:
-            logger.warning("Private mode: local Ollama is unavailable. Air-gapped local model configured without cloud fallback.")
-        return ChatOllama(base_url="http://127.0.0.1:11434", model=LLM_PRIMARY, temperature=0.0, num_ctx=8192, num_predict=token_limit)
-
-    # Normal mode may be configured to use only local inference.
-    if USE_ONLY_OLLAMA:
-        if ollama_up:
-            logger.info("Local-only inference is configured; using Ollama.")
-            return ChatOllama(model=LLM_PRIMARY, temperature=0.0, num_ctx=8192, num_predict=token_limit)
-        logger.warning("Local-only inference is configured but Ollama is unavailable.")
-        return ChatOllama(model=LLM_PRIMARY, temperature=0.0, num_ctx=8192, num_predict=token_limit)
-
-    # ── Normal mode: Ollama 1st (if running) → Groq → OpenRouter ──
     if ollama_up:
         primary_llm = ChatOllama(model=LLM_PRIMARY, temperature=0.0, num_ctx=8192, num_predict=token_limit)
         fallbacks = []

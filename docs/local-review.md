@@ -33,6 +33,16 @@ the library, the URL compiled into the website and the backend's response to
 the browser origin. Wait for **Backend online** and an enabled **Add document**.
 Use the refresh control to reconnect after restarting the API.
 
+The launcher builds the site while the backend loads document search. A
+successful response from `/health` with `warming_up: true` means initialization
+is still running. Check for `rag_initialized: true` before the demonstration.
+Requests that need search wait for the shared initialization task.
+
+When starting the backend, the launcher also sends an empty prompt to the
+installed local Ollama model on loopback and requests a five-minute keep-alive.
+On a computer with limited memory, set `$env:DOCUMIND_PREWARM = "0"` in
+PowerShell before starting the review to load it on the first question instead.
+
 If the targets differ, check `NEXT_PUBLIC_API_BASE_URL` in `Frontend/.env.local`
 and the legacy `VITE_API_BASE_URL`. Both should point to
 `http://127.0.0.1:9000` for this setup. Rebuild after editing them. For
@@ -62,6 +72,19 @@ It separately measures retrieval, citations, numbers with recognized units,
 word overlap and response time. The first model call may take several minutes.
 For the real Telugu OCR integration test in PowerShell, set
 `$env:DOCUMIND_OCR_INTEGRATION = "1"` before running `npm test`.
+
+## Check motion on the review computer
+
+1. Open Knowledge map, select a file, choose **3D space** and enter the 3D view.
+2. Leave the map rotating with no node selected. Click **Test 5s of motion**.
+   Keep the tab visible. Switching tabs or changing groups resets the sample.
+3. Repeat with **Lightweight 3D** toggled, keeping the same file, group and
+   window size. The lighter setting starts enabled when the browser reports
+   at most four logical processors or 4 GB of device memory.
+4. Compare frame rate, the 95th percentile frame interval and the share of
+   frames longer than 33 ms. Lower frame intervals mean smoother motion.
+   The test samples the canvas render loop after a half-second warm-up.
+   Results stay in the page and depend on hardware, display and current load.
 
 ## Suggested demonstration
 
@@ -102,7 +125,7 @@ For the real Telugu OCR integration test in PowerShell, set
 - See `docs/security-review.md` for the recorded dependency risks and deployment
   assumptions. Public hosting requires additional authentication and user isolation.
 
-## Local verification on 16 December 2026
+## Local verification on 18 December 2026
 
 The isolated run retrieved and cited the expected passage on 110 of 110
 questions. Of the 110 questions, 96 selected a file in advance and 14 searched
@@ -114,10 +137,17 @@ additional product identifier in a copied source heading.
 
 All 104 recognized unit-bearing claims appeared in their cited excerpts.
 This is a literal check. A number may occur in a different row or apply under
-different conditions. Mean response time was 0.403 seconds with the local
+different conditions. Mean response time was 0.543 seconds with the local
 service running, excluding indexing and suggested follow-ups. Many of the
 questions use direct field extraction. The average is unsuitable for estimating
 long-form generation time or cold startup.
+
+In the browser at 1366 × 820, a synthetic file with 481 entities and 3,309
+relationships produced nine groups. The first group displayed 60 entities.
+The five-second test measured 142 FPS in standard mode and 141 FPS in
+lightweight mode. Both had a 10 ms 95th-percentile frame interval. This
+single-machine sample shows no measurable advantage for either setting here.
+Performance on a separate low-power device remains unverified.
 
 The separate comparison suite passed 13 tests. One bilingual OCR test used
 the same sample in JPEG and scanned PDF form and checked selected words and

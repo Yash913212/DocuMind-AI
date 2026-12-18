@@ -63,3 +63,11 @@ Verified 146 backend tests with OCR, 56 frontend tests, 12 isolated smoke checks
 - Checked the landing page, privacy, terms and seven workspace views on desktop and narrow screens. Verified pointer feedback, selection, the motion toggle and a 114-character synthetic name. Screenshots confirmed card and index text containment.
 - Restored the regular library. Measured 600 cards, zero card titles and 15 cards with entrance animations. No visible text overflow in the map at 320, 375, 1024 and 1440 px.
 - Production build and local readiness passed. Lint, type check, 154 backend tests including OCR and 56 frontend tests passed.
+
+## Local review improvements · 2026-12-18
+
+- Moved model initialization off the API startup path, shared it between concurrent requests and verified cancellation and retry. The final launcher run opened the workspace in 21.8 seconds and reported search ready in 35.2 seconds including the site build. Local model preload succeeded.
+- Tested a separate synthetic library with a 481-entity, 3,309-relationship document. Verified all nine group choices, the last entity, keyboard search and cross-group selection. The scene renders up to 60 entities. Screenshots confirmed the corrected layout and sidebar wrapping.
+- Checked ten desktop and mobile routes. The 1366 × 820 frame test measured 142 FPS standard and 141 FPS lightweight with a 10 ms 95th percentile in both. A second low-power computer was unavailable.
+- Passed lint, type checking, the 15-page production build, 158 backend tests with OCR, 60 frontend tests and 13 isolated workflow checks including a 20 MiB PDF and privacy separation. Repeated 13 comparison probes and the bilingual OCR probe. The 110-question evaluation returned 110 expected citations and 102 normalized exact answers, including 36 Telugu answers.
+- Restored the regular four-file library. All seven live readiness checks passed on ports 3100 and 9000. See docs/local-review.md for review steps and limits.

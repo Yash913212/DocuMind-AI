@@ -98,8 +98,8 @@
 .workspace-shell .workspace-launcher { white-space: nowrap; padding-inline: 7px; }
 @media (max-width: 639px) {
   .workspace-shell .workspace-entrance-bottom p, .workspace-shell .library-feature p { font-size: 13px; }
-  .workspace-shell .workspace-kicker { font-size: 9px; }
-  .workspace-shell .studio-link { font-size: 10px; }
+  .workspace-shell .workspace-kicker { font-size: 11px; }
+  .workspace-shell .studio-link { font-size: 11px; }
 }
 .source-inspector .markdown-body :is(pre, table) { max-width: 100%; overflow-x: auto; }
 .document-dialog h2 { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
@@ -203,3 +203,18 @@
 @keyframes evidence-underline { from { background-size: 0% 2px; } 80% { background-size: 100% 2px; } to { background-size: 100% 0; } }
 @keyframes verify-row { from { transform: translateX(-5px); opacity: .5; } }
 .comparison-list { scroll-margin-block-start: 14px; }
+
+.workspace-shell .studio-brand > span { min-width: 0; }
+.workspace-shell .studio-brand small {
+  white-space: normal;
+  line-height: 1.3;
+  letter-spacing: .045em;
+}
+@media (max-width: 640px) {
+  .workspace-shell .section-heading .section-counter {
+    max-width: 100%;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

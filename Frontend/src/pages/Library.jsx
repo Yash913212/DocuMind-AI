@@ -362,15 +362,15 @@ Before opening the pump casing or conducting mechanical inspections:
             </button>
 
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 rounded text-[10px] font-data-mono bg-[var(--theme-surface-hover)] text-[var(--brand-silver)] border border-[var(--theme-border)]">
+              <span className="px-2 py-0.5 rounded text-[11px] font-data-mono bg-[var(--theme-surface-hover)] text-[var(--brand-silver)] border border-[var(--theme-border)]">
                 Document Intelligence Inspector
               </span>
               {selectedDocInfo.privacy_mode === "private" ? (
-                <span className="px-2 py-0.5 rounded text-[10px] font-data-mono bg-[var(--theme-surface-hover)] text-[var(--brand-silver)] border border-[var(--theme-border)] flex items-center gap-1">
+                <span className="px-2 py-0.5 rounded text-[11px] font-data-mono bg-[var(--theme-surface-hover)] text-[var(--brand-silver)] border border-[var(--theme-border)] flex items-center gap-1">
                   <Lock size={10} /> Private mode
                 </span>
               ) : (
-                <span className="px-2 py-0.5 rounded text-[10px] font-data-mono bg-[var(--theme-bg)] text-[var(--theme-muted)] border border-[var(--theme-border)] flex items-center gap-1">
+                <span className="px-2 py-0.5 rounded text-[11px] font-data-mono bg-[var(--theme-bg)] text-[var(--theme-muted)] border border-[var(--theme-border)] flex items-center gap-1">
                   <Globe size={10} /> Normal mode
                 </span>
               )}
@@ -383,19 +383,19 @@ Before opening the pump casing or conducting mechanical inspections:
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-6">
               <div className="bg-[var(--theme-bg)] p-3.5 rounded-lg border border-[var(--theme-border)] flex flex-col items-center justify-center">
                 <span className="font-data-mono text-xl font-bold text-[var(--brand-silver)]">{selectedDocInfo.pages || 0}</span>
-                <span className="font-ui-label text-[10px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Pages</span>
+                <span className="font-ui-label text-[11px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Pages</span>
               </div>
               <div className="bg-[var(--theme-bg)] p-3.5 rounded-lg border border-[var(--theme-border)] flex flex-col items-center justify-center">
                 <span className="font-data-mono text-xl font-bold text-[var(--theme-text)]">{selectedDocInfo.chunks || 0}</span>
-                <span className="font-ui-label text-[10px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Chunks</span>
+                <span className="font-ui-label text-[11px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Chunks</span>
               </div>
               <div className="bg-[var(--theme-bg)] p-3.5 rounded-lg border border-[var(--theme-border)] flex flex-col items-center justify-center">
                 <span className="font-data-mono text-xl font-bold text-[var(--brand-silver)]">{selectedDocInfo.tables || 0}</span>
-                <span className="font-ui-label text-[10px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Tables</span>
+                <span className="font-ui-label text-[11px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Tables</span>
               </div>
               <div className="bg-[var(--theme-bg)] p-3.5 rounded-lg border border-[var(--theme-border)] flex flex-col items-center justify-center">
                 <span className="font-data-mono text-xl font-bold text-[var(--brand-red)]">{selectedDocInfo.figures || 0}</span>
-                <span className="font-ui-label text-[10px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Figures</span>
+                <span className="font-ui-label text-[11px] text-[var(--theme-muted)] uppercase tracking-wider mt-1">Figures</span>
               </div>
             </div>
 

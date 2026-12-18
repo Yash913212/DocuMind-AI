@@ -114,7 +114,7 @@ export function InteractiveRAGSimulator({ onLaunchChat }) {
         <div className="lg:col-span-5 space-y-3">
           <div className="bg-ink/80 rounded-2xl border border-fog/20 p-4 space-y-3">
             <label className="block space-y-1.5">
-              <span className="text-[10px] font-data-mono uppercase tracking-wider text-fog">
+              <span className="text-[11px] font-data-mono uppercase tracking-wider text-fog">
                 Document filter
               </span>
               <select
@@ -132,7 +132,7 @@ export function InteractiveRAGSimulator({ onLaunchChat }) {
             </label>
 
             <label className="block space-y-1.5">
-              <span className="text-[10px] font-data-mono uppercase tracking-wider text-fog">
+              <span className="text-[11px] font-data-mono uppercase tracking-wider text-fog">
                 Query
               </span>
               <div className="flex items-center gap-2 bg-ink border border-fog/20 rounded-xl px-3 py-2 focus-within:border-brass/60">
@@ -155,7 +155,7 @@ export function InteractiveRAGSimulator({ onLaunchChat }) {
                     onClick={() => {
                       setQuery(sq);
                     }}
-                    className="text-[10px] px-2.5 py-1 rounded-lg bg-ink/70 hover:bg-brass/20 text-fog hover:text-parchment border border-fog/15 hover:border-brass/40 transition-colors text-left"
+                    className="text-[11px] px-2.5 py-1 rounded-lg bg-ink/70 hover:bg-brass/20 text-fog hover:text-parchment border border-fog/15 hover:border-brass/40 transition-colors text-left"
                   >
                     {sq}
                   </button>
@@ -166,11 +166,11 @@ export function InteractiveRAGSimulator({ onLaunchChat }) {
 
           <div className="bg-ink/80 rounded-2xl border border-fog/20 p-4">
             <div className="flex items-center justify-between pb-2 border-b border-fog/10 mb-2">
-              <span className="text-[10px] font-data-mono uppercase tracking-wider text-fog flex items-center gap-1.5">
+              <span className="text-[11px] font-data-mono uppercase tracking-wider text-fog flex items-center gap-1.5">
                 <Database size={12} className="text-cyan" />
                 Retrieved evidence
               </span>
-              <span className="text-[10px] font-data-mono text-brass">
+              <span className="text-[11px] font-data-mono text-brass">
                 {results.length} chunk{results.length === 1 ? "" : "s"}
               </span>
             </div>
@@ -203,16 +203,16 @@ export function InteractiveRAGSimulator({ onLaunchChat }) {
                           : "bg-ink/60 border-fog/10 hover:border-fog/30"
                       }`}
                     >
-                      <div className="flex items-center justify-between text-[10px] font-data-mono mb-1">
+                      <div className="flex items-center justify-between text-[11px] font-data-mono mb-1">
                         <span className="text-fog truncate max-w-[65%]">{item.source}</span>
                         <span className="text-brass">Page {item.page || "?"}</span>
                       </div>
                       <div className="flex items-center gap-1.5 mb-1">
                         <Icon size={12} className={meta.color} />
-                        <span className={`text-[10px] font-data-mono uppercase ${meta.color}`}>
+                        <span className={`text-[11px] font-data-mono uppercase ${meta.color}`}>
                           {meta.label}
                         </span>
-                        <span className="text-[10px] font-data-mono text-fog ml-auto">
+                        <span className="text-[11px] font-data-mono text-fog ml-auto">
                           score {Number(item.score || 0).toFixed(3)}
                         </span>
                       </div>
@@ -232,7 +232,7 @@ export function InteractiveRAGSimulator({ onLaunchChat }) {
                 <Crosshair size={14} /> Real Evidence Inspector
               </span>
               {selected && (
-                <span className="text-[10px] font-data-mono px-2 py-0.5 rounded bg-ink text-brass">
+                <span className="text-[11px] font-data-mono px-2 py-0.5 rounded bg-ink text-brass">
                   {selected.chunk_type || "text"}
                 </span>
               )}

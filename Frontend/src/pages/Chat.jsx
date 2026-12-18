@@ -73,7 +73,7 @@ function CitationChip({ id, sourceData, onClick }) {
       whileTap={{ scale: 0.94 }}
       transition={{ duration: 0.16 }}
       onClick={() => onClick(sourceData)}
-      className={`inline-flex h-6 items-center gap-1.5 justify-center rounded-lg border px-2 text-[10px] font-data-mono font-semibold align-middle shadow-sm transition-colors cursor-pointer ${
+      className={`inline-flex h-6 items-center gap-1.5 justify-center rounded-lg border px-2 text-[11px] font-data-mono font-semibold align-middle shadow-sm transition-colors cursor-pointer ${
         presentation.kind === "document"
           ? "border-brass/40 bg-brass/15 text-brass hover:bg-brass hover:text-white"
           : "border-fog/20 bg-ink/50 text-fog hover:text-parchment"
@@ -94,12 +94,12 @@ function EvidenceSources({ sources, onClick }) {
   return (
     <div className="mt-4 border-t border-fog/10 pt-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <span className="text-[10px] font-ui-label uppercase tracking-wider text-fog">Evidence</span>
-        <span className="rounded-full border border-fog/15 bg-ink/40 px-2 py-0.5 text-[10px] font-data-mono text-silver-text">
+        <span className="text-[11px] font-ui-label uppercase tracking-wider text-fog">Evidence</span>
+        <span className="rounded-full border border-fog/15 bg-ink/40 px-2 py-0.5 text-[11px] font-data-mono text-silver-text">
           {sources.length} {sources.length === 1 ? "source" : "sources"}
         </span>
         {pageSourceCount > 0 && (
-          <span className="text-[10px] font-data-mono text-fog">
+          <span className="text-[11px] font-data-mono text-fog">
             {pageSourceCount} page preview{pageSourceCount === 1 ? "" : "s"} available
           </span>
         )}

@@ -72,7 +72,7 @@ export function Inspector({ isOpen, onClose, content }) {
             <header className="px-5 py-4 border-b border-[var(--theme-border)] flex justify-between items-center bg-[var(--theme-bg)]/80 backdrop-blur-md">
               <div className="flex items-center gap-2">
                 <FileText size={15} className="text-[var(--brand-red)]" />
-                <h2 className="font-mono text-[10px] text-[var(--theme-text)] uppercase tracking-widest font-semibold">
+                <h2 className="font-mono text-[11px] text-[var(--theme-text)] uppercase tracking-widest font-semibold">
                   Source Inspector
                 </h2>
               </div>

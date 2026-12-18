@@ -15,11 +15,9 @@ import shutil
 import uuid
 import threading
 from functools import wraps
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
-from langchain_chroma import Chroma
 from langchain_core.documents import Document
-from langchain_huggingface import HuggingFaceEmbeddings
 
 from backend.config import (
     DATA_DIR,
@@ -30,8 +28,10 @@ from backend.config import (
     SUPABASE_KEY,
     is_private_mode,
 )
-from backend.vectorstore.pgvector_store import PGVectorStore
-from backend.vectorstore.supabase_store import SupabaseVectorStore
+if TYPE_CHECKING:
+    from langchain_chroma import Chroma
+    from backend.vectorstore.pgvector_store import PGVectorStore
+    from backend.vectorstore.supabase_store import SupabaseVectorStore
 from backend.sensitive_content import require_safe_normal_content, screen_index_results, screen_map_documents
 from backend.storage_errors import StorageOperationError
 
@@ -77,6 +77,8 @@ class DatabaseManager:
         if self._initialized:
             return
 
+        from langchain_huggingface import HuggingFaceEmbeddings
+
         logger.info(f"Initializing embedding model: {EMBEDDING_MODEL} (device: cpu)...")
         self.embedding = HuggingFaceEmbeddings(
             model_name=EMBEDDING_MODEL,
@@ -96,6 +98,7 @@ class DatabaseManager:
     def _ensure_local_chroma(self):
         if self.vectorstore is not None:
             return self.vectorstore
+        from langchain_chroma import Chroma
         os.makedirs(CHROMA_DB_DIR, exist_ok=True)
         logger.info(f"Connecting to ChromaDB store at {CHROMA_DB_DIR}...")
         self.vectorstore = Chroma(
@@ -112,6 +115,7 @@ class DatabaseManager:
         # 1. Prioritize Supabase pgvector if credentials are configured
         if VECTOR_STORE_BACKEND in ("supabase", "pgvector") and SUPABASE_URL and SUPABASE_KEY:
             logger.info("Initializing Supabase pgvector cloud connection...")
+            from backend.vectorstore.supabase_store import SupabaseVectorStore
             self.supabase = SupabaseVectorStore()
             connected = self.supabase.initialize(embedding_function=self.embedding)
             if connected:
@@ -121,6 +125,7 @@ class DatabaseManager:
         # 2. Try direct PostgreSQL pgvector if Supabase is not active
         if not connected and VECTOR_STORE_BACKEND == "pgvector":
             logger.info("Attempting local PostgreSQL pgvector store initialization...")
+            from backend.vectorstore.pgvector_store import PGVectorStore
             self.pgvector = PGVectorStore()
             connected = self.pgvector.initialize(embedding_function=self.embedding)
             if connected:

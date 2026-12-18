@@ -54,26 +54,26 @@ export function ThemeSettings({ isOpen, onClose }) {
                 </div>
                 <div>
                   <div className="font-ui-label text-parchment font-medium">Guest User</div>
-                  <div className="font-data-mono text-fog text-[10px] uppercase">Local Workspace</div>
+                  <div className="font-data-mono text-fog text-[11px] uppercase">Local Workspace</div>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-fog/10">
                 <div className="flex flex-col items-center p-2 bg-ink rounded-lg border border-fog/5">
                   <Database size={14} className="text-moss mb-1" />
                   <span className="font-data-mono text-sm text-parchment">{unavailable ? "—" : stats.docs}</span>
-                  <span className="font-ui-label text-[10px] text-fog uppercase tracking-widest mt-1">Docs</span>
+                  <span className="font-ui-label text-[11px] text-fog uppercase tracking-widest mt-1">Docs</span>
                 </div>
                 <div className="flex flex-col items-center p-2 bg-ink rounded-lg border border-fog/5">
                   <Layers size={14} className="text-rust mb-1" />
                   <span className="font-data-mono text-sm text-parchment">{unavailable ? "—" : stats.chunks}</span>
-                  <span className="font-ui-label text-[10px] text-fog uppercase tracking-widest mt-1">Chunks</span>
+                  <span className="font-ui-label text-[11px] text-fog uppercase tracking-widest mt-1">Chunks</span>
                 </div>
               </div>
               <div className="mt-3 pt-3 border-t border-fog/10 flex items-center justify-between text-xs">
                 <span className="text-fog flex items-center gap-1.5 font-ui-label text-[11px]">
                   <Database size={12} className="text-brass" /> Vector DB
                 </span>
-                <span className="font-data-mono text-[10px] px-2 py-0.5 rounded bg-silver/10 text-silver border border-silver/25 font-semibold flex items-center gap-1.5 shadow-sm">
+                <span className="font-data-mono text-[11px] px-2 py-0.5 rounded bg-silver/10 text-silver border border-silver/25 font-semibold flex items-center gap-1.5 shadow-sm">
                   <span className="w-1.5 h-1.5 rounded-full bg-silver animate-pulse" />
                   {privacyMode === "private" ? "ChromaDB Local · Private" : vectorBackend === "supabase" ? "Supabase pgvector" : vectorBackend === "chroma" ? "ChromaDB Local" : vectorBackend || "Not confirmed"}
                 </span>
@@ -93,7 +93,7 @@ export function ThemeSettings({ isOpen, onClose }) {
                   Engine Mode
                 </div>
                 {isModeLoading && (
-                  <span className="text-[10px] text-brass animate-pulse">Switching...</span>
+                  <span className="text-[11px] text-brass animate-pulse">Switching...</span>
                 )}
               </div>
               <div className="flex bg-ink p-1 rounded-lg mb-2 border border-fog/10 relative">
@@ -134,7 +134,7 @@ export function ThemeSettings({ isOpen, onClose }) {
                   <Lock size={13} /> Private
                 </button>
               </div>
-              <p className="text-[10px] text-fog/80 leading-relaxed">
+              <p className="text-[11px] text-fog/80 leading-relaxed">
                 {privacyMode === "private"
                   ? "Private sources use the configured local inference and retrieval services."
                   : "Normal mode can use configured cloud providers. Web search is optional in Chat tools."}

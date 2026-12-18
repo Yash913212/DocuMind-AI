@@ -59,7 +59,7 @@ function Flashcard({ card, onSwipe }) {
         {/* Front */}
         <div className="absolute inset-0 glass-card bg-gradient-to-br from-indigo/90 to-ink p-7 rounded-3xl flex flex-col items-center justify-between text-center backface-hidden shadow-2xl border border-brass/30">
           <div className="flex items-center justify-between w-full">
-            <span className="px-2.5 py-1 rounded-full bg-brass/15 text-brass text-[10px] font-data-mono uppercase tracking-wider border border-brass/30">
+            <span className="px-2.5 py-1 rounded-full bg-brass/15 text-brass text-[11px] font-data-mono uppercase tracking-wider border border-brass/30">
               Technical Concept
             </span>
             <span className="text-xs font-data-mono text-fog">Click to Flip ↺</span>
@@ -83,7 +83,7 @@ function Flashcard({ card, onSwipe }) {
           style={{ transform: "rotateY(180deg)", backfaceVisibility: "hidden" }}
         >
           <div className="flex items-center justify-between w-full">
-            <span className="px-2.5 py-1 rounded-full bg-moss/20 text-moss text-[10px] font-data-mono uppercase tracking-wider border border-moss/30">
+            <span className="px-2.5 py-1 rounded-full bg-moss/20 text-moss text-[11px] font-data-mono uppercase tracking-wider border border-moss/30">
               Source excerpt
             </span>
             <span className="text-xs font-data-mono text-fog">Click to Flip ↺</span>

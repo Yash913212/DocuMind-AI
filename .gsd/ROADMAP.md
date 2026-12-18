@@ -47,3 +47,9 @@ Verify privacy and read counts, move map projection off the event loop, improve 
 1. Check the public and workspace routes for text overflow, hover and motion problems.
 2. Contain long labels and simplify hover behavior. Bound entrance effects and verify rotation, selection and reduced motion.
 3. Update review steps and code descriptions, test and verify the live build.
+
+## Local review improvements
+
+1. Measure cold initialization, move model loading off the API startup path and coordinate requests.
+2. Add large-map navigation, lighter rendering, a local frame benchmark and legible interface typography.
+3. Exercise routes, filters, privacy, uploads and generation. Document measurements and limitations.

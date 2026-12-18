@@ -1,7 +1,9 @@
+import { fileURLToPath } from 'node:url';
 import { WORKSPACE_ROUTES } from './src/utils/workspaceRoutes.js';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  turbopack: { root: fileURLToPath(new URL('.', import.meta.url)) },
   poweredByHeader: false,
   async headers() {
     return [{ source: '/:path*', headers: [

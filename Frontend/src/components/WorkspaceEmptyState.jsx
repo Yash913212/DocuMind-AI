@@ -20,7 +20,7 @@ export function WorkspaceEmptyState({
         <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg)] text-[var(--brand-silver)]">
           <Icon size={21} aria-hidden="true" />
         </div>
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--theme-muted)]">
+        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--theme-muted)]">
           {isPrivate ? "Local Private Collection" : "Evidence-Grounded Intelligence"}
         </p>
         <h3 className="mt-1 font-sans text-xl font-medium text-[var(--theme-text)]">

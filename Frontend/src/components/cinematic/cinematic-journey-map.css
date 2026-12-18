@@ -45,7 +45,7 @@ dialog.cjm-dialog::backdrop {
 }
 
 .cjm-modal-tag {
-  font: 600 10px/1.2 ui-monospace, monospace;
+  font: 600 11px/1.2 ui-monospace, monospace;
   letter-spacing: 0.16em;
   color: #7eeeff;
 }
@@ -100,7 +100,7 @@ dialog.cjm-dialog::backdrop {
   border: 1px solid rgba(0, 229, 255, 0.28);
   background: rgba(11, 20, 55, 0.7);
   backdrop-filter: blur(12px);
-  font: 600 10px/1.4 ui-monospace, monospace;
+  font: 600 11px/1.4 ui-monospace, monospace;
   letter-spacing: 0.14em;
   color: #7eeeff;
 }
@@ -363,7 +363,7 @@ dialog.cjm-dialog::backdrop {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: 600 10px/1.2 ui-monospace, monospace;
+  font: 600 11px/1.2 ui-monospace, monospace;
   letter-spacing: 0.04em;
   color: #7eeeff;
   opacity: 0.82;
@@ -389,7 +389,7 @@ dialog.cjm-dialog::backdrop {
 }
 
 .cjm-inspector-meta span {
-  font: 600 10px/1.3 ui-monospace, monospace;
+  font: 600 11px/1.3 ui-monospace, monospace;
   letter-spacing: 0.12em;
   color: #7eeeff;
 }
@@ -476,7 +476,7 @@ dialog.cjm-dialog::backdrop {
   gap: 16px;
   padding: 10px 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-  font: 600 10px/1.4 ui-monospace, monospace;
+  font: 600 11px/1.4 ui-monospace, monospace;
   letter-spacing: 0.1em;
   color: #9cb3d9;
 }

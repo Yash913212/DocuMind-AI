@@ -1,3 +1,5 @@
+import { GROUP_SIZE, indexLinks, indexNodes, layoutGroup, groupFor, nextMatch, searchNodes } from "../utils/atlasNavigation";
+import { FrameProbe, RenderOptions } from "../components/knowledge/RenderOptions";
 import { navigateWorkspace } from "../utils/workspaceRoutes";
 import { DocumentContents } from "../components/knowledge/DocumentContents";
 import { ConnectionAtlas } from "../components/knowledge/ConnectionAtlas";
@@ -76,7 +78,7 @@ const NODE_TYPE_CONFIG = {
 
 // ── 3D Embedding Map Components ──
 
-function InstancedPoints({ data, activeClusters, onClick }) {
+function InstancedPoints({ lite, data, activeClusters, onClick }) {
   const meshRef = useRef();
   const hovered = useRef(null);
   const previousColor = useMemo(() => new THREE.Color(), []);
@@ -141,7 +143,7 @@ function InstancedPoints({ data, activeClusters, onClick }) {
       onPointerOut={() => highlight(null)}
       onClick={handleClick}
     >
-      <sphereGeometry args={[0.08, 16, 16]} />
+      <sphereGeometry args={[0.08, lite ? 8 : 16, lite ? 8 : 16]} />
       <meshBasicMaterial toneMapped={false} />
     </instancedMesh>
   );
@@ -152,6 +154,7 @@ function EmbeddingScene({
   activeClusters,
   onPointClick,
   isMapActive,
+  lite,
 }) {
   const controlsRef = useRef();
   const { paused } = useWorkspaceMotion();
@@ -181,17 +184,18 @@ function EmbeddingScene({
         enablePan={isMapActive}
       />
       <InstancedPoints
+        lite={lite}
         data={data}
         activeClusters={activeClusters}
         onClick={onPointClick}
       />
-      <EffectComposer disableNormalPass>
+      {!lite && <EffectComposer disableNormalPass>
         <Bloom
           luminanceThreshold={0.2}
           luminanceSmoothing={0.8}
           intensity={0.9}
         />
-      </EffectComposer>
+      </EffectComposer>}
     </>
   );
 }
@@ -241,6 +245,7 @@ function GraphEdgeLines({ edges, nodeMap, selectedNodeId }) {
     geom.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     return geom;
   }, [edges, nodeMap, selectedNodeId]);
+  useEffect(() => () => lineGeometry.dispose(), [lineGeometry]);
 
   return (
     <lineSegments geometry={lineGeometry}>
@@ -254,7 +259,7 @@ function GraphEdgeLines({ edges, nodeMap, selectedNodeId }) {
   );
 }
 
-function GraphNodeSphere({ node, isSelected, isNeighbor, onClick }) {
+function GraphNodeSphere({ lite, node, isSelected, isNeighbor, onClick }) {
   const [hovered, setHovered] = useState(false);
   const config = NODE_TYPE_CONFIG[node.type] || NODE_TYPE_CONFIG.component;
   const color = useMemo(() => new THREE.Color(config.color), [config.color]);
@@ -276,7 +281,7 @@ function GraphNodeSphere({ node, isSelected, isNeighbor, onClick }) {
         }}
         onPointerOut={() => setHovered(false)}
       >
-        <sphereGeometry args={[config.radius, 14, 14]} />
+        <sphereGeometry args={[config.radius, lite ? 9 : 14, lite ? 9 : 14]} />
         <meshStandardMaterial
           color={color}
           emissive={color}
@@ -311,6 +316,7 @@ function KnowledgeGraphScene({
   selectedNode,
   onNodeSelect,
   isMapActive,
+  lite,
 }) {
   const controlsRef = useRef();
   const { paused } = useWorkspaceMotion();
@@ -322,14 +328,14 @@ function KnowledgeGraphScene({
     const node = nodeMap[selectedNode?.id];
     focusTarget.current = node
       ? new THREE.Vector3(node.x, node.y, node.z)
-      : null;
+      : new THREE.Vector3();
     focused.current = null;
   }, [selectedNode, nodeMap]);
   useFrame(({ camera }, delta) => {
     const target = focusTarget.current,
       controls = controlsRef.current;
     if (!target || !controls || focused.current === selectedNode?.id) return;
-    const next = target.clone().add(new THREE.Vector3(0, 0.25, 2.6));
+    const next = target.clone().add(selectedNode ? new THREE.Vector3(0, 0.25, 2.6) : new THREE.Vector3(0, 0, 3));
     const step = prefersReducedMotion ? 1 : 1 - Math.exp(-delta * 5);
     controls.target.lerp(target, step);
     camera.position.lerp(next, step);
@@ -374,6 +380,7 @@ function KnowledgeGraphScene({
 
       {nodes.map((node) => (
         <GraphNodeSphere
+          lite={lite}
           key={node.id}
           node={node}
           isSelected={selectedNode?.id === node.id}
@@ -382,13 +389,13 @@ function KnowledgeGraphScene({
         />
       ))}
 
-      <EffectComposer disableNormalPass>
+      {!lite && <EffectComposer disableNormalPass>
         <Bloom
           luminanceThreshold={0.25}
           luminanceSmoothing={0.8}
           intensity={0.8}
         />
-      </EffectComposer>
+      </EffectComposer>}
     </>
   );
 }
@@ -538,6 +545,18 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
   const [isLoading, setIsLoading] = useState(true);
   const [graphError, setGraphError] = useState("");
   const [nodeSearch, setNodeSearch] = useState("");
+  const [group, setGroup] = useState(0);
+  const [lite, setLite] = useState(() => typeof navigator !== "undefined" &&
+    (navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4));
+  const [benchmark, setBenchmark] = useState(null);
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const update = () => setVisible(!document.hidden);
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+  const links = useMemo(() => indexLinks(graphData.edges), [graphData.edges]);
 
   const isEmbedding = viewMode === "embeddings";
   // Changing scope unmounts this workbench and cancels its in-flight reads.
@@ -594,75 +613,26 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
     return () => controller.abort();
   }, [query]);
 
-  // Compute 3D positions for graph nodes in a stable, organic layout
-  const { positionedNodes, nodeMap } = useMemo(() => {
-    const rawNodes = graphData.nodes || [];
-    if (rawNodes.length === 0) return { positionedNodes: [], nodeMap: {} };
-
-    const compNodes = rawNodes.filter((n) => n.type === "component");
-    const otherNodes = rawNodes.filter((n) => n.type !== "component");
-
-    const posNodes = [];
-    const nMap = {};
-
-    // 1. Arrange components on an inner sphere / circle
-    compNodes.forEach((node, i) => {
-      const angle = (i / Math.max(compNodes.length, 1)) * Math.PI * 2;
-      const radius = 0.8 + (i % 2) * 0.2;
-      const x = Math.cos(angle) * radius;
-      const y = ((i % 3) - 1) * 0.3;
-      const z = Math.sin(angle) * radius;
-      const pNode = { ...node, x, y, z };
-      posNodes.push(pNode);
-      nMap[node.id] = pNode;
-    });
-
-    // 2. Position other entities connected to components or in outer ring
-    otherNodes.forEach((node, i) => {
-      // Find connected component if any
-      const edge = (graphData.edges || []).find(
-        (e) => e.target === node.id || e.source === node.id,
-      );
-      const parentId = edge?.source === node.id ? edge.target : edge?.source;
-      const parent = parentId ? nMap[parentId] : null;
-
-      let x, y, z;
-      if (parent) {
-        // Orbit around parent component
-        const subAngle = (i * 1.618) % (Math.PI * 2);
-        const subDist = 0.5 + (i % 3) * 0.15;
-        x = parent.x + Math.cos(subAngle) * subDist;
-        y = parent.y + (i % 2 === 0 ? 0.35 : -0.35);
-        z = parent.z + Math.sin(subAngle) * subDist;
-      } else {
-        // Outer spherical distribution
-        const phi = Math.acos(-1 + (2 * i) / Math.max(otherNodes.length, 1));
-        const theta = Math.sqrt(otherNodes.length * Math.PI) * phi;
-        const r = 1.6;
-        x = r * Math.cos(theta) * Math.sin(phi);
-        y = r * Math.sin(theta) * Math.sin(phi);
-        z = r * Math.cos(phi);
-      }
-
-      const pNode = { ...node, x, y, z };
-      posNodes.push(pNode);
-      nMap[node.id] = pNode;
-    });
-
-    return { positionedNodes: posNodes, nodeMap: nMap };
-  }, [graphData]);
-
-  const displayedNodes = useMemo(
-    () =>
-      positionedNodes.filter(
-        (node) =>
-          (selectedTypeFilter === "all" || node.type === selectedTypeFilter) &&
-          `${node.label} ${node.document || ""} ${node.details || ""}`
-            .toLowerCase()
-            .includes(nodeSearch.trim().toLowerCase()),
-      ),
-    [positionedNodes, selectedTypeFilter, nodeSearch],
-  );
+  // Search and relationship navigation cover the entire selected scope.
+  const allNodes = graphData.nodes;
+  const nodeMap = useMemo(() => Object.fromEntries(allNodes.map(node => [node.id, node])), [allNodes]);
+  const indexed = useMemo(() => indexNodes(allNodes, links), [allNodes, links]);
+  const matches = useMemo(() => searchNodes(indexed, selectedTypeFilter, nodeSearch),
+    [indexed, selectedTypeFilter, nodeSearch]);
+  const groupCount = Math.ceil(matches.length / GROUP_SIZE);
+  const currentGroup = Math.max(0, Math.min(group, groupCount - 1));
+  const offset = currentGroup * GROUP_SIZE;
+  const displayedNodes = useMemo(() => layoutGroup(matches.slice(offset, offset + GROUP_SIZE), links),
+    [matches, offset, links]);
+  const goToGroup = (value) => {
+    setSelectedNode(null);
+    setGroup(value);
+  };
+  const filterNodes = (query, type) => {
+    setGroup(0);
+    setSelectedTypeFilter(type);
+    setNodeSearch(query);
+  };
   const visibleNodeMap = useMemo(
     () => Object.fromEntries(displayedNodes.map((node) => [node.id, node])),
     [displayedNodes],
@@ -704,10 +674,8 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
         ? previous
         : [...previous, { id: node.id, label: node.label }].slice(-6),
     );
-    if (relationship) {
-      setSelectedTypeFilter("all");
-      setNodeSearch("");
-    }
+    if (relationship) resetFilters(node.id);
+    else setGroup(groupFor(matches, node.id));
     beginActivity(
       "graph",
       relationship ? `Following ${relationship}` : "Knowledge chapter selected",
@@ -759,9 +727,10 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
   const error = isEmbedding ? embeddingError : graphError;
   const empty = isEmbedding
     ? embeddingData.points.length === 0
-    : positionedNodes.length === 0;
+    : allNodes.length === 0;
   const noMatches = !empty && !isEmbedding && displayedNodes.length === 0;
-  const resetFilters = () => {
+  const resetFilters = (id) => {
+    setGroup(groupFor(indexed.map(item => item.node), id));
     setSelectedTypeFilter("all");
     setNodeSearch("");
   };
@@ -770,11 +739,17 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
   ).size;
   const types = [...new Set([
     ...(graphData.passage_count ? [] : Object.keys(NODE_TYPE_CONFIG)),
-    ...positionedNodes.map((node) => node.type),
+    ...allNodes.map((node) => node.type),
   ])];
   const visibleCount = isEmbedding ? embeddingData.points.length : displayedNodes.length;
   const unit = isEmbedding ? (visibleCount === 1 ? "CHUNK" : "CHUNKS")
     : visibleCount === 1 ? "ENTITY" : "ENTITIES";
+  const indexRef = useRef(null);
+  useEffect(() => {
+    const list = indexRef.current;
+    const item = list?.querySelector('[aria-pressed="true"]');
+    if (item) list.scrollTop = item.offsetTop - list.offsetTop - (list.clientHeight - item.clientHeight) / 2;
+  }, [selectedNode, displayedNodes, viewMode]);
   const selectionHidden = selectedNode && !visibleNodeMap[selectedNode.id];
 
   return (
@@ -806,11 +781,16 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                   aria-label="Search knowledge nodes"
                   placeholder="Find an entity or document…"
                   value={nodeSearch}
-                  onChange={(e) => setNodeSearch(e.target.value)}
+                  onChange={(e) => filterNodes(e.target.value, selectedTypeFilter)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing || !matches.length) return;
+                    event.preventDefault();
+                    selectNode(nextMatch(matches, selectedNode?.id, event.shiftKey));
+                  }}
                 />
                 {nodeSearch && (
                   <button
-                    onClick={() => setNodeSearch("")}
+                    onClick={() => filterNodes("", selectedTypeFilter)}
                     aria-label="Clear entity search"
                   >
                     <X size={13} />
@@ -824,20 +804,20 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
               >
                 <button
                   aria-pressed={selectedTypeFilter === "all"}
-                  onClick={() => setSelectedTypeFilter("all")}
+                  onClick={() => filterNodes(nodeSearch, "all")}
                 >
-                  All <small>{positionedNodes.length}</small>
+                  All <small>{allNodes.length}</small>
                 </button>
                 {types.map((type) => {
                   const TypeIcon = NODE_TYPE_CONFIG[type]?.icon || FileText;
-                  const count = positionedNodes.filter(
+                  const count = allNodes.filter(
                     (n) => n.type === type,
                   ).length;
                   return (
                     <button
                       key={type}
                       aria-pressed={selectedTypeFilter === type}
-                      onClick={() => setSelectedTypeFilter(type)}
+                      onClick={() => filterNodes(nodeSearch, type)}
                     >
                       <TypeIcon size={12} />
                       {NODE_TYPE_CONFIG[type]?.label || type}
@@ -870,6 +850,21 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                   {cluster.label || cluster.name || `Cluster ${cluster.id}`}
                 </button>
               ))}
+            </div>
+          )}
+          {!isEmbedding && !loading && !error && (groupCount > 1 || nodeSearch) && (
+            <div className="atlas-paging">
+              <span aria-live="polite">{matches.length ? offset + 1 : 0}–{offset + displayedNodes.length} of {matches.length}</span>
+              {nodeSearch && matches.length > 0 && <span>Enter next · Shift+Enter previous</span>}
+              {groupCount > 1 && <>
+                <button disabled={!currentGroup} onClick={() => goToGroup(currentGroup - 1)}>Previous</button>
+                <select aria-label="Jump to entity group" value={currentGroup}
+                  onChange={event => goToGroup(Number(event.target.value))}>
+                  {Array.from({ length: groupCount }, (_, index) =>
+                    <option key={index} value={index}>Group {index + 1} of {groupCount}</option>)}
+                </select>
+                <button disabled={currentGroup + 1 >= groupCount} onClick={() => goToGroup(currentGroup + 1)}>Next</button>
+              </>}
             </div>
           )}
           <div
@@ -913,7 +908,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                 </p>
                 <div>
                   {noMatches ? (
-                    <button className="atlas-primary" onClick={resetFilters}>
+                    <button className="atlas-primary" onClick={() => resetFilters(selectedNode?.id)}>
                       Clear filters <X size={14} />
                     </button>
                   ) : (
@@ -949,6 +944,8 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
               </div>
             ) : viewMode === "atlas" ? (
               <ConnectionAtlas
+                key={offset}
+                offset={offset}
                 nodes={displayedNodes}
                 edges={visibleEdges}
                 selectedNode={selectedNode}
@@ -956,7 +953,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                 config={NODE_TYPE_CONFIG}
               />
             ) : viewMode === "list" ? (
-              <div className="atlas-index">
+              <div className="atlas-index" key={offset} ref={indexRef}>
                 {displayedNodes.map((node, index) => {
                   const Icon = NODE_TYPE_CONFIG[node.type]?.icon || FileText;
                   return (
@@ -966,7 +963,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                       onClick={() => selectNode(node)}
                     >
                       <span className="atlas-index-number">
-                        {String(index + 1).padStart(3, "0")}
+                        {String(offset + index + 1).padStart(3, "0")}
                       </span>
                       <Icon size={19} />
                       <span>
@@ -1015,9 +1012,9 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                 ) : (
                   <Canvas
                     camera={{ position: [0, 0, 3] }}
-                    frameloop={isInView ? "always" : "demand"}
+                    frameloop={isInView && visible ? "always" : "demand"}
                     gl={{ powerPreference: "low-power", antialias: true }}
-                    dpr={[1, 1.5]}
+                    dpr={lite ? 0.85 : [1, 1.5]}
                     fallback={
                       <div className="atlas-empty">
                         <h2>3D is unavailable on this device.</h2>
@@ -1030,13 +1027,15 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                       </div>
                     }
                   >
+                    {benchmark?.running && <FrameProbe run={benchmark} finish={setBenchmark} />}
                     {viewMode === "graph" ? (
                       <KnowledgeGraphScene
                         nodes={displayedNodes}
                         edges={visibleEdges}
                         nodeMap={visibleNodeMap}
-                        selectedNode={selectedNode}
+                        selectedNode={selectionHidden ? null : selectedNode}
                         onNodeSelect={selectNode}
+                        lite={lite}
                         isMapActive={isMapActive}
                       />
                     ) : (
@@ -1044,6 +1043,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                         data={embeddingData.points}
                         activeClusters={activeClusters}
                         onPointClick={handlePointClick}
+                        lite={lite}
                         isMapActive={isMapActive}
                       />
                     )}
@@ -1057,6 +1057,10 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
               </Suspense>
             )}
           </div>
+          {shouldMountCanvas && !loading && !empty && !error && !noMatches && (
+            <RenderOptions lite={lite} setLite={setLite} result={benchmark} setResult={setBenchmark}
+              active={visible && isInView} scene={isEmbedding ? embeddingData.points : displayedNodes} />
+          )}
           <footer className="atlas-board-footer">
             <span>
               <i />{" "}
@@ -1100,7 +1104,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
               </div>
               <h2>{selectedNode.label}</h2>
               {selectionHidden && (
-                <button className="atlas-show-selection" onClick={resetFilters}>
+                <button className="atlas-show-selection" onClick={() => resetFilters(selectedNode?.id)}>
                   Hidden by filters · Show in atlas
                 </button>
               )}
@@ -1225,8 +1229,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                   onClick={() => {
                     const node = nodeMap[item.id];
                     if (node) {
-                      resetFilters();
-                      selectNode(node);
+                      selectNode(node, "exploration trail");
                     }
                   }}
                 >

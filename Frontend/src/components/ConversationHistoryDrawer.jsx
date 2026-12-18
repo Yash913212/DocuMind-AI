@@ -111,7 +111,7 @@ export function ConversationHistoryDrawer({
                     <h2 className="font-hero text-base font-semibold text-parchment leading-tight">
                       Past Conversations
                     </h2>
-                    <span className="text-[10px] font-data-mono px-2 py-0.5 rounded-full bg-brass/15 text-brass border border-brass/30">
+                    <span className="text-[11px] font-data-mono px-2 py-0.5 rounded-full bg-brass/15 text-brass border border-brass/30">
                       {sessions.length}
                     </span>
                   </div>
@@ -268,7 +268,7 @@ export function ConversationHistoryDrawer({
                             <span>&middot;</span>
                             <span>{userCount} query{userCount === 1 ? "" : "s"}</span>
                             {session.privacyMode === "private" && (
-                              <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.2 rounded-full bg-brass/20 text-brass border border-brass/30 font-semibold">
+                              <span className="inline-flex items-center gap-0.5 text-[11px] px-1.5 py-0.2 rounded-full bg-brass/20 text-brass border border-brass/30 font-semibold">
                                 🔒 Private
                               </span>
                             )}
