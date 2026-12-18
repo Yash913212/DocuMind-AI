@@ -71,3 +71,10 @@ Verified 146 backend tests with OCR, 56 frontend tests, 12 isolated smoke checks
 - Checked ten desktop and mobile routes. The 1366 × 820 frame test measured 142 FPS standard and 141 FPS lightweight with a 10 ms 95th percentile in both. A second low-power computer was unavailable.
 - Passed lint, type checking, the 15-page production build, 158 backend tests with OCR, 60 frontend tests and 13 isolated workflow checks including a 20 MiB PDF and privacy separation. Repeated 13 comparison probes and the bilingual OCR probe. The 110-question evaluation returned 110 expected citations and 102 normalized exact answers, including 36 Telugu answers.
 - Restored the regular four-file library. All seven live readiness checks passed on ports 3100 and 9000. See docs/local-review.md for review steps and limits.
+
+## Review reliability · 2026-12-18
+
+- Library reads now share a mode-specific index with background refresh. The final live build returned the same four documents for all 12 requests at concurrency four, with a 15 ms median and 32 ms maximum on the warm path. Both subsequent readiness checks passed. Cold reads still depend on the configured storage service.
+- Source membership and ordered table links are reported separately from extracted technical relations. The live Normal-mode graph had 623 nodes, 620 containment links and 571 table order links across three visible files, with no cross-file or orphan nodes. A fourth file remained restricted. Verified the message, selection, sheet traversal and reverse links in the browser.
+- Verified ten routes at 1366 × 820 and 375 × 812, plus the interactive book, document map and semantic atlas. No browser errors or warnings were logged. Screenshots confirmed visible graph lines and mobile control wrapping. The selected graph and the 658-point semantic view measured 68 and 75 FPS on this computer.
+- Production build, lint, type checking, 165 backend tests including OCR, 63 frontend tests and all 13 isolated workflows passed. The repeat 110-question run cited 110 expected sources and matched 102 answers exactly. The aggregate for this repeat stayed outside the repository.

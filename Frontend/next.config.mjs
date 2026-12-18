@@ -3,7 +3,14 @@ import { WORKSPACE_ROUTES } from './src/utils/workspaceRoutes.js';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  turbopack: { root: fileURLToPath(new URL('.', import.meta.url)) },
+  turbopack: {
+    root: fileURLToPath(new URL('.', import.meta.url)),
+    rules: {
+      '**/@react-three/fiber/dist/events-*.js': {
+        loaders: ['./fiber-timer-loader.cjs'],
+      },
+    },
+  },
   poweredByHeader: false,
   async headers() {
     return [{ source: '/:path*', headers: [

@@ -49,6 +49,16 @@ and the legacy `VITE_API_BASE_URL`. Both should point to
 development, run `npm run dev:backend` and `npm run dev:frontend` separately
 and use `npm run review:check -- --frontend http://127.0.0.1:3000`.
 
+## Library refresh behavior
+
+The server prepares the active library after search starts. It keeps a compact
+summary per workspace and combines concurrent reads. After one minute the next
+request refreshes the summary in the background. After five minutes a request
+waits for fresh data. Uploads, deletions and privacy changes invalidate the
+cache immediately. File permissions, statistics and history are checked on
+each response. A failed refresh keeps the last usable summary within that
+five-minute window. An unavailable remote database can still delay a cold read.
+
 ## Verify before the review
 
 With Ollama running, run these one at a time. On low-memory machines, stop the
@@ -86,6 +96,12 @@ For the real Telugu OCR integration test in PowerShell, set
    The test samples the canvas render loop after a half-second warm-up.
    Results stay in the page and depend on hardware, display and current load.
 
+The Next.js Turbopack build uses a small adapter in `Frontend/fiber-timer-loader.cjs`
+for React Three Fiber 9. It replaces the deprecated clock constructor with a
+Three.js Timer while retaining pause, restart and frame timing. Recheck the
+book and both 3D views after upgrading Fiber and remove the adapter when the
+renderer no longer uses the old clock.
+
 ## Suggested demonstration
 
 1. Show the book, then use **Skip intro** or **Lightweight view** on slow hardware.
@@ -95,8 +111,11 @@ For the real Telugu OCR integration test in PowerShell, set
 3. Upload `demo-water-te.txt`, select it in Chat, and ask **ట్యాంకు సామర్థ్యం ఎంత?**
    The supporting line reads **600 లీటర్లు**. Open the citation. For a separate
    scanned PDF, select Telugu + English and inspect the original page.
-4. Use an indexed file to generate study questions, explore the knowledge map
-   and open Architecture. Settings shows recent operation times for this session.
+4. Generate study questions from an indexed file. Open Knowledge map and pick
+   a spreadsheet. Select a sheet, follow **Contains**, then **Next table in
+   source order**. These links describe source structure. Switch to a technical
+   manual to demonstrate extracted ratings or warnings. A restricted file
+   stays hidden in Normal mode. Open Architecture to explain the pipeline.
 5. Use synthetic examples for the privacy demonstration. Show that Normal mode
    declines a bank statement, then switch to Private mode and upload it there.
    Switch back to confirm separation. Web search is opt-in in Normal mode.

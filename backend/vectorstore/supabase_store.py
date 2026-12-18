@@ -15,6 +15,7 @@ import uuid
 from typing import Dict, List, Optional, Tuple
 
 from langchain_core.documents import Document
+from backend.storage_errors import StorageOperationError
 
 try:
     from supabase import create_client, Client
@@ -287,24 +288,22 @@ class SupabaseVectorStore:
             return []
 
     def get_all_documents_metadata(self) -> List[Dict]:
-        """Fetch metadata dictionaries across all Supabase document rows."""
+        """Read only the fields consumed by the library, never full chunk metadata."""
         if not self.is_connected or not self.client:
-            return []
-
-        try:
-            metadatas = []
-            offset = 0
-            while True:
-                res = self.client.table("documents").select("metadata").order("id").range(offset, offset + 999).execute()
-                batch = res.data or []
-                metadatas.extend(row.get("metadata") or {} for row in batch)
-                if len(batch) < 1000:
-                    break
-                offset += len(batch)
-            return metadatas
-        except Exception as e:
-            logger.error(f"Error fetching metadata from Supabase: {e}")
-            return []
+            raise StorageOperationError("Document storage is unavailable")
+        fields = ("source", "page", "chunk_type", "visual_analysis_enabled",
+                  "visual_analysis_eligible", "visual_analysis_analyzed", "visual_analysis_failed")
+        columns = ",".join(f"{key}:metadata->{key}" for key in fields)
+        metadatas = []
+        while True:
+            offset = len(metadatas)
+            response = (self.client.table("documents").select(columns).order("id")
+                        .range(offset, offset + 999).execute())
+            batch = response.data or []
+            metadatas.extend({key: value for key, value in row.items() if value is not None}
+                             for row in batch)
+            if len(batch) < 1000:
+                return metadatas
 
     def get_all_chunks(self) -> List[Dict]:
         """Fetch all chunks from Supabase."""
@@ -330,8 +329,7 @@ class SupabaseVectorStore:
                 for row in rows
             ]
         except Exception as e:
-            logger.error(f"Error fetching all chunks from Supabase: {e}")
-            return []
+            raise StorageOperationError("Unable to retrieve Supabase chunks") from e
 
     def get_all_with_embeddings(self) -> Dict[str, List]:
         """Fetch all documents and embeddings for the 3D PCA Knowledge Map."""
@@ -372,8 +370,7 @@ class SupabaseVectorStore:
                 "ids": ids,
             }
         except Exception as e:
-            logger.error(f"Error fetching embeddings from Supabase: {e}")
-            return {"embeddings": [], "metadatas": [], "documents": [], "ids": []}
+            raise StorageOperationError("Unable to retrieve Supabase embeddings") from e
 
     def delete_ids(self, ids):
         """Delete exact revision records, propagating failures to the publisher."""

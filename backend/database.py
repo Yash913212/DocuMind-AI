@@ -382,26 +382,21 @@ class DatabaseManager:
 
     @synchronized_index
     def get_all_documents_metadata(self) -> List[Dict]:
-        """Get metadata for all stored documents."""
+        """Use one privacy snapshot for all chunks in this read."""
+        from backend.privacy_manager import get_documents_for_mode
+
         active_store = self._get_active_store()
-        if active_store and hasattr(active_store, "get_all_documents_metadata"):
-            try:
-                metadatas = active_store.get_all_documents_metadata()
-                return [m for m in metadatas if self._visible_metadata(m)]
-            except Exception as e:
-                logger.warning(f"{self.active_backend} get_all_documents_metadata failed: {e}")
-
-        if self.vectorstore is None:
-            if not is_private_mode() and active_store is not None:
-                return []
-            self._ensure_local_chroma()
-
         try:
-            results = self.vectorstore.get(include=["metadatas"])
-            return [m for m in results.get("metadatas", []) if self._visible_metadata(m)]
-        except Exception as e:
-            logger.error(f"Error getting document metadata: {e}")
-            return []
+            if active_store is not None:
+                rows = active_store.get_all_documents_metadata()
+            else:
+                store = self._ensure_local_chroma()
+                rows = store.get(include=["metadatas"]).get("metadatas", [])
+        except Exception as exc:
+            # An unavailable index must never replace a populated cache with [].
+            raise StorageOperationError("Document metadata could not be read") from exc
+        allowed = set(get_documents_for_mode())
+        return [row for row in rows if row and os.path.basename(row.get("source") or "") in allowed]
 
     @screen_index_results
     @synchronized_index
@@ -477,43 +472,37 @@ class DatabaseManager:
 
     @screen_map_documents
     @synchronized_index
-    def get_all_with_embeddings(self) -> Dict[str, List]:
-        """Get all documents with their embeddings for 3D PCA visualization."""
+    def get_all_with_embeddings(self, *, include_embeddings=True) -> Dict[str, List]:
+        """Keep map rows aligned for screening. Only the semantic view needs vectors."""
+        from backend.privacy_manager import get_documents_for_mode
+
         active_store = self._get_active_store()
-        if active_store:
-            try:
-                data = active_store.get_all_with_embeddings()
-                if data and data.get("embeddings"):
-                    metadatas = data.get("metadatas", [])
-                    visible = [i for i, metadata in enumerate(metadatas) if self._visible_metadata(metadata)]
-                    return {
-                        "embeddings": [data["embeddings"][i] for i in visible],
-                        "metadatas": [metadatas[i] for i in visible],
-                        "documents": [data["documents"][i] for i in visible],
-                        "ids": [data["ids"][i] for i in visible],
-                    }
-            except Exception as e:
-                logger.warning(f"{self.active_backend} get_all_with_embeddings failed: {e}. Using ChromaDB.")
-
-        if self.vectorstore is None:
-            return {"embeddings": [], "metadatas": [], "documents": [], "ids": []}
-
         try:
-            results = self.vectorstore.get(include=["embeddings", "metadatas", "documents"])
-            embeddings = results.get("embeddings", [])
-            metadatas = results.get("metadatas", [])
-            documents = results.get("documents", [])
-            ids = results.get("ids", [])
-            visible = [i for i, metadata in enumerate(metadatas) if self._visible_metadata(metadata)]
-            return {
-                "embeddings": [embeddings[i] for i in visible] if embeddings is not None else [],
-                "metadatas": [metadatas[i] for i in visible],
-                "documents": [documents[i] for i in visible],
-                "ids": [ids[i] for i in visible],
-            }
-        except Exception as e:
-            logger.error(f"Error getting embeddings: {e}")
-            return {"embeddings": [], "metadatas": [], "documents": [], "ids": []}
+            if active_store and not include_embeddings:
+                rows = active_store.get_all_chunks()
+                data = {
+                    "metadatas": [row["metadata"] for row in rows],
+                    "documents": [row["content"] for row in rows],
+                    "ids": [row["id"] for row in rows],
+                }
+            elif active_store:
+                data = active_store.get_all_with_embeddings()
+            else:
+                fields = ["metadatas", "documents"]
+                if include_embeddings:
+                    fields.append("embeddings")
+                data = self._ensure_local_chroma().get(include=fields)
+        except Exception as exc:
+            raise StorageOperationError("Could not read map data") from exc
+
+        allowed = set(get_documents_for_mode())
+        visible = [i for i, meta in enumerate(data["metadatas"])
+                   if meta and os.path.basename(meta.get("source") or "") in allowed]
+        result = {key: [data[key][i] for i in visible]
+                  for key in ("metadatas", "documents", "ids")}
+        result["embeddings"] = ([data["embeddings"][i] for i in visible]
+                                if include_embeddings else [None] * len(visible))
+        return result
 
     @synchronized_index
     def delete_document(self, document_name: str) -> int:

@@ -69,6 +69,38 @@ class TestKnowledgeGraph(unittest.TestCase):
 
 
 
+    def test_tables_have_source_links_without_invented_engineering_connections(self):
+        chunks = [
+            {"metadata": {"source": name, "page": page, "chunk_type": "table",
+                          "table_title": "Results", "chunk_index": index}, "content": "Data"}
+            for name in ("a.xlsx", "b.xlsx") for page in (0, 1) for index in (2, 1)
+        ]
+        graph = _extract_entities_heuristically(chunks)
+        nodes = {node["id"]: node for node in graph["nodes"]}
+        self.assertEqual(len(nodes), 14)
+        self.assertEqual(sum(n["type"] == "Sheet" for n in nodes.values()), 4)
+        self.assertEqual(sum(n["type"] == "table" for n in nodes.values()), 8)
+        self.assertEqual(len(graph["edges"]), 16)
+        for edge in graph["edges"]:
+            source, target = nodes[edge["source"]], nodes[edge["target"]]
+            self.assertEqual(source["document"], target["document"])
+            self.assertIn(edge["relationship"], {"CONTAINS", "NEXT_TABLE"})
+            if edge["relationship"] == "NEXT_TABLE":
+                self.assertEqual(source["page"], target["page"])
+                self.assertTrue(source["label"].startswith("1 "))
+
+    def test_identical_part_numbers_do_not_link_files_or_merge_values(self):
+        chunks = [{"content": f"Pump P-100. Pressure is {value} bar.",
+                   "metadata": {"source": name, "page": 0}}
+                  for name, value in (("a.pdf", 12), ("a.pdf", 15), ("b.pdf", 12))]
+        graph = _extract_entities_heuristically(chunks)
+        nodes = {node["id"]: node for node in graph["nodes"]}
+        self.assertEqual(sum(n["type"] == "component" for n in nodes.values()), 2)
+        self.assertEqual(sum(n["type"] == "specification" for n in nodes.values()), 3)
+        for edge in graph["edges"]:
+            self.assertEqual(nodes[edge["source"]]["document"], nodes[edge["target"]]["document"])
+
+
 class GraphEnrichmentTimeoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_slow_enrichment_returns_extracted_entities(self):
         from backend import knowledge_graph

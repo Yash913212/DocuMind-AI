@@ -22,6 +22,7 @@ export function WorkspaceStatus() {
     appHealth,
     privacyMode,
     documentCount,
+    loading: isDocsLoading,
   });
   const isPrivate = privacyMode === "private";
   const connectionLabel = !appHealth || isHealthLoading ? "Checking…" :

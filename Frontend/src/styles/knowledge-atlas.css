@@ -230,6 +230,15 @@
   font-size: 11px;
   text-align: right;
 }
+.atlas-restricted {
+  margin: 12px 17px 0;
+  padding: 8px 12px;
+  border-left: 2px solid #f99769;
+  background: #ffffff06;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ddd;
+}
 .atlas-tools {
   padding: 15px 17px 0;
   border-bottom: 1px solid #c0c0c020;
@@ -268,8 +277,7 @@
 .atlas-filter-list {
   display: flex;
   gap: 5px;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  flex-wrap: wrap;
   padding: 12px 0;
 }
 .atlas-filter-list button {
@@ -1184,7 +1192,6 @@
   .atlas-navigation .atlas-view-switch { gap: 0 12px; }
   .atlas-navigation .atlas-view-switch button { min-height: 44px; white-space: normal; }
   .atlas-navigation .atlas-refresh { min-width: 44px; min-height: 44px; }
-  .atlas-filter-list { flex-wrap: wrap; overflow: visible; }
   .knowledge-atlas {
     padding: 24px 16px 28px;
   }

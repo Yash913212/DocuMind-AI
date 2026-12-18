@@ -75,3 +75,9 @@ Keep graph names inside their controls, remove floating text on hover, and retai
 Status: FINALIZED
 
 Make startup responsive with explicit search readiness, speed up repeat model use, improve navigation through large maps, raise small text sizes, and benchmark motion with a constrained rendering profile. Keep document isolation, original atlas, and local review workflow.
+
+## Review reliability
+
+Status: FINALIZED
+
+Keep document listing responsive without mixing modes or hiding storage errors. Connect isolated graph nodes to their verified source structure, distinguish those links from technical assertions, and remove the deprecated Three.js clock usage.

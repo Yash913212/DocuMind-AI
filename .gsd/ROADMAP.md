@@ -53,3 +53,9 @@ Verify privacy and read counts, move map projection off the event loop, improve 
 1. Measure cold initialization, move model loading off the API startup path and coordinate requests.
 2. Add large-map navigation, lighter rendering, a local frame benchmark and legible interface typography.
 3. Exercise routes, filters, privacy, uploads and generation. Document measurements and limitations.
+
+## Review reliability
+
+1. Compact and coalesce metadata reads, invalidate on mutations and verify isolation.
+2. Map table rows, pages and documents with source-scoped identities. Test navigation and meaningful links.
+3. Adapt the renderer to Three.Timer, then verify builds, workflows, live performance and documentation.

@@ -19,6 +19,10 @@ export function DocumentContents({ name, mode, hidden }) {
           { signal, cache: "no-store" },
         );
         const result = await response.json();
+        if (response.status === 403) {
+          if (!signal.aborted) setError("Contents available only in Private mode.");
+          return;
+        }
         if (!response.ok || result.document !== name || !Array.isArray(result.sections)) {
           throw new Error(typeof result.detail === "string" ? result.detail : "Could not load document contents.");
         }
@@ -40,7 +44,7 @@ export function DocumentContents({ name, mode, hidden }) {
   return (
     <section className="atlas-document-contents" hidden={hidden} aria-label="Document contents">
       <h3 dir="auto">{name}</h3>
-      {error ? <p role="alert">{error} Refresh the map to retry.</p>
+      {error ? <p role="alert">{error}</p>
         : !current ? <p role="status">{sections ? "No readable text was indexed." : "Reading contents…"}</p>
         : <>
           <div className="atlas-passage-controls">

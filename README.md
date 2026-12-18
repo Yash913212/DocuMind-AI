@@ -20,6 +20,12 @@ During startup the API can respond before document search is ready. Wait for
 preloads the installed local answer model with an empty prompt. See the
 [review guide](docs/local-review.md) for the low-memory option and frame test.
 
+The library starts loading alongside search readiness. Simultaneous requests
+share a single index read per workspace. Reopening the library reuses the
+per-file summary while checking permissions and conversation information again.
+See [library refresh behavior](docs/local-review.md#library-refresh-behavior)
+for the timing and storage assumptions.
+
 ### Review the website one section at a time
 
 Use two short sample files with one shared sentence and two different measurements. Keep personal information out of the demo. The links below use the local review server.
@@ -481,6 +487,8 @@ When conducting comprehensive engineering reviews across multiple equipment subs
 
 ### Map A: Interactive 3D Engineering Knowledge Graph
 
+The graph distinguishes **Source links** from **Other links**. Source links show which document, page or sheet contains an item and which indexed table section follows it. A spreadsheet can have hundreds of source links even when it has no technical relationships. Other links include component mentions, specifications, warnings and procedures. Check the source before drawing an engineering conclusion. Matching names in different files stay separate.
+
 The graph displays relationships extracted from indexed text. Select a file to limit the map and reader to that document. Small maps place related nodes around components. Larger groups spread entities over a sphere. Position is for readability. Only the connecting lines represent extracted relationships.
 
 1. Use **Previous**, **Next** or the group menu to browse up to 60 entities at a time. The total below the map covers the entire selected scope.
@@ -490,6 +498,8 @@ The graph displays relationships extracted from indexed text. Select a file to l
 
 | Node | Example |
 | --- | --- |
+| Document, page or sheet | The source containing an item |
+| Table | An indexed table section or range of rows |
 | Component | Pump or controller |
 | Specification | A pressure rating |
 | Safety warning | A caution in the manual |
@@ -943,7 +953,7 @@ DocuMind AI incorporates a domain-specialized rule and neural extraction engine 
             │
             ├──(MAINTENANCE)───►  [Entity: SOP-14 Bearing Lubrication]
             │
-            └──(CONNECTS_TO)───►  [Entity: Hydraulic Pump P1]
+            └──(CO_OCCURS)─────►  [Entity: Hydraulic Pump P1]
 ```
 
 * **Entity Types Identified**:
@@ -955,8 +965,8 @@ DocuMind AI incorporates a domain-specialized rule and neural extraction engine 
 * **Directed Relation Extraction**:
   Entities are synthesized into directed semantic triples:
   $$\langle \text{Subject}, \text{Relation}, \text{Object} \rangle \in \mathcal{E} \times \mathcal{R} \times \mathcal{E}$$
-  Where $\mathcal{R} = \{\text{HAS\_SPEC}, \text{SHOWN\_IN}, \text{HAS\_WARNING}, \text{MAINTENANCE}, \text{CONNECTS\_TO}, \text{GOVERNED\_BY}\}$.
-  These relationships are rendered dynamically in the **3D Knowledge Graph** (`Frontend/src/pages/KnowledgeMap.jsx`).
+  Where $\mathcal{R} = \{\text{HAS\_SPEC}, \text{SHOWN\_IN}, \text{HAS\_WARNING}, \text{MAINTENANCE}, \text{CO\_OCCURS}, \text{CONTAINS}, \text{NEXT\_TABLE}, \text{GOVERNED\_BY}\}$.
+  `CO_OCCURS` means two components appear in one passage. Verify physical connections in the manual. These relationships are rendered dynamically in the **3D Knowledge Graph** (`Frontend/src/pages/KnowledgeMap.jsx`).
 
 ---
 

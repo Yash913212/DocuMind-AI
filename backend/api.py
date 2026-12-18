@@ -224,12 +224,19 @@ def _start_pipeline():
 async def lifespan(app: FastAPI):
     global _pipeline_task
     ensure_runtime_storage()
-    _start_pipeline()
+    def warm_library(task):
+        if not task.cancelled() and task.result() and db_manager.embedding is not None:
+            _start_document_load(get_privacy_mode())
+
+    _start_pipeline().add_done_callback(warm_library)
     try:
         yield
     finally:
         await asyncio.shield(_pipeline_task)
         _pipeline_task = None
+        if _DOCUMENT_LOADS:
+            await asyncio.gather(*_DOCUMENT_LOADS.values(), return_exceptions=True)
+        invalidate_documents_cache()
 
 
 app = FastAPI(
@@ -775,13 +782,55 @@ class DocumentPrivacyUpdate(BaseModel):
 
 
 # ── Documents List Cache for fast UI responsiveness ──
-_DOCUMENTS_CACHE = {}  # {mode: (timestamp, result_list)}
-_DOCUMENTS_CACHE_TTL = 4.0  # seconds
+_DOCUMENTS_CACHE = {}  # mode -> (completion time, compact per-file index)
+_DOCUMENT_LOADS = {}
+_DOCUMENTS_REFRESH = 60.0
+_DOCUMENTS_MAX_AGE = 300.0
+
 
 def invalidate_documents_cache():
-    global _DOCUMENTS_CACHE
     _DOCUMENTS_CACHE.clear()
+    # Detach old reads. They cannot publish after upload, deletion or reclassification.
+    _DOCUMENT_LOADS.clear()
     clear_knowledge_graph_cache()
+
+
+async def _refresh_document_index(mode):
+    set_request_privacy_mode(mode)
+    try:
+        index = await asyncio.to_thread(_build_document_index, mode)
+        if _DOCUMENT_LOADS.get(mode) is asyncio.current_task():
+            _DOCUMENTS_CACHE[mode] = (time.monotonic(), index)
+    except Exception as exc:
+        logger.warning("Library refresh failed (%s)", type(exc).__name__)
+        raise StorageOperationError("Could not load document index") from exc
+    finally:
+        if _DOCUMENT_LOADS.get(mode) is asyncio.current_task():
+            _DOCUMENT_LOADS.pop(mode)
+
+
+def _start_document_load(mode):
+    task = _DOCUMENT_LOADS.get(mode)
+    if task is None:
+        task = asyncio.create_task(_refresh_document_index(mode))
+        _DOCUMENT_LOADS[mode] = task
+        # A background refresh may have no waiting HTTP client.
+        task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+    return task
+
+
+async def _document_index(mode):
+    while True:
+        cached = _DOCUMENTS_CACHE.get(mode)
+        if cached:
+            age = time.monotonic() - cached[0]
+            if age < _DOCUMENTS_MAX_AGE:
+                if age >= _DOCUMENTS_REFRESH:
+                    _start_document_load(mode)
+                return cached[1]
+        # Concurrent clients share the read. A disconnect cannot cancel it.
+        await asyncio.shield(_start_document_load(mode))
+        # Recheck in case a concurrent mutation invalidated the completed read.
 
 
 @app.post("/documents/{name}/privacy")
@@ -815,15 +864,13 @@ async def list_documents(mode: Optional[str] = None):
     if mode and mode != active_mode:
         raise HTTPException(409, "Workspace mode changed. Refresh the document library.")
 
-    # Check fast memory cache
-    now = time.time()
-    if active_mode in _DOCUMENTS_CACHE:
-        cached_time, cached_data = _DOCUMENTS_CACHE[active_mode]
-        if now - cached_time < _DOCUMENTS_CACHE_TTL:
-            return cached_data
+    index = await _document_index(active_mode)
+    return await asyncio.to_thread(_enrich_document_index, index, active_mode)
 
-    metadatas = await asyncio.to_thread(db_manager.get_all_documents_metadata)
 
+def _build_document_index(active_mode):
+    metadatas = db_manager.get_all_documents_metadata()
+    allowed = set(get_documents_for_mode(active_mode))
     docs = {}
     for meta in metadatas:
         if not meta:
@@ -834,7 +881,7 @@ async def list_documents(mode: Optional[str] = None):
 
         name = os.path.basename(source)
         # Exclude documents that do not belong to the active mode!
-        if not is_document_allowed_in_current_mode(name, active_mode):
+        if name not in allowed:
             continue
 
         if name not in docs:
@@ -855,7 +902,7 @@ async def list_documents(mode: Optional[str] = None):
                 "visual_indexed": False,
                 "multimodal_ready": False,
                 "chunk_types": set(),
-                "privacy_mode": get_file_privacy(name),
+                "privacy_mode": active_mode,
             }
 
         if "visual_analysis_enabled" in meta:
@@ -877,9 +924,7 @@ async def list_documents(mode: Optional[str] = None):
         elif chunk_type == "visual_page":
             docs[name]["visual_pages"] += 1
 
-    conv_stats = get_document_conversation_stats(active_mode)
-
-    # Enrich with file stats and processing status
+    # Collapse chunk metadata before caching it.
     for name, info in docs.items():
         info["pages"] = len(info["pages"])
         info["text_indexed"] = "text" in info["chunk_types"]
@@ -888,6 +933,15 @@ async def list_documents(mode: Optional[str] = None):
         info["multimodal_ready"] = info["text_indexed"] and (info["tables_indexed"] or info["visual_indexed"])
         info["chunk_types"] = list(info["chunk_types"])  # Convert set to list for JSON
 
+    return docs
+
+
+def _enrich_document_index(index, active_mode):
+    # Never serve cached permissions, conversation excerpts or file stats.
+    allowed = set(get_documents_for_mode(active_mode))
+    conv_stats = get_document_conversation_stats(active_mode)
+    docs = {name: dict(info) for name, info in index.items() if name in allowed}
+    for name, info in docs.items():
         d_stat = conv_stats.get(name, {})
         info["conversation_count"] = d_stat.get("session_count", 0)
         info["total_queries"] = d_stat.get("total_queries", 0)
@@ -903,9 +957,7 @@ async def list_documents(mode: Optional[str] = None):
             ).isoformat()
             info["type"] = os.path.splitext(name)[1].lower()
 
-    result = list(docs.values())
-    _DOCUMENTS_CACHE[active_mode] = (now, result)
-    return result
+    return list(docs.values())
 
 
 @app.get("/ocr/languages")
@@ -1276,11 +1328,11 @@ async def get_knowledge_graph(document: Optional[str] = None, privacy_mode: Opti
     # would reject unrelated safe files whenever a legacy record was restricted.
     try:
         return await generate_knowledge_graph(document)
-    except SensitiveContentError:
+    except (SensitiveContentError, StorageOperationError):
         raise
     except Exception as e:
-        logger.error(f"Error generating knowledge graph: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("Error generating knowledge graph")
+        raise HTTPException(status_code=500, detail="Could not build the knowledge map.") from e
 
 
 # ── NLP Intelligence Analysis Endpoint ──

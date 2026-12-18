@@ -27,6 +27,8 @@ import {
   Box,
   Route,
   FileText,
+  Table2,
+  Layers,
   Upload,
   Compass,
   Lock,
@@ -44,6 +46,10 @@ const CLUSTER_COLORS = [
 ];
 
 const NODE_TYPE_CONFIG = {
+  Document: { color: "#ed483e", label: "Document", icon: FileText, radius: 0.15 },
+  Sheet: { color: "#f99769", label: "Sheet", icon: Layers, radius: 0.12 },
+  Page: { color: "#f99769", label: "Page", icon: Layers, radius: 0.12 },
+  table: { color: "#bed8e6", label: "Table", icon: Table2, radius: 0.085 },
   component: {
     color: "#c0c0c0", // Silver
     label: "Component",
@@ -561,7 +567,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
   const isEmbedding = viewMode === "embeddings";
   // Changing scope unmounts this workbench and cancels its in-flight reads.
   useEffect(() => {
-    if (!isEmbedding) return;
+    if (!isEmbedding || graphError === "restricted") return;
     const controller = new AbortController();
     const fetchMap = async () => {
       const signal = controller.signal;
@@ -587,7 +593,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
     };
     void fetchMap();
     return () => controller.abort();
-  }, [query, isEmbedding]);
+  }, [query, isEmbedding, graphError]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -595,6 +601,10 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
       const signal = controller.signal;
       try {
         const res = await fetch(`${API_BASE}/knowledge-graph?${query}`, { signal, cache: "no-store" });
+        if (res.status === 403) {
+          if (!signal.aborted) setGraphError("restricted");
+          return;
+        }
         if (!res.ok) throw new Error("Graph unavailable");
         const data = await res.json();
         if (!Array.isArray(data.nodes) || !Array.isArray(data.edges))
@@ -714,7 +724,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
 
     // Append connected specifications and warnings
     if (selectedNodeRelationships.length > 0) {
-      content += `### Connected Engineering Elements:\n`;
+      content += `### Related sources and entities:\n`;
       selectedNodeRelationships.forEach((rel) => {
         content += `- **${rel.label}**: ${rel.targetNode.label} (${rel.targetNode.type})\n`;
       });
@@ -723,8 +733,10 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
     openInspector(content);
   };
 
-  const loading = isEmbedding ? embeddingLoading : isLoading;
-  const error = isEmbedding ? embeddingError : graphError;
+  const restricted = graphError === "restricted";
+  const loading = !restricted && (isEmbedding ? embeddingLoading : isLoading);
+  const error = restricted ? "This file was flagged as sensitive. Use Private mode and upload it there to inspect its contents."
+    : isEmbedding ? embeddingError : graphError;
   const empty = isEmbedding
     ? embeddingData.points.length === 0
     : allNodes.length === 0;
@@ -737,10 +749,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
   const sourceCount = new Set(
     graphData.nodes.map((node) => node.document).filter(Boolean),
   ).size;
-  const types = [...new Set([
-    ...(graphData.passage_count ? [] : Object.keys(NODE_TYPE_CONFIG)),
-    ...allNodes.map((node) => node.type),
-  ])];
+  const types = [...new Set(allNodes.map(node => node.type))];
   const visibleCount = isEmbedding ? embeddingData.points.length : displayedNodes.length;
   const unit = isEmbedding ? (visibleCount === 1 ? "CHUNK" : "CHUNKS")
     : visibleCount === 1 ? "ENTITY" : "ENTITIES";
@@ -771,7 +780,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
             </span>
           </div>
           {(isEmbedding ? embeddingData.restricted : graphData.restricted) && (
-            <p role="status">Restricted documents are hidden. Use Private mode to work with sensitive records.</p>
+            <p className="atlas-restricted" role="status">Restricted documents are hidden. Use Private mode to work with sensitive records.</p>
           )}
           {!isEmbedding && (
             <div className="atlas-tools">
@@ -880,7 +889,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                   {loading
                     ? "01 / READING YOUR SOURCES"
                     : error
-                      ? "CONNECTION PENDING"
+                      ? restricted ? "PRIVATE MODE REQUIRED" : "CONNECTION PENDING"
                       : noMatches
                         ? "REFINE YOUR VIEW"
                         : "A NEW FIELD OF DISCOVERY"}
@@ -889,7 +898,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                   {loading
                     ? "Connecting the details."
                     : error
-                      ? "Your atlas is waiting."
+                      ? restricted ? "Protected document" : "Your atlas is waiting."
                       : noMatches
                         ? "No entities in this view."
                         : documentName ? "No connections found." : "One source. Many connections."}
@@ -898,7 +907,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                   {loading
                     ? "Reading the knowledge extracted from your indexed documents."
                     : error
-                      ? isEmbedding
+                      ? isEmbedding && !restricted
                         ? "Connect the backend to load your document embeddings."
                         : error
                       : noMatches
@@ -912,7 +921,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                       Clear filters <X size={14} />
                     </button>
                   ) : (
-                    !loading && (error || !documentName) && (
+                    !restricted && !loading && (error || !documentName) && (
                       <>
                         <button
                           className="atlas-primary"
@@ -1068,7 +1077,9 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                 ? "SEMANTIC PROXIMITY ≠ A VERIFIED RELATIONSHIP"
                 : graphData.passage_count
                   ? `SHOWING ${graphData.nodes.length - 1} OF ${graphData.passage_count} PASSAGES`
-                  : documentName ? "CONNECTIONS FROM THIS DOCUMENT" : "CONNECTIONS EXTRACTED FROM YOUR DOCUMENTS"}
+                  : graphData.structure_count
+                    ? "Source links show containment and table order. Select a node to see the evidence."
+                    : documentName ? "CONNECTIONS FROM THIS DOCUMENT" : "CONNECTIONS EXTRACTED FROM YOUR DOCUMENTS"}
             </span>
             <span>
               {viewMode === "atlas" && !empty && !error
@@ -1120,9 +1131,9 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                 <div>
                   <dt>LOCATION</dt>
                   <dd>
-                    {selectedNode.page
+                    {selectedNode.source_anchor || (selectedNode.page
                       ? `Page ${selectedNode.page}`
-                      : "Not supplied"}
+                      : "Not supplied")}
                   </dd>
                 </div>
               </dl>
@@ -1206,7 +1217,10 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
         <div className="atlas-totals">
           {[
             ["Entities", graphData.nodes.length],
-            ["Relationships", graphData.edges.length],
+            ...(graphData.structure_count ? [
+              ["Source links", graphData.structure_count],
+              ["Other links", graphData.edges.length - graphData.structure_count],
+            ] : [["Relationships", graphData.edges.length]]),
             ["Source documents", documentName ? 1 : sourceCount],
           ].map(([label, count]) => (
             <div key={label}>

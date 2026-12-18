@@ -270,8 +270,7 @@ class PGVectorStore:
             rows = session.query(DocumentModel.metadata_json).all()
             return [row[0] or {} for row in rows]
         except Exception as e:
-            logger.error(f"Error fetching metadata from pgvector: {e}")
-            return []
+            raise RuntimeError("Unable to retrieve pgvector metadata") from e
         finally:
             session.close()
 
@@ -292,8 +291,7 @@ class PGVectorStore:
                 for row in rows
             ]
         except Exception as e:
-            logger.error(f"Error fetching all chunks from pgvector: {e}")
-            return []
+            raise RuntimeError("Unable to retrieve pgvector chunks") from e
         finally:
             session.close()
 

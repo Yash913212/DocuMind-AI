@@ -8,10 +8,11 @@ relationships:
 - COMPONENT → SHOWN_IN → Figure / Wiring Diagram
 - COMPONENT → HAS_WARNING → Safety Warning
 - COMPONENT → MAINTENANCE → Maintenance Procedure
-- COMPONENT → CONNECTS_TO → Connected Component
-- ENTITY → ON_PAGE → Document Page Citation
+- COMPONENT → CO_OCCURS → Component in the same passage
+- DOCUMENT → CONTAINS → Page or sheet → CONTAINS → Source item
 """
 
+from collections import defaultdict
 import json
 import asyncio
 
@@ -40,10 +41,40 @@ def clear_knowledge_graph_cache():
 
 
 def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
-    """Fast deterministic extraction of components, specs, warnings, and figures from chunks."""
+    """Keep identically named components in different source files separate."""
+    sources = defaultdict(list)
+    for chunk in chunks:
+        meta = chunk.get("metadata") or {}
+        name = ntpath.basename(meta.get("source") or meta.get("document_name") or "")
+        sources[name].append(chunk)
+
+    graph = {"nodes": [], "edges": []}
+    for number, (name, rows) in enumerate(sorted(sources.items())):
+        part = _extract_source(rows)
+        if not part["nodes"] and len(sources) > 1 and name:
+            part = passage_graph(name, rows)
+        prefix = f"file-{number}:"
+        for node in part["nodes"]:
+            graph["nodes"].append({**node, "id": prefix + node["id"]})
+        for edge in part["edges"]:
+            graph["edges"].append({**edge, "source": prefix + edge["source"],
+                                   "target": prefix + edge["target"]})
+    return graph
+
+
+def _source_order(chunk):
+    meta = chunk.get("metadata") or {}
+    return tuple(value if isinstance(value, int) else -1
+                 for value in (meta.get("page"), meta.get("row_start"), meta.get("chunk_index")))
+
+
+def _extract_source(chunks):
     nodes = []
     edges = []
     seen_node_ids = set()
+    seen_edges = set()
+    table_counts = defaultdict(int)
+    previous_table = {}
 
     def add_node(nid: str, label: str, ntype: str, page: Optional[int], doc: str, details: str):
         if nid not in seen_node_ids:
@@ -58,7 +89,9 @@ def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
             })
 
     def add_edge(src: str, tgt: str, rel: str, label: str):
-        if src in seen_node_ids and tgt in seen_node_ids:
+        key = (src, tgt, rel)
+        if src != tgt and key not in seen_edges and src in seen_node_ids and tgt in seen_node_ids:
+            seen_edges.add(key)
             edges.append({
                 "source": src,
                 "target": tgt,
@@ -90,12 +123,13 @@ def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
         re.IGNORECASE
     )
 
-    for chunk in chunks:
+    for chunk in sorted(chunks, key=_source_order):
         content = chunk.get("content", "")
         meta = chunk.get("metadata", {})
         doc = ntpath.basename(meta.get("source") or meta.get("document_name") or "")
         page_raw = meta.get("page")
-        page = (page_raw + 1) if isinstance(page_raw, int) else 1
+        page = page_raw + 1 if isinstance(page_raw, int) and page_raw >= 0 else None
+        first_new = len(nodes)
         ct = meta.get("chunk_type", "text")
 
         current_comps = []
@@ -110,14 +144,14 @@ def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
             }:
                 continue
             cid = f"comp-{re.sub(r'[^a-zA-Z0-9]', '-', comp_name.lower())}"
-            add_node(cid, comp_name, "component", page, doc, f"Technical component referenced on Page {page}")
+            add_node(cid, comp_name, "component", page, doc, f"Technical component referenced on page {page}" if page else "Technical component in this source")
             if cid not in current_comps:
                 current_comps.append(cid)
 
         # Co-occurrence connection between components in the same chunk
         if len(current_comps) >= 2:
             for idx_c in range(len(current_comps) - 1):
-                add_edge(current_comps[idx_c], current_comps[idx_c + 1], "CONNECTS_TO", "System Loop")
+                add_edge(current_comps[idx_c], current_comps[idx_c + 1], "CO_OCCURS", "Mentioned together")
 
         # Find engineering standards
         for m in standards_pat.finditer(content):
@@ -126,19 +160,30 @@ def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
             add_node(sid, std_name, "standard", page, doc, f"Regulatory engineering standard: {std_name}")
             for cid in current_comps:
                 add_edge(cid, sid, "GOVERNED_BY", "Compliance Standard")
-            current_comps.append(cid)
 
-        # If table, add table figure/spec node
+        # Table sections link only within the same document and sheet/page.
         if ct == "table":
-            table_title = meta.get("table_title") or f"Table (Page {page})"
-            tid = f"table-{page}-{len(nodes)}"
-            add_node(tid, table_title, "figure", page, doc, content[:200])
+            section = (meta.get("sheet_name"), page)
+            table_counts[section] += 1
+            ordinal = table_counts[section]
+            title = meta.get("table_title") or "Table"
+            if meta.get("row_start") and meta.get("row_end"):
+                label = f"Rows {meta['row_start']}–{meta['row_end']}"
+            else:
+                label = f"{ordinal} · {title}"
+            tid = f"table-{len(nodes)}"
+            add_node(tid, label, "table", page, doc, content[:300])
+            order = _source_order(chunk)
+            previous = previous_table.get(section)
+            if previous and previous[0] < order:
+                add_edge(previous[1], tid, "NEXT_TABLE", "Next table in source order")
+            previous_table[section] = (order, tid)
             for cid in current_comps:
-                add_edge(cid, tid, "SHOWN_IN", "Referenced in Table")
+                add_edge(cid, tid, "SHOWN_IN", "Referenced in table")
 
         # If figure chunk
         if ct == "figure":
-            fig_id = meta.get("figure_id") or f"Figure (Page {page})"
+            fig_id = meta.get("figure_id") or (f"Figure (Page {page})" if page else "Figure")
             fid = f"fig-{page}-{len(nodes)}"
             add_node(fid, fig_id, "figure", page, doc, content[:200])
             for cid in current_comps:
@@ -149,7 +194,7 @@ def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
             spec_name = m.group(1).strip().title()
             spec_val = m.group(2).strip()
             if len(spec_name) < 25:
-                sid = f"spec-{re.sub(r'[^a-zA-Z0-9]', '-', spec_name.lower())}"
+                sid = f"spec-{spec_name.casefold()}-{spec_val.casefold()}"
                 add_node(sid, f"{spec_name}: {spec_val}", "specification", page, doc, f"Measurement spec: {spec_val}")
                 for cid in current_comps:
                     add_edge(cid, sid, "HAS_SPEC", "Rated Value")
@@ -171,6 +216,24 @@ def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
             add_node(pid, label, "procedure", page, doc, proc_text)
             for cid in current_comps:
                 add_edge(cid, pid, "MAINTENANCE", "Procedure")
+
+        # These edges express provenance, never an inferred technical dependency.
+        new_nodes = nodes[first_new:]
+        if not new_nodes or not doc:
+            continue
+        add_node("document", doc, "Document", None, doc, "Indexed source document")
+        parent = "document"
+        location = doc
+        sheet = meta.get("sheet_name")
+        if sheet or page:
+            is_sheet = bool(sheet) or doc.lower().endswith(".xlsx")
+            location = f"Sheet {sheet or page}" if is_sheet else f"Page {page}"
+            parent = f"location-{location}"
+            add_node(parent, location, "Sheet" if is_sheet else "Page", page, doc, f"{location} · {doc}")
+            add_edge("document", parent, "CONTAINS", "Contains sheet" if is_sheet else "Contains page")
+        for node in new_nodes:
+            node["source_anchor"] = meta.get("source_anchor") or location
+            add_edge(parent, node["id"], "CONTAINS", "Contains")
 
     return {"nodes": nodes, "edges": edges}
 
@@ -194,7 +257,7 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
         chunks = [row for row in chunks if belongs_to(document_name, row.get("metadata") or {})]
     else:
         # Get all chunks across all documents
-        chunks_dict = await asyncio.to_thread(db_manager.get_all_with_embeddings)
+        chunks_dict = await asyncio.to_thread(db_manager.get_all_with_embeddings, include_embeddings=False)
         restricted = chunks_dict.get("restricted", False)
         metadatas = chunks_dict.get("metadatas", [])
         documents = chunks_dict.get("documents", [])
@@ -209,10 +272,13 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
         return {"nodes": [], "edges": [], "restricted": restricted}
 
     # Step 1: Heuristic extraction
-    graph = _extract_entities_heuristically(chunks)
+    graph = await asyncio.to_thread(_extract_entities_heuristically, chunks)
 
     # If heuristic found too few nodes (< 5), enrich with LLM extraction on first chunks
-    if len(graph.get("nodes", [])) < 6 and chunks:
+    source_names = {ntpath.basename(meta.get("source") or meta.get("document_name") or "")
+                    for row in chunks if (meta := row.get("metadata"))}
+    technical_nodes = sum(node["type"] not in ("Document", "Sheet", "Page") for node in graph["nodes"])
+    if technical_nodes < 6 and chunks and len(source_names) <= 1:
         try:
             llm = create_llm_instance()
             sample_text = "\n\n".join(c.get("content", "")[:1000] for c in chunks[:4])
@@ -250,7 +316,8 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
                     # Merge nodes and edges
                     existing_ids = {n["id"] for n in graph["nodes"]}
                     for n in llm_graph.get("nodes", []):
-                        if n.get("id") and n["id"] not in existing_ids:
+                        if isinstance(n.get("id"), str) and n["id"] not in existing_ids and isinstance(n.get("label"), str):
+                            n["document"] = document_name or next(iter(source_names), "")
                             existing_ids.add(n["id"])
                             graph["nodes"].append(n)
                     for e in llm_graph.get("edges", []):
@@ -267,6 +334,8 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
         # extractor omits it or supplies a different filename.
         for node in graph["nodes"]:
             node["document"] = document_name
+    graph["structure_count"] = sum(edge.get("relationship") in ("CONTAINS", "NEXT_TABLE")
+                                   for edge in graph["edges"])
     graph["restricted"] = restricted
     cache[cache_key] = graph
     return graph
