@@ -41,3 +41,9 @@ Verify privacy and read counts, move map projection off the event loop, improve 
 1. Reuse mode-checked single-file text and projection filters.
 2. Wire the selector into all four atlas views and the source panel.
 3. Verify file isolation, 3D switching, and full library reset with synthetic files and regression checks.
+
+## Contained map labels and motion review
+
+1. Check the public and workspace routes for text overflow, hover and motion problems.
+2. Contain long labels and simplify hover behavior. Bound entrance effects and verify rotation, selection and reduced motion.
+3. Update review steps and code descriptions, test and verify the live build.

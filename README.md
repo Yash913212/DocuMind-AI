@@ -15,6 +15,24 @@ services. The backend listens on `127.0.0.1:9000`. Use this address for
 `NEXT_PUBLIC_API_BASE_URL` in `Frontend/.env.local` and rebuild after changes.
 The development instructions below use port 3000 for the frontend.
 
+### Review the website one section at a time
+
+Use two short sample files with one shared sentence and two different measurements. Keep personal information out of the demo. The links below use the local review server.
+
+| Step | Page | What to check |
+| --- | --- | --- |
+| 1 | [Landing page](http://127.0.0.1:3100/) | Skip the intro or follow the book as you scroll. Try Pause motion and open the workspace. |
+| 2 | [Overview](http://127.0.0.1:3100/workspace/overview) | Select a journey stage and check its explanation and destination. |
+| 3 | [Document library](http://127.0.0.1:3100/workspace/documents) | Upload both samples and wait for indexing. Check the file names and passage counts. |
+| 4 | [Chat](http://127.0.0.1:3100/workspace/chat) | Choose one file, ask about its measurement and open the citation. |
+| 5 | [Revision comparison](http://127.0.0.1:3100/workspace/revision-comparison) | Find the shared sentence and check the two measurements side by side. |
+| 6 | [Knowledge map](http://127.0.0.1:3100/workspace/knowledge-map) | Select each file in turn. Check the text and graph, then test hovering and selecting a point in 3D. |
+| 7 | [Generate questions](http://127.0.0.1:3100/workspace/question-generator) | Generate a question from one sample and check the answer against the source. |
+| 8 | [Architecture](http://127.0.0.1:3100/workspace/architecture) | Follow the pipeline stages and check the configured services. |
+| 9 | [Privacy](http://127.0.0.1:3100/privacy) and [Terms](http://127.0.0.1:3100/terms) | Check the operating assumptions before demonstrating Private mode. |
+
+For a repeatable Normal and Private mode check, run `npm run review:smoke` from the repository root. It uses an isolated library and synthetic documents.
+
 ## Large document uploads
 
 The backend accepts files up to 50 MB by default (`MAX_UPLOAD_MB`), including
@@ -265,7 +283,7 @@ Unlike conventional Retrieval-Augmented Generation (RAG) pipelines that strip la
 3. [Persistent Multi-Session Chat & History Drawer](#-persistent-multi-session-chat--history-drawer)
 4. [Executive Multi-Conversation Intelligence Summarizer](#-executive-multi-conversation-intelligence-summarizer)
 5. [Interactive 3D Visual Maps & Representations](#-interactive-3d-visual-maps--representations)
-   - [Map A: 3D Engineering Knowledge Graph (Force-Directed Entity Network)](#map-a-interactive-3d-engineering-knowledge-graph)
+   - [Map A: 3D Engineering Knowledge Graph](#map-a-interactive-3d-engineering-knowledge-graph)
    - [Map B: 3D Semantic Embedding Atlas (PCA & K-Means Latent Space)](#map-b-3d-semantic-embedding-atlas)
    - [Comparative Map: Latent Clustering vs. Relational Graph](#comparative-map-latent-clustering-vs-relational-graph)
 6. [Document Version Comparison & Change Detection](#-document-version-comparison--change-detection)
@@ -347,7 +365,7 @@ DocuMind AI addresses these problems with page-aware extraction, source-linked a
 | **Persistent Multi-Session Chat** | **Implemented** | Client-side persistent session storage (`chatSessionStore.js`) with isolated session histories, real-time search, dynamic renaming, and state preservation. |
 | **Executive Cross-Session Summarizer** | **Implemented** | Comprehensive 3-tab multi-session intelligence synthesizer (`ConversationSummaryModal.jsx`) generating executive briefings, action checklists, and engineering parameters across all past chats. |
 | **Document Version Comparison & History** | **Implemented** | Source-based matching portions, different passages, unmatched content, and full indexed contents side by side, with page references and mode-scoped history. |
-| **Interactive 3D Knowledge Graph** | **Implemented** | 3D force-directed network connecting components, specifications, figures, warnings, and procedures with relationship traversal. |
+| **Interactive 3D Knowledge Graph** | **Implemented** | 3D network connecting components, specifications, figures, warnings, and procedures with relationship traversal. |
 | **3D Semantic Embedding Atlas** | **Implemented** | Interactive Three.js point cloud projecting 384D MiniLM embeddings into 3D Cartesian coordinates via PCA and K-Means. |
 | **Dual Operating Modes (Normal / Private)** | **Implemented** | Private Mode uses local ChromaDB and local Ollama, disables cloud inference fallbacks, and reports when Ollama is unavailable. Network isolation at the operating-system level is not provided. |
 | **Air-Gapped Vault Transition (HUD)** | **Implemented** | Immersive cybersecurity transition overlay (`PrivacyTransitionHUD.jsx`) with live encryption cipher stream, frequency waveform visualizer, and Web Audio sound telemetry. |
@@ -448,117 +466,43 @@ When conducting comprehensive engineering reviews across multiple equipment subs
 
 ## 🗺️ Interactive 3D Visual Maps & Representations
 
-Open **Knowledge map** and use **All documents** to choose a file. The selection applies to Connection atlas, 3D space, Embedding atlas and Entity index. Read the selected file in **Document contents**, or select a node and use **Show contents** to return to the same passage. Choose **All documents** again to restore the library map.
+### How to explore a document
 
-If the extractor finds no entities, the map connects the file to its first 24 indexed passages with **Contains** links. Every passage remains available in the reader.
-
-DocuMind AI features two distinct 3D visual representations powered by **Three.js**, **React Three Fiber**, and **WebGL**. A toggle in the Knowledge Map header allows instant switching between both paradigms.
-
-```
-       ┌─────────────────────────────────────────────────────────────┐
-       │             DocuMind AI 3D Visualizations Header            │
-       └──────────────────────────────┬──────────────────────────────┘
-                                      │
-                 ┌────────────────────┴────────────────────┐
-                 ▼                                         ▼
-   🕸️ 3D Engineering Knowledge Graph         🧭 3D Semantic Embedding Atlas
-  (Explicit Entity-Relationship Network)     (PCA & K-Means Latent Space Map)
-  • Explicit directed edges                  • Unsupervised vector clustering
-  • Components, specs, warnings, figures     • 384D MiniLM ──► PCA 3D Cartesian
-  • Click-to-traverse relationships          • 5 K-Means clusters with AI titles
-  • Interactive inspection drawer            • Bloom lighting & density cloud
-```
-
----
+1. Open [Knowledge map](http://127.0.0.1:3100/workspace/knowledge-map). **All documents** shows the current workspace. Select a filename to filter all four views.
+2. Use **Connection atlas** to follow links or **Entity index** to search a list. Long names wrap within cards and may be shortened to two lines. Select a card for its full name and source details.
+3. In **Document contents**, choose a passage or use the arrows. **Inspect source** opens the indexed text and, when available, the corresponding PDF page. On narrow screens the source panel sits below the map.
+4. Choose **3D space** or **Embedding atlas**, then **Enter 3D view**. Drag to rotate and scroll over the active canvas to zoom. Hover highlights a target. Select it to read the details.
+5. Switch documents to clear the previous selection, inspector, search and exploration trail. The selected view stays active. Choose **All documents** to return to the library map.
 
 ### Map A: Interactive 3D Engineering Knowledge Graph
 
-The **Engineering Knowledge Graph** (`backend/knowledge_graph.py` & `Frontend/src/pages/KnowledgeMap.jsx`) models explicit, directed dependencies between verified engineering entities:
+The graph displays relationships extracted from indexed text. Components occupy an inner ring. Related nodes appear around them. Selecting an entity focuses the camera and lists its connections in the source panel. Use **Show contents** to return to the passage you were reading.
 
-```
-                                  [Drive Motor M1]
-                                 (Component: Silver)
-                                         │
-        ┌──────────────────┬─────────────┼─────────────┬──────────────────┐
-        │                  │             │             │                  │
-     HAS_SPEC           HAS_SPEC      SHOWN_IN     HAS_WARNING       MAINTENANCE
-        │                  │             │             │                  │
-        ▼                  ▼             ▼             ▼                  ▼
- [Rated Voltage:    [Max Temp:     [Figure 4.2:    [DANGER: High     [SOP-14: Bearing
-    400V AC]           90°C]      Wiring Diagram]  Voltage Residual]   Lubrication]
- (Spec: Graphite)   (Spec: Graphite) (Figure: Silver) (Warning: Red)   (Procedure: Silver Dim)
-        │                                                                 │
-    CONNECTS_TO                                                      CONNECTS_TO
-        ▼                                                                 ▼
- [Hydraulic Pump P1] ──────────────── CONNECTS_TO ──────────────► [Relief Valve V2]
-```
+| Node | Example |
+| --- | --- |
+| Component | Pump or controller |
+| Specification | A pressure rating |
+| Safety warning | A caution in the manual |
+| Figure | A wiring diagram |
+| Procedure | An inspection instruction |
 
-#### Node Classification & Visual Encoding
-* ⚪ **Components (`#C0C0C0` - Silver, Radius: 0.12)**: Physical machinery, actuators, motors, pumps, valves, relays, controllers.
-* ⚫ **Specifications (`#8F8F8F` - Graphite Light, Radius: 0.08)**: Operating thresholds, continuous voltages, pressure ratings, flow rates, tolerances.
-* 🔴 **Safety Warnings (`#E10600` - Signal Red, Radius: 0.10)**: Safety alerts, caution notes, high-voltage warnings, PPE requirements.
-* ⚪ **Figures & Schematics (`#C0C0C0` - Silver, Radius: 0.09)**: Terminal wiring diagrams, hydraulic P&IDs, exploded assembly drawings.
-* ⚪ **Procedures & SOPs (`#A8A8A8` - Silver Dim, Radius: 0.08)**: Step-by-step maintenance procedures, calibration protocols, inspection SOPs.
-
-#### Verified Navigation Case Study
-1. Technician selects **Drive Motor M1** in the 3D canvas.
-2. The motor mesh illuminates with an active halo ring; non-connected nodes dim.
-3. The right-hand **Entity Relationship Drawer** displays:
-   - Component details & operational status (`Operational`).
-   - `HAS_SPEC` ──► **Rated Voltage: 400V AC** (Page 3).
-   - `HAS_SPEC` ──► **Max Temperature: 90°C** (Page 4).
-   - `SHOWN_IN` ──► **Figure 4.2: Terminal Wiring Diagram** (Page 5).
-   - `HAS_WARNING` ──► **DANGER: High Voltage Residual** (Page 3).
-   - `MAINTENANCE` ──► **SOP-14: Bearing Lubrication** (Page 9).
-   - `CONNECTS_TO` ──► **Hydraulic Pump P1** (Page 4).
-4. Clicking **Figure 4.2: Terminal Wiring Diagram** smoothly focuses on the diagram entity and allows opening the full-resolution page image in the Document Inspector.
-
----
+If a selected document has no extracted entities, the map connects the file to its first 24 indexed passages with **Contains** links. The reader still lists every indexed passage. Check the original source before relying on an extracted relationship.
 
 ### Map B: 3D Semantic Embedding Atlas
 
-The **Semantic Embedding Atlas** (`/map` endpoint & `Frontend/src/pages/KnowledgeMap.jsx`) visualizes the latent geometric space of document chunks:
+Each point represents an indexed passage. The backend filters the vectors to the selected document before projecting them into three dimensions with PCA. K-means uses up to five groups, depending on the number of distinct vectors. A single vector or a set of identical vectors appears at the origin.
 
-```
-  ChromaDB Chunks           PCA Dimensionality Reduction           K-Means Clustering
- ┌────────────────┐          ┌──────────────────────┐           ┌────────────────────┐
- │  384-dim Dense │ ───────► │  sklearn.PCA         │ ────────► │  sklearn.KMeans    │
- │  Vectors       │          │  (3D Cartesian X,Y,Z)│           │  (k=5 Clusters)    │
- │  (MiniLM-L6-v2)│          │  [-2.1, 1.4, 0.8]    │           │  Cluster Labels    │
- └────────────────┘          └──────────────────────┘           └────────────────────┘
-                                                                           │
-                                                                           ▼
-                                                                 LLM Cluster Summarizer
-                                                                ┌────────────────────┐
-                                                                │  "Hydraulic Loops" │
-                                                                │  "Thermal Ratings" │
-                                                                │  "Safety Hazards"  │
-                                                                └────────────────────┘
-```
-
-#### Visual Pipeline & Features
-* **Dimensionality Reduction**: Projects 384-dimensional dense vectors to 3D Cartesian coordinates $(x, y, z)$ using Principal Component Analysis (PCA).
-* **Unsupervised Clustering**: Groups chunks using K-Means clustering ($k=5$), assigning distinct aesthetic colors:
-  * Cluster 0: `#E10600` (Signal Red)
-  * Cluster 1: `#C0C0C0` (Silver)
-  * Cluster 2: `#8F8F8F` (Graphite Light)
-  * Cluster 3: `#E10600` (Signal Red)
-  * Cluster 4: `#A8A8A8` (Silver Dim)
-* **LLM Cluster Naming**: The backend samples chunks from each cluster and prompts the LLM to generate descriptive 2-4 word engineering titles (e.g., *"Hydraulic System Pressure"*, *"Electrical Terminal Wiring"*).
-* **Instanced 3D Rendering**: Employs Three.js `instancedMesh` with Bloom post-processing (`@react-three/postprocessing`) to render thousands of chunks at 60 FPS.
-* **Interactive Tooltip**: Hovering over any point displays its PCA coordinates, source filename, and text preview. Clicking inspects the chunk in the Document Inspector drawer.
-
----
+Use the cluster buttons to highlight groups. Labels use a representative filename. Select a point to inspect its text. Points that appear close together may cover similar topics. Their distance alone cannot establish a factual connection.
 
 ### Comparative Map: Latent Clustering vs. Relational Graph
 
 | Architectural Dimension | 🧭 3D Semantic Embedding Atlas | 🕸️ 3D Engineering Knowledge Graph |
 |:---|:---|:---|
 | **Underlying Mathematics** | Unsupervised linear projection (PCA) of dense embeddings | Structured graph topology $\mathcal{G} = (\mathcal{V}, \mathcal{E})$ with typed relations |
-| **Edge Semantics** | Implicit (spatial proximity based on cosine similarity) | Explicit directed edges (`HAS_SPEC`, `SHOWN_IN`, `MAINTENANCE`) |
-| **Node Granularity** | Document text/table chunks (200-500 tokens) | Extracted engineering entities (components, ratings, warnings, SOPs) |
+| **Edge Semantics** | Projected vector proximity | Explicit directed edges (`HAS_SPEC`, `SHOWN_IN`, `MAINTENANCE`) |
+| **Node Granularity** | Indexed text and table passages | Extracted engineering entities (components, ratings, warnings, SOPs) |
 | **Primary Use Case** | Broad corpus exploration, finding topical thematic groupings | Operational equipment navigation, maintenance troubleshooting |
-| **Physics Simulation** | Static 3D Cartesian coordinates from PCA | Dynamic force-directed spring simulation with radial clustering |
+| **Layout** | Static 3D Cartesian coordinates from PCA | Component-centered placement with camera focus |
 
 ---
 
@@ -650,7 +594,7 @@ font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
              "Helvetica Neue", Helvetica, Arial, sans-serif;
 ```
 * **Display Headlines**: SF Pro Display, tracking `-0.025em`, high-contrast moonlit silver (`#FFFFFF` to `#C0C0C0`).
-* **Body & Technical Copy**: SF Pro Text, optimized for micro-legibility at 13px–15px across complex engineering tables and schematics.
+* Body text uses the available system font. The map uses compact labels of at least 10px and 14px passage text.
 * **Monospace Data Elements**: SF Mono / JetBrains Mono for alphanumeric part numbers, tolerances (`±0.05 mm`), and coordinates.
 
 ### 2. Curated Color Architecture
@@ -658,11 +602,12 @@ font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
 * ⚪ **Moonlit Silver (`#C0C0C0` / `#A8A8A8`)**: Refined borders (`rgba(192, 192, 192, 0.15)`), muted secondary typography, and subtle card hover rings.
 * 🔴 **Signal Red (`#E10600`)**: Precision-focused accent color used for primary interactive buttons, safety hazard alerts, active knowledge graph highlights, and urgent spec changes.
 
-### 3. Fluid Motion & Micro-Animations
-* **Ambient Breathing Glow**: Custom CSS keyframes (`ambientBreathe`, `softGlowPulse`) impart subtle, biological rhythm to cards and status badges without causing visual distraction.
-* **Weightless Floating Elevation**: `lightFloat` physics smoothly levitate key metric cards.
-* **Sliding Layout Indicators**: Framer Motion `layoutId` enables seamless pill tab transitions (e.g., active summary tab slider, mode toggles).
-* **Tactile Spring Micro-Interactions**: Interactive elements feature spring-physics haptics (`whileHover={{ scale: 1.02 }}`, `whileTap={{ scale: 0.98 }}`).
+### 3. Motion and interaction
+
+- The active map tab draws a short underline. Changing passages fades in the new text. Nearby selections scroll into view, while distant jumps go directly to the target.
+- The connection atlas limits the entrance effect to cards near the start of the diagram. Long labels stay inside the card. Full details appear on selection.
+- In 3D, nodes and points brighten on hover without a floating text box. Dragging takes control of the camera. The embedding view resumes automatic rotation three seconds after the interaction ends.
+- Use **Pause workspace animations** in the top bar or the system reduced-motion setting to disable these transitions and automatic rotation. Selection, manual rotation and zoom remain available.
 
 ---
 
@@ -1001,7 +946,7 @@ DocuMind AI incorporates a domain-specialized rule and neural extraction engine 
   Entities are synthesized into directed semantic triples:
   $$\langle \text{Subject}, \text{Relation}, \text{Object} \rangle \in \mathcal{E} \times \mathcal{R} \times \mathcal{E}$$
   Where $\mathcal{R} = \{\text{HAS\_SPEC}, \text{SHOWN\_IN}, \text{HAS\_WARNING}, \text{MAINTENANCE}, \text{CONNECTS\_TO}, \text{GOVERNED\_BY}\}$.
-  These relationships are rendered dynamically in the **3D Force-Directed Knowledge Graph** (`Frontend/src/pages/KnowledgeMap.jsx`).
+  These relationships are rendered dynamically in the **3D Knowledge Graph** (`Frontend/src/pages/KnowledgeMap.jsx`).
 
 ---
 
@@ -1117,22 +1062,24 @@ The small text corpus establishes basic behavior. Measurements for scanned PDFs,
 
 ### Reproducible Automated Evaluation & Test Suite Execution
 
-The repository provides a complete automated test and benchmark suite covering both backend logic and frontend UI behavior:
+Run the checks from the repository root. The smoke test uses temporary storage and requires the local models described in the [review guide](docs/local-review.md).
 
 ```bash
-# 1. Run the unit and integration tests across full stack (Python unittest + Node.js)
+# 1. Check frontend code and types
+npm run lint:frontend
+npm --prefix Frontend run typecheck
+
+# 2. Run the backend and frontend test suites
 npm test
 
-# 2. Run backend unittest suite ( RRF scoring, citations, KG, comparison, privacy isolation)
-npm run test:backend
+# 3. With the review app running, check the services
+npm run review:check
 
-# 3. Run frontend unit tests (34 tests via Node native runner)
-npm run test:frontend
+# 4. Exercise document and privacy workflows in an isolated workspace
+npm run review:smoke
 
-# 4. Run repeatable RAG evaluation benchmark against running API
-npm run eval
-# or directly:
-npm run eval
+# 5. Optional retrieval benchmark
+npm run review:benchmark
 ```
 
 ---
@@ -1217,7 +1164,7 @@ To check the workspace enhancements in the running application:
 
 * Visit **Library**, **Compare**, **Map**, or **Study** to view the non-blocking workspace status strip.
 * In **Chat** and **Library**, use the empty workspace state to attach a source; page previews are offered only for document sources with a valid page number.
-* On **Knowledge Map**, activate the semantic button with a click, `Tab` + `Enter`, or `Tab` + `Space`; WebGL does not initialize until this activation.
+* On **Knowledge Map**, select **3D space** and activate **Enter 3D view** using a click, Enter or Space. WebGL loads on activation.
 * Enable `prefers-reduced-motion: reduce` in your browser or operating system to suppress looping decorative effects.
 
 ---
@@ -1327,7 +1274,7 @@ DocuMind-AI/
 │   ├── .oxlintrc.json               # Oxlint high-speed linter rules (103 rules)
 │   ├── README.md                    # Detailed frontend workspace documentation
 │   │
-│   ├── test/                        # Automated frontend unit tests (34 tests, node --test)
+│   ├── test/                        # Automated frontend unit tests (`node --test`)
 │   │   ├── appHealth.test.mjs       # Backend status & model health normalization
 │   │   ├── compareHistoryStore.test.mjs # Revision comparison history & privacy isolation
 │   │   ├── workspaceStatus.test.mjs # Workspace ready/starting/unavailable state logic

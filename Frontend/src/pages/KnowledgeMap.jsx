@@ -8,7 +8,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import * as THREE from "three";
-import { useInView } from "framer-motion";
+import { useInView, useReducedMotion } from "framer-motion";
 import {
   Network,
   RefreshCw,
@@ -76,13 +76,16 @@ const NODE_TYPE_CONFIG = {
 
 // ── 3D Embedding Map Components ──
 
-function InstancedPoints({ data, activeClusters, onHover, onClick }) {
+function InstancedPoints({ data, activeClusters, onClick }) {
   const meshRef = useRef();
+  const hovered = useRef(null);
+  const previousColor = useMemo(() => new THREE.Color(), []);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const color = useMemo(() => new THREE.Color(), []);
 
   useEffect(() => {
     if (!meshRef.current || data.length === 0) return;
+    hovered.current = null;
 
     data.forEach((point, i) => {
       dummy.position.set(point.x, point.y, point.z);
@@ -105,15 +108,17 @@ function InstancedPoints({ data, activeClusters, onHover, onClick }) {
     meshRef.current.instanceColor.needsUpdate = true;
   }, [data, activeClusters, dummy, color]);
 
-  const handlePointerMove = (e) => {
-    if (e.instanceId !== undefined) {
-      e.stopPropagation();
-      onHover(data[e.instanceId]);
+  // Update the two affected instances without re-rendering the entire map.
+  const highlight = (id) => {
+    const mesh = meshRef.current;
+    if (!mesh?.instanceColor || hovered.current === id) return;
+    if (hovered.current !== null) mesh.setColorAt(hovered.current, previousColor);
+    hovered.current = id;
+    if (id !== null) {
+      mesh.getColorAt(id, previousColor);
+      mesh.setColorAt(id, color.set("#ffffff"));
     }
-  };
-
-  const handlePointerOut = () => {
-    onHover(null);
+    mesh.instanceColor.needsUpdate = true;
   };
 
   const handleClick = (e) => {
@@ -129,8 +134,11 @@ function InstancedPoints({ data, activeClusters, onHover, onClick }) {
     <instancedMesh
       ref={meshRef}
       args={[null, null, data.length]}
-      onPointerMove={handlePointerMove}
-      onPointerOut={handlePointerOut}
+      onPointerMove={event => {
+        event.stopPropagation();
+        highlight(event.instanceId ?? null);
+      }}
+      onPointerOut={() => highlight(null)}
       onClick={handleClick}
     >
       <sphereGeometry args={[0.08, 16, 16]} />
@@ -142,24 +150,16 @@ function InstancedPoints({ data, activeClusters, onHover, onClick }) {
 function EmbeddingScene({
   data,
   activeClusters,
-  setTooltipData,
   onPointClick,
   isMapActive,
 }) {
   const controlsRef = useRef();
   const { paused } = useWorkspaceMotion();
-  const prefersReducedMotion =
-    paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const prefersReducedMotion = useReducedMotion() || paused;
   const [isInteracting, setIsInteracting] = useState(false);
   const idleTimeout = useRef(null);
 
-  const handleInteraction = () => {
-    setIsInteracting(true);
-    if (idleTimeout.current) clearTimeout(idleTimeout.current);
-    idleTimeout.current = setTimeout(() => {
-      setIsInteracting(false);
-    }, 3000);
-  };
+  useEffect(() => () => clearTimeout(idleTimeout.current), []);
 
   return (
     <>
@@ -167,9 +167,15 @@ function EmbeddingScene({
         ref={controlsRef}
         autoRotate={!prefersReducedMotion && !isInteracting}
         autoRotateSpeed={0.5}
-        onStart={handleInteraction}
-        onChange={handleInteraction}
-        enableDamping
+        onStart={() => {
+          clearTimeout(idleTimeout.current);
+          setIsInteracting(true);
+        }}
+        onEnd={() => {
+          clearTimeout(idleTimeout.current);
+          idleTimeout.current = setTimeout(() => setIsInteracting(false), 3000);
+        }}
+        enableDamping={!prefersReducedMotion}
         dampingFactor={0.05}
         enableZoom={isMapActive}
         enablePan={isMapActive}
@@ -177,7 +183,6 @@ function EmbeddingScene({
       <InstancedPoints
         data={data}
         activeClusters={activeClusters}
-        onHover={setTooltipData}
         onClick={onPointClick}
       />
       <EffectComposer disableNormalPass>
@@ -249,7 +254,8 @@ function GraphEdgeLines({ edges, nodeMap, selectedNodeId }) {
   );
 }
 
-function GraphNodeSphere({ node, isSelected, isNeighbor, onHover, onClick }) {
+function GraphNodeSphere({ node, isSelected, isNeighbor, onClick }) {
+  const [hovered, setHovered] = useState(false);
   const config = NODE_TYPE_CONFIG[node.type] || NODE_TYPE_CONFIG.component;
   const color = useMemo(() => new THREE.Color(config.color), [config.color]);
 
@@ -266,15 +272,15 @@ function GraphNodeSphere({ node, isSelected, isNeighbor, onHover, onClick }) {
         }}
         onPointerOver={(e) => {
           e.stopPropagation();
-          onHover(node);
+          setHovered(true);
         }}
-        onPointerOut={() => onHover(null)}
+        onPointerOut={() => setHovered(false)}
       >
         <sphereGeometry args={[config.radius, 14, 14]} />
         <meshStandardMaterial
           color={color}
           emissive={color}
-          emissiveIntensity={isSelected ? 0.9 : 0.3}
+          emissiveIntensity={hovered ? 1.25 : isSelected ? 0.9 : 0.3}
           roughness={0.3}
           metalness={0.2}
           transparent
@@ -304,13 +310,11 @@ function KnowledgeGraphScene({
   nodeMap,
   selectedNode,
   onNodeSelect,
-  setHoveredNode,
   isMapActive,
 }) {
   const controlsRef = useRef();
   const { paused } = useWorkspaceMotion();
-  const prefersReducedMotion =
-    paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const prefersReducedMotion = useReducedMotion() || paused;
 
   const focused = useRef(null);
   const focusTarget = useRef(null);
@@ -355,7 +359,8 @@ function KnowledgeGraphScene({
         ref={controlsRef}
         autoRotate={!prefersReducedMotion && !selectedNode}
         autoRotateSpeed={0.3}
-        enableDamping
+        onStart={() => { focusTarget.current = null; }}
+        enableDamping={!prefersReducedMotion}
         dampingFactor={0.05}
         enableZoom={isMapActive}
         enablePan={isMapActive}
@@ -373,7 +378,6 @@ function KnowledgeGraphScene({
           node={node}
           isSelected={selectedNode?.id === node.id}
           isNeighbor={neighborIds.has(node.id)}
-          onHover={setHoveredNode}
           onClick={onNodeSelect}
         />
       ))}
@@ -468,7 +472,6 @@ export function KnowledgeMap() {
           <FileText size={15} aria-hidden="true" />
           <select
             aria-label="Filter knowledge map by document"
-            title={documentName || "All documents"}
             value={documentName}
             disabled={isModeLoading || isDocsLoading}
             onChange={event => {
@@ -525,14 +528,12 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
     clusters: [],
   });
   const [activeClusters, setActiveClusters] = useState(new Set());
-  const [embeddingTooltip, setEmbeddingTooltip] = useState(null);
   const [embeddingError, setEmbeddingError] = useState("");
   const [embeddingLoading, setEmbeddingLoading] = useState(true);
 
   // Knowledge graph state
   const [graphData, setGraphData] = useState({ nodes: [], edges: [] });
   const [selectedNode, setSelectedNode] = useState(null);
-  const [hoveredNode, setHoveredNode] = useState(null);
   const [selectedTypeFilter, setSelectedTypeFilter] = useState("all");
   const [isLoading, setIsLoading] = useState(true);
   const [graphError, setGraphError] = useState("");
@@ -547,7 +548,6 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
       const signal = controller.signal;
       setEmbeddingData({ points: [], clusters: [] });
       setActiveClusters(new Set());
-      setEmbeddingTooltip(null);
       setEmbeddingError("");
       setEmbeddingLoading(true);
       try {
@@ -838,7 +838,6 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                       key={type}
                       aria-pressed={selectedTypeFilter === type}
                       onClick={() => setSelectedTypeFilter(type)}
-                      title={NODE_TYPE_CONFIG[type]?.label || type}
                     >
                       <TypeIcon size={12} />
                       {NODE_TYPE_CONFIG[type]?.label || type}
@@ -1038,14 +1037,12 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                         nodeMap={visibleNodeMap}
                         selectedNode={selectedNode}
                         onNodeSelect={selectNode}
-                        setHoveredNode={setHoveredNode}
                         isMapActive={isMapActive}
                       />
                     ) : (
                       <EmbeddingScene
                         data={embeddingData.points}
                         activeClusters={activeClusters}
-                        setTooltipData={setEmbeddingTooltip}
                         onPointClick={handlePointClick}
                         isMapActive={isMapActive}
                       />
@@ -1056,11 +1053,6 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                   <span className="atlas-spatial-hint">
                     DRAG TO ROTATE · SCROLL TO ZOOM
                   </span>
-                )}
-                {(isEmbedding ? embeddingTooltip : hoveredNode) && (
-                  <div className="atlas-hover-label">
-                    {isEmbedding ? embeddingTooltip.source : hoveredNode.label}
-                  </div>
                 )}
               </Suspense>
             )}
@@ -1238,7 +1230,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                     }
                   }}
                 >
-                  {item.label}
+                  <span dir="auto">{item.label}</span>
                   {index < trail.length - 1 && <ChevronRight size={12} />}
                 </button>
               ))

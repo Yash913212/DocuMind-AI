@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Crosshair, Minus, Plus, MoveUpRight } from "lucide-react";
+import { useWorkspaceMotion } from "../../context/WorkspaceMotionContext";
 
 // Positions describe a presentation layout; only backend edges create connections.
 export function ConnectionAtlas({
@@ -10,6 +11,7 @@ export function ConnectionAtlas({
   config,
 }) {
   const viewportRef = useRef(null);
+  const { paused } = useWorkspaceMotion();
   const [zoom, setZoom] = useState(1);
   const layout = useMemo(() => {
     const types = [...new Set(nodes.map((node) => node.type))];
@@ -84,9 +86,11 @@ export function ConnectionAtlas({
       viewport.scrollTo({
         left: Math.max(0, left - viewport.clientWidth / 2 + 88 * zoom),
         top: Math.max(0, top - viewport.clientHeight / 2 + 40 * zoom),
+        behavior: paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+          Math.abs(top - viewport.scrollTop) > viewport.clientHeight * 2 ? "instant" : "smooth",
       });
     }
-  }, [selectedNode?.id, layout, zoom]);
+  }, [selectedNode?.id, layout, zoom, paused]);
   const neighborIds = useMemo(
     () =>
       new Set(
@@ -199,11 +203,12 @@ export function ConnectionAtlas({
                   style={{
                     left: position.x,
                     top: position.y,
-                    "--entity-delay": `${Math.min(index, 12) * 35}ms`,
+                    "--entity-delay": `${Math.floor(position.y / 118) * 30}ms`,
                   }}
+                  data-reveal-card={position.y < 620 && position.x < 1350 ? "" : undefined}
                   aria-pressed={selectedNode?.id === node.id}
                   onClick={() => onSelect(node)}
-                  title={`${node.label} · ${node.document || "Source not supplied"}`}
+                  aria-description={node.document || undefined}
                 >
                   <span className="atlas-entity-port" />
                   <span className="atlas-entity-code">

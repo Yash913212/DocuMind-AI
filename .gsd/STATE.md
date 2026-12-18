@@ -56,3 +56,10 @@ Verified 146 backend tests with OCR, 56 frontend tests, 12 isolated smoke checks
 - Kept all four atlas views. All documents restores the active workspace. One selected file limits graph extraction, embedding projection and the source panel to that file.
 - Verified the 3D canvas, file switching, source inspector reset, entity selection and Telugu passage inspection in the browser. Desktop and mobile screenshots checked. Regular library restored with four files in the picker.
 - Production build, lint, type check, 154 backend tests with OCR and 56 frontend tests passed. Local readiness and isolated smoke checks passed, including file-specific projections and Normal/Private separation.
+
+## Map hover and layout review · 2026-12-18
+
+- Removed floating graph labels and native card hover text. Kept selection and inspector details. Added in-place point highlights, tab and passage transitions, bounded card reveals, and interruption of camera focus during dragging.
+- Checked the landing page, privacy, terms and seven workspace views on desktop and narrow screens. Verified pointer feedback, selection, the motion toggle and a 114-character synthetic name. Screenshots confirmed card and index text containment.
+- Restored the regular library. Measured 600 cards, zero card titles and 15 cards with entrance animations. No visible text overflow in the map at 320, 375, 1024 and 1440 px.
+- Production build and local readiness passed. Lint, type check, 154 backend tests including OCR and 56 frontend tests passed.
