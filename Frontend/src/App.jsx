@@ -125,7 +125,7 @@ function AppContent() {
               navigateTo("compare");
             }} />}
             {activeView === "compare" && <Compare key={privacyMode} baseline={comparisonSource?.mode === privacyMode ? comparisonSource.name : ""} />}
-            {activeView === "map" && <KnowledgeMap />}
+            {activeView === "map" && <KnowledgeMap key={privacyMode} />}
             {activeView === "architecture" && <Architecture />}
             {activeView === "study" && <StudyMode key={privacyMode} />}
           </motion.div>
@@ -152,6 +152,7 @@ function AppContent() {
 
       {/* Inspector Slide-over Drawer */}
       <Inspector
+        key={activeView === "map" ? `map-${privacyMode}-${inspectorOpen}` : "workspace"}
         isOpen={inspectorOpen}
         onClose={closeInspector}
         content={inspectorContent}

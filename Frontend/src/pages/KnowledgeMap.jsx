@@ -1,4 +1,5 @@
 import { navigateWorkspace } from "../utils/workspaceRoutes";
+import { DocumentContents } from "../components/knowledge/DocumentContents";
 import { ConnectionAtlas } from "../components/knowledge/ConnectionAtlas";
 import "../styles/knowledge-atlas.css";
 import { useWorkspaceMotion } from "../context/WorkspaceMotionContext";
@@ -391,13 +392,132 @@ function KnowledgeGraphScene({
 // ── Main KnowledgeMap Page ──
 
 export function KnowledgeMap() {
+  const { documents, privacyMode, closeInspector, isDocsLoading, documentsError, isModeLoading } = useUI();
+  const [documentName, setDocumentName] = useState("");
   const [viewMode, setViewMode] = useState("atlas");
-  const [trail, setTrail] = useState([]);
   const [isMapActive, setIsMapActive] = useState(false);
-  const shouldMountCanvas = shouldMountInteractiveMap(isMapActive);
+  const [revision, setRevision] = useState(0);
   const containerRef = useRef(null);
   const isInView = useInView(containerRef);
+  const selected = documents.find(file => file.name === documentName);
+  const missing = documentName && !selected;
+  const changeView = (value) => {
+    setViewMode(value);
+    setIsMapActive(false);
+  };
+  const refresh = () => {
+    closeInspector();
+    setRevision(n => n + 1);
+  };
+  useEffect(() => {
+    const updated = () => setRevision(n => n + 1);
+    window.addEventListener("documentUpdated", updated);
+    return () => window.removeEventListener("documentUpdated", updated);
+  }, []);
+
+  return (
+    <section className="knowledge-atlas" ref={containerRef}>
+      <header className="atlas-masthead">
+        <div>
+          <div className="atlas-eyebrow">
+            <span>05</span> KNOWLEDGE MAP & GRAPH <i />
+          </div>
+          <h1>
+            Knowledge,
+            <br />
+            <em>connected.</em>
+          </h1>
+        </div>
+        <div className="atlas-introduction">
+          <Network size={30} strokeWidth={1} />
+          <p>
+            The detail is in your documents.
+            <br />
+            The bigger picture is in their connections.
+          </p>
+          <span>
+            {privacyMode === "private" ? (
+              <>
+                <Lock size={11} /> PRIVATE COLLECTION
+              </>
+            ) : (
+              "YOUR DOCUMENT INTELLIGENCE ATLAS"
+            )}
+          </span>
+        </div>
+      </header>
+      <div className="atlas-navigation">
+        <div className="atlas-view-switch" role="group" aria-label="Map view">
+          {[
+            { id: "atlas", label: "Connection atlas", icon: Network },
+            { id: "graph", label: "3D space", icon: Box },
+            { id: "embeddings", label: "Embedding atlas", icon: Compass },
+            { id: "list", label: "Entity index", icon: ListTree },
+          ].map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              onClick={() => changeView(id)}
+              aria-pressed={viewMode === id}
+            >
+              <Icon size={15} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+        <label className="atlas-document-picker">
+          <FileText size={15} aria-hidden="true" />
+          <select
+            aria-label="Filter knowledge map by document"
+            title={documentName || "All documents"}
+            value={documentName}
+            disabled={isModeLoading || isDocsLoading}
+            onChange={event => {
+              closeInspector();
+              setDocumentName(event.target.value);
+            }}
+          >
+            <option value="">All documents</option>
+            {missing && <option disabled value={documentName}>Document unavailable</option>}
+            {documents.map(file => <option key={file.name} value={file.name}>{file.name}</option>)}
+          </select>
+        </label>
+        <button
+          className="atlas-refresh"
+          onClick={refresh}
+          aria-label="Refresh knowledge map"
+        >
+          <RefreshCw size={15} />
+          <span>Refresh</span>
+        </button>
+      </div>
+      {missing || isModeLoading ? (
+        <p role="status">{isDocsLoading || isModeLoading ? "Loading documents…" :
+          documentsError || "This file is no longer available. Choose another document."}</p>
+      ) : (
+        <AtlasWorkbench
+          key={JSON.stringify([documentName, selected?.uploaded_at, revision])}
+          documentName={documentName}
+          viewMode={viewMode}
+          changeView={changeView}
+          isMapActive={isMapActive}
+          setIsMapActive={setIsMapActive}
+          isInView={isInView}
+          refresh={refresh}
+        />
+      )}
+    </section>
+  );
+}
+
+// Remount only the map data and source panel when the file changes. The
+// chosen view, activated 3D controls, scroll position and picker stay put.
+function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIsMapActive, isInView, refresh }) {
   const { openInspector, privacyMode, beginActivity } = useUI();
+  const [trail, setTrail] = useState([]);
+  const shouldMountCanvas = shouldMountInteractiveMap(isMapActive);
+  const scope = new URLSearchParams({ privacy_mode: privacyMode });
+  if (documentName) scope.set("document", documentName);
+  const query = scope.toString();
 
   // Embeddings map state
   const [embeddingData, setEmbeddingData] = useState({
@@ -416,17 +536,14 @@ export function KnowledgeMap() {
   const [selectedTypeFilter, setSelectedTypeFilter] = useState("all");
   const [isLoading, setIsLoading] = useState(true);
   const [graphError, setGraphError] = useState("");
-  const [retryGraph, setRetryGraph] = useState(0);
   const [nodeSearch, setNodeSearch] = useState("");
 
   const isEmbedding = viewMode === "embeddings";
-  // Both sources reset on collection changes; stale requests cannot restore old data.
+  // Changing scope unmounts this workbench and cancels its in-flight reads.
   useEffect(() => {
     if (!isEmbedding) return;
-    let controller;
+    const controller = new AbortController();
     const fetchMap = async () => {
-      controller?.abort();
-      controller = new AbortController();
       const signal = controller.signal;
       setEmbeddingData({ points: [], clusters: [] });
       setActiveClusters(new Set());
@@ -434,7 +551,7 @@ export function KnowledgeMap() {
       setEmbeddingError("");
       setEmbeddingLoading(true);
       try {
-        const res = await fetch(`${API_BASE}/map`, { signal });
+        const res = await fetch(`${API_BASE}/map?${query}`, { signal, cache: "no-store" });
         if (!res.ok) throw new Error("Embedding atlas unavailable.");
         const json = await res.json();
         if (!Array.isArray(json.points) || !Array.isArray(json.clusters))
@@ -450,28 +567,15 @@ export function KnowledgeMap() {
       }
     };
     void fetchMap();
-    window.addEventListener("documentUpdated", fetchMap);
-    return () => {
-      controller?.abort();
-      window.removeEventListener("documentUpdated", fetchMap);
-    };
-  }, [privacyMode, retryGraph, isEmbedding]);
+    return () => controller.abort();
+  }, [query, isEmbedding]);
 
   useEffect(() => {
-    let controller;
+    const controller = new AbortController();
     const fetchGraph = async () => {
-      controller?.abort();
-      controller = new AbortController();
       const signal = controller.signal;
-      setIsLoading(true);
-      setGraphError("");
-      setGraphData({ nodes: [], edges: [] });
-      setSelectedNode(null);
-      setHoveredNode(null);
-      setTrail([]);
-      setIsMapActive(false);
       try {
-        const res = await fetch(`${API_BASE}/knowledge-graph`, { signal });
+        const res = await fetch(`${API_BASE}/knowledge-graph?${query}`, { signal, cache: "no-store" });
         if (!res.ok) throw new Error("Graph unavailable");
         const data = await res.json();
         if (!Array.isArray(data.nodes) || !Array.isArray(data.edges))
@@ -487,12 +591,8 @@ export function KnowledgeMap() {
       }
     };
     void fetchGraph();
-    window.addEventListener("documentUpdated", fetchGraph);
-    return () => {
-      controller?.abort();
-      window.removeEventListener("documentUpdated", fetchGraph);
-    };
-  }, [privacyMode, retryGraph]);
+    return () => controller.abort();
+  }, [query]);
 
   // Compute 3D positions for graph nodes in a stable, organic layout
   const { positionedNodes, nodeMap } = useMemo(() => {
@@ -631,6 +731,13 @@ export function KnowledgeMap() {
   };
 
   const inspectNodeInDetail = (node) => {
+    if (graphData.passage_count && node.type === "Passage") {
+      openInspector({ source: {
+        document: documentName, text: node.details, page_number: node.page,
+        source_anchor: node.source_anchor, chunk_type: node.chunk_type,
+      } });
+      return;
+    }
     let content = `## ${node.label}\n\n`;
     content += `**Type:** ${(node.type || "entity").toUpperCase()}\n`;
     if (node.page) content += `**Page:** ${node.page}\n`;
@@ -661,83 +768,22 @@ export function KnowledgeMap() {
   const sourceCount = new Set(
     graphData.nodes.map((node) => node.document).filter(Boolean),
   ).size;
-  const changeView = (value) => {
-    setViewMode(value);
-    setIsMapActive(false);
-    setHoveredNode(null);
-    setEmbeddingTooltip(null);
-  };
-  const types = [
-    ...new Set([
-      ...Object.keys(NODE_TYPE_CONFIG),
-      ...positionedNodes.map((node) => node.type),
-    ]),
-  ];
+  const types = [...new Set([
+    ...(graphData.passage_count ? [] : Object.keys(NODE_TYPE_CONFIG)),
+    ...positionedNodes.map((node) => node.type),
+  ])];
+  const visibleCount = isEmbedding ? embeddingData.points.length : displayedNodes.length;
+  const unit = isEmbedding ? (visibleCount === 1 ? "CHUNK" : "CHUNKS")
+    : visibleCount === 1 ? "ENTITY" : "ENTITIES";
   const selectionHidden = selectedNode && !visibleNodeMap[selectedNode.id];
 
   return (
-    <section className="knowledge-atlas" ref={containerRef}>
-      <header className="atlas-masthead">
-        <div>
-          <div className="atlas-eyebrow">
-            <span>05</span> KNOWLEDGE MAP & GRAPH <i />
-          </div>
-          <h1>
-            Knowledge,
-            <br />
-            <em>connected.</em>
-          </h1>
-        </div>
-        <div className="atlas-introduction">
-          <Network size={30} strokeWidth={1} />
-          <p>
-            The detail is in your documents.
-            <br />
-            The bigger picture is in their connections.
-          </p>
-          <span>
-            {privacyMode === "private" ? (
-              <>
-                <Lock size={11} /> PRIVATE COLLECTION
-              </>
-            ) : (
-              "YOUR DOCUMENT INTELLIGENCE ATLAS"
-            )}
-          </span>
-        </div>
-      </header>
-      <div className="atlas-navigation">
-        <div className="atlas-view-switch" role="group" aria-label="Map view">
-          {[
-            { id: "atlas", label: "Connection atlas", icon: Network },
-            { id: "graph", label: "3D space", icon: Box },
-            { id: "embeddings", label: "Embedding atlas", icon: Compass },
-            { id: "list", label: "Entity index", icon: ListTree },
-          ].map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              onClick={() => changeView(id)}
-              aria-pressed={viewMode === id}
-            >
-              <Icon size={15} />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
-        <button
-          className="atlas-refresh"
-          onClick={() => setRetryGraph((n) => n + 1)}
-          aria-label="Refresh knowledge map"
-        >
-          <RefreshCw size={15} />
-          <span>Refresh</span>
-        </button>
-      </div>
+    <>
       <div className="atlas-workbench">
         <div className="atlas-board">
           <div className="atlas-board-heading">
             <span>
-              <i /> {isEmbedding ? "SEMANTIC SPACE" : "THE CONNECTION FIELD"}
+              <i /> {isEmbedding ? "SEMANTIC SPACE" : graphData.passage_count ? "DOCUMENT PASSAGES" : "THE CONNECTION FIELD"}
             </span>
             <span>
               {loading
@@ -746,7 +792,7 @@ export function KnowledgeMap() {
                   ? "AWAITING CONNECTION"
                   : empty
                     ? "AWAITING SOURCES"
-                    : `${isEmbedding ? embeddingData.points.length : displayedNodes.length} ${isEmbedding ? "CHUNKS" : "ENTITIES"} IN VIEW`}
+                    : `${visibleCount} ${unit} IN VIEW`}
             </span>
           </div>
           {(isEmbedding ? embeddingData.restricted : graphData.restricted) && (
@@ -852,7 +898,7 @@ export function KnowledgeMap() {
                       ? "Your atlas is waiting."
                       : noMatches
                         ? "No entities in this view."
-                        : "One source. Many connections."}
+                        : documentName ? "No connections found." : "One source. Many connections."}
                 </h2>
                 <p>
                   {loading
@@ -863,6 +909,7 @@ export function KnowledgeMap() {
                         : error
                       : noMatches
                         ? "Try a different search or clear the entity filters."
+                        : documentName ? "Read the document contents in the source panel or select a different file."
                         : "Index a technical document to reveal its components, specifications and relationships here."}
                 </p>
                 <div>
@@ -871,13 +918,13 @@ export function KnowledgeMap() {
                       Clear filters <X size={14} />
                     </button>
                   ) : (
-                    !loading && (
+                    !loading && (error || !documentName) && (
                       <>
                         <button
                           className="atlas-primary"
                           onClick={() =>
                             error
-                              ? setRetryGraph((n) => n + 1)
+                              ? refresh()
                               : (navigateWorkspace("library"))
                           }
                         >
@@ -1023,7 +1070,9 @@ export function KnowledgeMap() {
               <i />{" "}
               {isEmbedding
                 ? "SEMANTIC PROXIMITY ≠ A VERIFIED RELATIONSHIP"
-                : "CONNECTIONS EXTRACTED FROM YOUR DOCUMENTS"}
+                : graphData.passage_count
+                  ? `SHOWING ${graphData.nodes.length - 1} OF ${graphData.passage_count} PASSAGES`
+                  : documentName ? "CONNECTIONS FROM THIS DOCUMENT" : "CONNECTIONS EXTRACTED FROM YOUR DOCUMENTS"}
             </span>
             <span>
               {viewMode === "atlas" && !empty && !error
@@ -1034,9 +1083,15 @@ export function KnowledgeMap() {
         </div>
         <aside className="atlas-dossier" aria-label="Entity source details">
           <div className="atlas-dossier-heading">
-            <span>THE SOURCE FILE</span>
+            <span>{documentName && (!selectedNode || isEmbedding) ? "DOCUMENT CONTENTS" : "THE SOURCE FILE"}</span>
+            {documentName && selectedNode && !isEmbedding && (
+              <button className="atlas-return-contents" onClick={() => setSelectedNode(null)}>Show contents</button>
+            )}
             <FileText size={17} />
           </div>
+          {documentName && (
+            <DocumentContents name={documentName} mode={privacyMode} hidden={!!selectedNode && !isEmbedding} />
+          )}
           {selectedNode && !isEmbedding ? (
             <div className="atlas-dossier-content" key={selectedNode.id}>
               <div className="atlas-selection-top">
@@ -1106,7 +1161,7 @@ export function KnowledgeMap() {
                 )}
               </div>
             </div>
-          ) : (
+          ) : documentName ? null : (
             <div className="atlas-dossier-intro">
               <Route size={36} strokeWidth={1} />
               <h2>
@@ -1156,7 +1211,7 @@ export function KnowledgeMap() {
           {[
             ["Entities", graphData.nodes.length],
             ["Relationships", graphData.edges.length],
-            ["Source documents", sourceCount],
+            ["Source documents", documentName ? 1 : sourceCount],
           ].map(([label, count]) => (
             <div key={label}>
               <strong>
@@ -1198,6 +1253,6 @@ export function KnowledgeMap() {
           )}
         </nav>
       </div>
-    </section>
+    </>
   );
 }

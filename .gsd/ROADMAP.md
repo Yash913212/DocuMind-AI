@@ -35,3 +35,9 @@ Reduce full-screen rendering cost, tune scroll and workspace transitions, then e
 
 ## Reading transitions and responsiveness
 Verify privacy and read counts, move map projection off the event loop, improve the scroll controller and evidence cues, then check both automated suites, isolated workflows and the local production UI.
+
+## Filter the original atlas by document
+
+1. Reuse mode-checked single-file text and projection filters.
+2. Wire the selector into all four atlas views and the source panel.
+3. Verify file isolation, 3D switching, and full library reset with synthetic files and regression checks.

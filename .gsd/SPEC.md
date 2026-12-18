@@ -57,3 +57,9 @@ Preserve the local single-user demo. Protect refused questions and temporary con
 Status: FINALIZED
 
 Keep the reading surface stable on fast scrolling. Add chapter guidance, visible evidence and comparison cues, respect motion controls, and reduce blocking backend reads and map work.
+
+## Filter the original atlas by document
+
+Status: FINALIZED
+
+Add a document selector to the original knowledge atlas. Preserve the all-documents view and 3D controls. A selected file scopes all views and shows its indexed contents in the existing source panel.

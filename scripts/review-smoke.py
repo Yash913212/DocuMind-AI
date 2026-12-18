@@ -58,6 +58,13 @@ def main():
         b = upload("-b.txt", b"Pump operating pressure is 30 bar.\n\nMotor supply is 480 V.\n\nInspection interval is 60 days.")
         assert a in [doc["name"] for doc in call("GET", "/documents").json()]
         assert "25 bar" in call("GET", "/files/" + a).text
+        for name, expected, excluded in ((a, "25 bar", "30 bar"), (b, "30 bar", "25 bar")):
+            contents = call("GET", "/documents/" + name + "/map", params={"privacy_mode": "normal"}).json()
+            text = "\n".join(section["text"] for section in contents["sections"])
+            assert contents["document"] == name and expected in text and excluded not in text
+        points = call("GET", "/map", params={"document": a, "privacy_mode": "normal"}).json()["points"]
+        assert points and all(point["source"] == a for point in points)
+        passed("separate document maps and single-file projection")
         call("GET", "/documents/" + a + "/info")
         call("GET", "/search", params={"q": "motor"})
         passed("upload, library, source download, metadata and search")
@@ -87,7 +94,8 @@ def main():
         assert 1 <= len(deck) <= 3 and all(card["front"] and card["back"] and card["source"] for card in deck)
         call("POST", "/quiz", expected=422, json={"document": a, "count": 0})
         passed("real study generation and invalid-request handling")
-        call("GET", "/knowledge-graph", params={"document": a})
+        graph = call("GET", "/knowledge-graph", params={"document": a, "privacy_mode": "normal"}).json()
+        assert graph["nodes"] and all(node["document"] == a for node in graph["nodes"])
         call("GET", "/map")
         assert call("POST", "/nlp/analyze", json={"text": "Pump pressure 25 bar"}).json()["token_count"] > 0
         passed("knowledge graph, embedding map and NLP lab")
@@ -116,10 +124,16 @@ def main():
         assert a not in [doc["name"] for doc in call("GET", "/documents").json()]
         call("GET", "/files/" + a, expected=404)
         private_doc = upload("-private.txt", b"Bank account example. Review balance: 750 units.", workspace="private")
+        call("GET", "/documents/" + a + "/map", expected=404)
+        call("GET", "/knowledge-graph", params={"document": a}, expected=404)
+        call("GET", "/map", params={"document": a}, expected=404)
+        private_map = call("GET", "/documents/" + private_doc + "/map", params={"privacy_mode": "private"}).json()
+        assert "750" in private_map["sections"][0]["text"]
         private_events = events(call("POST", "/chat", json={"query": "What is the review balance?", "document": private_doc, "privacy_mode": "private"}))
         assert "750" in "".join(event.get("token", "") for event in private_events)
         mode("normal")
         call("GET", "/files/" + private_doc, expected=404)
+        call("GET", "/documents/" + private_doc + "/map", expected=404)
         refusal = events(call("POST", "/chat", json={"query": "What is my bank account number?", "privacy_mode": "normal"}))
         assert "Private mode" in "".join(event.get("token", "") for event in refusal)
         passed("Normal/Private isolation, sensitive refusal and real private answers")

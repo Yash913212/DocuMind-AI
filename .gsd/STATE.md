@@ -50,3 +50,9 @@ The intro uses a fixed drawing buffer during the handoff, perspective correction
 The atlas now has numbered chapter bookmarks with keyboard focus and a moving marker. Scroll input exits the intro, and layout refresh waits for scrolling to finish. The evidence thread follows changed selections. Chat batches streamed updates by frame, and citations and comparisons underline relevant excerpts. Document comparison reads each index once. Study, preview, document metadata and knowledge map work run off the API event loop.
 
 Verified 146 backend tests with OCR, 56 frontend tests, 12 isolated smoke checks, lint, typechecking, production build and review readiness. Desktop and mobile browser tests exercised scroll-to-skip, rapid reversals, bookmarks, pause and resume, phone navigation between pages 07 and 08, and workspace navigation. The browser recorded no errors. React Three Fiber still emits a Three.js Clock deprecation warning. No frame rate guarantee was measured.
+
+## Original atlas with a document filter · 2026-12-18
+
+- Kept all four atlas views. All documents restores the active workspace. One selected file limits graph extraction, embedding projection and the source panel to that file.
+- Verified the 3D canvas, file switching, source inspector reset, entity selection and Telugu passage inspection in the browser. Desktop and mobile screenshots checked. Regular library restored with four files in the picker.
+- Production build, lint, type check, 154 backend tests with OCR and 56 frontend tests passed. Local readiness and isolated smoke checks passed, including file-specific projections and Normal/Private separation.

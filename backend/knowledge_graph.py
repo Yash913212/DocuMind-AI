@@ -16,12 +16,14 @@ import json
 import asyncio
 
 import logging
+import ntpath
 import re
 from typing import Any, Dict, List, Optional
 
 from backend.config import get_privacy_mode
 from backend.privacy_manager import is_document_allowed_in_current_mode
 from backend.database import db_manager
+from backend.document_map import belongs_to, passage_graph
 from backend.llm import create_llm_instance
 
 logger = logging.getLogger(__name__)
@@ -91,7 +93,7 @@ def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
     for chunk in chunks:
         content = chunk.get("content", "")
         meta = chunk.get("metadata", {})
-        doc = meta.get("source", "manual.pdf").split("/")[-1]
+        doc = ntpath.basename(meta.get("source") or meta.get("document_name") or "")
         page_raw = meta.get("page")
         page = (page_raw + 1) if isinstance(page_raw, int) else 1
         ct = meta.get("chunk_type", "text")
@@ -189,6 +191,7 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
     restricted = False
     if document_name:
         chunks = await asyncio.to_thread(db_manager.get_document_chunks, document_name)
+        chunks = [row for row in chunks if belongs_to(document_name, row.get("metadata") or {})]
     else:
         # Get all chunks across all documents
         chunks_dict = await asyncio.to_thread(db_manager.get_all_with_embeddings)
@@ -256,10 +259,14 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
         except Exception as e:
             logger.warning(f"LLM graph extraction fallback error: {e}")
 
-    # Return an empty graph when no entities could be extracted.
-    if not graph.get("nodes"):
-        graph = {"nodes": [], "edges": []}
+    if document_name and not graph.get("nodes"):
+        graph = await asyncio.to_thread(passage_graph, document_name, chunks)
 
+    if document_name:
+        # Generated entities must inherit the actual source, even if the
+        # extractor omits it or supplies a different filename.
+        for node in graph["nodes"]:
+            node["document"] = document_name
     graph["restricted"] = restricted
     cache[cache_key] = graph
     return graph

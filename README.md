@@ -448,6 +448,10 @@ When conducting comprehensive engineering reviews across multiple equipment subs
 
 ## 🗺️ Interactive 3D Visual Maps & Representations
 
+Open **Knowledge map** and use **All documents** to choose a file. The selection applies to Connection atlas, 3D space, Embedding atlas and Entity index. Read the selected file in **Document contents**, or select a node and use **Show contents** to return to the same passage. Choose **All documents** again to restore the library map.
+
+If the extractor finds no entities, the map connects the file to its first 24 indexed passages with **Contains** links. Every passage remains available in the reader.
+
 DocuMind AI features two distinct 3D visual representations powered by **Three.js**, **React Three Fiber**, and **WebGL**. A toggle in the Knowledge Map header allows instant switching between both paradigms.
 
 ```
@@ -1296,8 +1300,9 @@ CROSS_ENCODER_TOP_N=25
 | `GET` | `/search` | Standalone hybrid search endpoint returning ranked chunks without LLM synthesis. |
 | `POST` | `/chat` | Server-Sent Events (SSE) streaming chat endpoint with citations, document memory, and technical verification. |
 | `POST` | `/compare` | Compares all indexed passages in two files: matches, differences, unmatched content, and side-by-side sources. |
-| `GET` | `/knowledge-graph` | Retrieves 3D force-directed entity nodes and explicit relational edges. |
-| `GET` | `/map` | Returns 3D coordinate points and K-Means clusters for the semantic embedding atlas. |
+| `GET` | `/knowledge-graph` | Retrieves entity nodes and relationships. Optional `document` limits results to one indexed file in the active workspace. |
+| `GET` | `/map` | Returns embedding coordinates and clusters. Optional `document` filters vectors before projection. |
+| `GET` | `/documents/{name}/map` | Returns the selected document’s ordered passages and source references. |
 | `POST` | `/nlp/analyze` | Full NLP pipeline diagnostics: tokenization, intent classification, NER, relation extraction, and RRF rank fusion. |
 | `POST` | `/quiz` | Generates context-grounded multiple-choice quizzes and flashcards for operator training. |
 | `POST` | `/clear` | Clears documents, index entries, and document conversations only in the active mode; preserves the other workspace. |

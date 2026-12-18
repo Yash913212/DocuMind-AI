@@ -1,5 +1,10 @@
 """Build the knowledge map in a worker without blocking other API requests."""
-import os
+import ntpath
+
+
+def _source(metadata):
+    metadata = metadata or {}
+    return ntpath.basename(metadata.get("source") or metadata.get("document_name") or "")
 
 
 def project_map(data):
@@ -37,8 +42,7 @@ def project_map(data):
     clusters = []
     for i in sorted(set(labels.tolist())):
         indices = np.where(labels == i)[0]
-        names = Counter(os.path.basename((data["metadatas"][idx] or {}).get("source", ""))
-                        for idx in indices)
+        names = Counter(_source(data["metadatas"][idx]) for idx in indices)
         name = names.most_common(1)[0][0]
         clusters.append({"id": i, "count": len(indices),
                          "label": f"{i + 1} · {name[:32]}" if name else f"Topic {i + 1}"})
@@ -52,7 +56,7 @@ def project_map(data):
             "y": float(X_3d[i, 1]),
             "z": float(X_3d[i, 2]),
             "cluster": int(labels[i]),
-            "source": os.path.basename(meta.get("source", "")) if meta else "",
+            "source": _source(meta),
             "text": data["documents"][i],
             "chunk_type": chunk_type,
         })
