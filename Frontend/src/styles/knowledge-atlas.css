@@ -786,7 +786,6 @@
 }
 .atlas-dossier-content {
   padding: 22px 22px 20px;
-  animation: atlas-reveal 0.3s ease both;
 }
 .atlas-selection-top {
   display: flex;
@@ -977,6 +976,15 @@
 .atlas-return-contents { min-height: 32px; }
 .atlas-index > button:hover, .atlas-relations button:hover { background: #8881; }
 @media (prefers-reduced-motion: no-preference) {
+  .workspace-shell:not(.workspace-motion-paused) .atlas-dossier-content {
+    animation: atlas-reveal .22s ease backwards;
+  }
+  .workspace-shell:not(.workspace-motion-paused) :is(.atlas-index, .atlas-spatial-start, .atlas-canvas) {
+    animation: atlas-open .24s var(--motion-ease) backwards;
+  }
+  .workspace-shell:not(.workspace-motion-paused) .atlas-index > button {
+    transition: background-color .14s ease, color .14s ease;
+  }
   .workspace-shell:not(.workspace-motion-paused) .atlas-entity[data-reveal-card] {
     animation: atlas-reveal .24s var(--motion-ease) var(--entity-delay) backwards;
   }
@@ -992,6 +1000,13 @@
   .workspace-shell:not(.workspace-motion-paused) .atlas-document-picker:focus-within {
     border-color: var(--brand-red);
   }
+}
+.atlas-stage[data-visible="false"]::after,
+.atlas-stage[data-visible="false"] :is(path, .atlas-empty-mark span) {
+  animation-play-state: paused;
+}
+@keyframes atlas-open {
+  from { opacity: .45; transform: translateY(5px) scale(.994); }
 }
 @keyframes atlas-tab-line { from { transform: scaleX(0); } }
 @keyframes atlas-passage-in { from { opacity: .4; transform: translateY(4px); } }

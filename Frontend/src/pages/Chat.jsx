@@ -934,7 +934,7 @@ export function Chat() {
                   )}
 
                 {m.role === "assistant" && !m.isStreaming && m.content && (
-                  <div className="answer-receipt">
+                  <div className="answer-receipt" data-latest={i === messages.length - 1}>
                     {m.seconds && <span>{evidenceLabel(m)} · {m.seconds} s</span>}
                     <button type="button" onClick={() => printReport("DocuMind AI", [
                       messages[i - 1]?.role === "user" ? messages[i - 1].content : "", m.content,

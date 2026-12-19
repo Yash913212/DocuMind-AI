@@ -1,23 +1,17 @@
+import { workspaceRead } from "../utils/workspaceRead";
 import { GROUP_SIZE, indexLinks, indexNodes, layoutGroup, groupFor, nextMatch, searchNodes } from "../utils/atlasNavigation";
-import { FrameProbe, RenderOptions } from "../components/knowledge/RenderOptions";
+import { RenderOptions } from "../components/knowledge/RenderOptions";
 import { navigateWorkspace } from "../utils/workspaceRoutes";
 import { DocumentContents } from "../components/knowledge/DocumentContents";
 import { ConnectionAtlas } from "../components/knowledge/ConnectionAtlas";
 import "../styles/knowledge-atlas.css";
 import { useWorkspaceMotion } from "../context/WorkspaceMotionContext";
-import { Suspense, useMemo, useRef, useState, useEffect } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
-import { EffectComposer, Bloom } from "@react-three/postprocessing";
-import * as THREE from "three";
+import { Component, lazy, Suspense, useMemo, useRef, useState, useEffect } from "react";
+import { NODE_TYPE_CONFIG } from "../components/knowledge/atlasTheme";
 import { useInView, useReducedMotion } from "framer-motion";
 import {
   Network,
   RefreshCw,
-  Zap,
-  AlertTriangle,
-  FileCode,
-  Wrench,
   ChevronRight,
   X,
   Search,
@@ -27,8 +21,6 @@ import {
   Box,
   Route,
   FileText,
-  Table2,
-  Layers,
   Upload,
   Compass,
   Lock,
@@ -37,376 +29,21 @@ import { API_BASE } from "../config";
 import { useUI } from "../context/UIContext";
 import { shouldMountInteractiveMap } from "../utils/mapActivation";
 
-const CLUSTER_COLORS = [
-  "#e10600", // Signal Red
-  "#c0c0c0", // Moonlit Silver
-  "#ffffff", // Luminous White
-  "#ff453a", // Vivid Coral Red
-  "#9c9ca3", // Muted Silver
-];
+const SpatialAtlas = lazy(() => import("../components/knowledge/SpatialAtlas"));
 
-const NODE_TYPE_CONFIG = {
-  Document: { color: "#ed483e", label: "Document", icon: FileText, radius: 0.15 },
-  Sheet: { color: "#f99769", label: "Sheet", icon: Layers, radius: 0.12 },
-  Page: { color: "#f99769", label: "Page", icon: Layers, radius: 0.12 },
-  table: { color: "#bed8e6", label: "Table", icon: Table2, radius: 0.085 },
-  component: {
-    color: "#c0c0c0", // Silver
-    label: "Component",
-    icon: Wrench,
-    radius: 0.12,
-  },
-  specification: {
-    color: "#8f8f8f", // Graphite Light
-    label: "Specification",
-    icon: Zap,
-    radius: 0.08,
-  },
-  warning: {
-    color: "#e10600", // Signal Red
-    label: "Safety Warning",
-    icon: AlertTriangle,
-    radius: 0.1,
-  },
-  figure: {
-    color: "#c0c0c0", // Silver
-    label: "Figure / Schematic",
-    icon: FileCode,
-    radius: 0.09,
-  },
-  procedure: {
-    color: "#a8a8a8", // Silver Dim
-    label: "Procedure",
-    icon: FileCode,
-    radius: 0.08,
-  },
-};
-
-// ── 3D Embedding Map Components ──
-
-function InstancedPoints({ lite, data, activeClusters, onClick }) {
-  const meshRef = useRef();
-  const hovered = useRef(null);
-  const previousColor = useMemo(() => new THREE.Color(), []);
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  const color = useMemo(() => new THREE.Color(), []);
-
-  useEffect(() => {
-    if (!meshRef.current || data.length === 0) return;
-    hovered.current = null;
-
-    data.forEach((point, i) => {
-      dummy.position.set(point.x, point.y, point.z);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      meshRef.current.setMatrixAt(i, dummy.matrix);
-
-      const isActive = activeClusters.has(point.cluster);
-      const hex = CLUSTER_COLORS[point.cluster % CLUSTER_COLORS.length];
-      color.set(hex);
-
-      if (!isActive) {
-        color.lerp(new THREE.Color("#4a4a4a"), 0.8);
-      }
-
-      meshRef.current.setColorAt(i, color);
-    });
-
-    meshRef.current.instanceMatrix.needsUpdate = true;
-    meshRef.current.instanceColor.needsUpdate = true;
-  }, [data, activeClusters, dummy, color]);
-
-  // Update the two affected instances without re-rendering the entire map.
-  const highlight = (id) => {
-    const mesh = meshRef.current;
-    if (!mesh?.instanceColor || hovered.current === id) return;
-    if (hovered.current !== null) mesh.setColorAt(hovered.current, previousColor);
-    hovered.current = id;
-    if (id !== null) {
-      mesh.getColorAt(id, previousColor);
-      mesh.setColorAt(id, color.set("#ffffff"));
-    }
-    mesh.instanceColor.needsUpdate = true;
-  };
-
-  const handleClick = (e) => {
-    if (e.instanceId !== undefined) {
-      e.stopPropagation();
-      onClick(data[e.instanceId]);
-    }
-  };
-
-  if (data.length === 0) return null;
-
-  return (
-    <instancedMesh
-      ref={meshRef}
-      args={[null, null, data.length]}
-      onPointerMove={event => {
-        event.stopPropagation();
-        highlight(event.instanceId ?? null);
-      }}
-      onPointerOut={() => highlight(null)}
-      onClick={handleClick}
-    >
-      <sphereGeometry args={[0.08, lite ? 8 : 16, lite ? 8 : 16]} />
-      <meshBasicMaterial toneMapped={false} />
-    </instancedMesh>
-  );
+class SpatialBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="atlas-empty" role="alert">
+        <h2>3D could not start.</h2>
+        <button className="atlas-primary" onClick={this.props.onReturn}>Open connection atlas</button>
+      </div>
+    );
+  }
 }
-
-function EmbeddingScene({
-  data,
-  activeClusters,
-  onPointClick,
-  isMapActive,
-  lite,
-}) {
-  const controlsRef = useRef();
-  const { paused } = useWorkspaceMotion();
-  const prefersReducedMotion = useReducedMotion() || paused;
-  const [isInteracting, setIsInteracting] = useState(false);
-  const idleTimeout = useRef(null);
-
-  useEffect(() => () => clearTimeout(idleTimeout.current), []);
-
-  return (
-    <>
-      <OrbitControls
-        ref={controlsRef}
-        autoRotate={!prefersReducedMotion && !isInteracting}
-        autoRotateSpeed={0.5}
-        onStart={() => {
-          clearTimeout(idleTimeout.current);
-          setIsInteracting(true);
-        }}
-        onEnd={() => {
-          clearTimeout(idleTimeout.current);
-          idleTimeout.current = setTimeout(() => setIsInteracting(false), 3000);
-        }}
-        enableDamping={!prefersReducedMotion}
-        dampingFactor={0.05}
-        enableZoom={isMapActive}
-        enablePan={isMapActive}
-      />
-      <InstancedPoints
-        lite={lite}
-        data={data}
-        activeClusters={activeClusters}
-        onClick={onPointClick}
-      />
-      {!lite && <EffectComposer disableNormalPass>
-        <Bloom
-          luminanceThreshold={0.2}
-          luminanceSmoothing={0.8}
-          intensity={0.9}
-        />
-      </EffectComposer>}
-    </>
-  );
-}
-
-function GraphEdgeLines({ edges, nodeMap, selectedNodeId }) {
-  const lineGeometry = useMemo(() => {
-    let validCount = 0;
-    edges.forEach((edge) => {
-      if (nodeMap[edge.source] && nodeMap[edge.target]) validCount++;
-    });
-
-    const positions = new Float32Array(validCount * 6);
-    const colors = new Float32Array(validCount * 6);
-    let pIdx = 0;
-    let cIdx = 0;
-
-    const connectedColor = new THREE.Color("#e10600");
-    const normalColor = new THREE.Color("#4a4a4a");
-
-    edges.forEach((edge) => {
-      const src = nodeMap[edge.source];
-      const tgt = nodeMap[edge.target];
-      if (src && tgt) {
-        positions[pIdx++] = src.x;
-        positions[pIdx++] = src.y;
-        positions[pIdx++] = src.z;
-        positions[pIdx++] = tgt.x;
-        positions[pIdx++] = tgt.y;
-        positions[pIdx++] = tgt.z;
-
-        const isConnected =
-          selectedNodeId &&
-          (edge.source === selectedNodeId || edge.target === selectedNodeId);
-        const col = isConnected ? connectedColor : normalColor;
-
-        colors[cIdx++] = col.r;
-        colors[cIdx++] = col.g;
-        colors[cIdx++] = col.b;
-        colors[cIdx++] = col.r;
-        colors[cIdx++] = col.g;
-        colors[cIdx++] = col.b;
-      }
-    });
-
-    const geom = new THREE.BufferGeometry();
-    geom.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geom.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    return geom;
-  }, [edges, nodeMap, selectedNodeId]);
-  useEffect(() => () => lineGeometry.dispose(), [lineGeometry]);
-
-  return (
-    <lineSegments geometry={lineGeometry}>
-      <lineBasicMaterial
-        vertexColors
-        transparent
-        opacity={0.65}
-        linewidth={1.5}
-      />
-    </lineSegments>
-  );
-}
-
-function GraphNodeSphere({ lite, node, isSelected, isNeighbor, onClick }) {
-  const [hovered, setHovered] = useState(false);
-  const config = NODE_TYPE_CONFIG[node.type] || NODE_TYPE_CONFIG.component;
-  const color = useMemo(() => new THREE.Color(config.color), [config.color]);
-
-  const scale = isSelected ? 1.4 : isNeighbor ? 1.15 : 1.0;
-  const opacity = !isSelected && !isNeighbor ? 0.8 : 1.0;
-
-  return (
-    <group position={[node.x, node.y, node.z]}>
-      <mesh
-        scale={scale}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick(node);
-        }}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          setHovered(true);
-        }}
-        onPointerOut={() => setHovered(false)}
-      >
-        <sphereGeometry args={[config.radius, lite ? 9 : 14, lite ? 9 : 14]} />
-        <meshStandardMaterial
-          color={color}
-          emissive={color}
-          emissiveIntensity={hovered ? 1.25 : isSelected ? 0.9 : 0.3}
-          roughness={0.3}
-          metalness={0.2}
-          transparent
-          opacity={opacity}
-        />
-      </mesh>
-
-      {/* Selected Halo Ring */}
-      {isSelected && (
-        <mesh>
-          <ringGeometry args={[config.radius * 1.8, config.radius * 2.1, 32]} />
-          <meshBasicMaterial
-            color="#e10600"
-            side={THREE.DoubleSide}
-            transparent
-            opacity={0.8}
-          />
-        </mesh>
-      )}
-    </group>
-  );
-}
-
-function KnowledgeGraphScene({
-  nodes,
-  edges,
-  nodeMap,
-  selectedNode,
-  onNodeSelect,
-  isMapActive,
-  lite,
-}) {
-  const controlsRef = useRef();
-  const { paused } = useWorkspaceMotion();
-  const prefersReducedMotion = useReducedMotion() || paused;
-
-  const focused = useRef(null);
-  const focusTarget = useRef(null);
-  useEffect(() => {
-    const node = nodeMap[selectedNode?.id];
-    focusTarget.current = node
-      ? new THREE.Vector3(node.x, node.y, node.z)
-      : new THREE.Vector3();
-    focused.current = null;
-  }, [selectedNode, nodeMap]);
-  useFrame(({ camera }, delta) => {
-    const target = focusTarget.current,
-      controls = controlsRef.current;
-    if (!target || !controls || focused.current === selectedNode?.id) return;
-    const next = target.clone().add(selectedNode ? new THREE.Vector3(0, 0.25, 2.6) : new THREE.Vector3(0, 0, 3));
-    const step = prefersReducedMotion ? 1 : 1 - Math.exp(-delta * 5);
-    controls.target.lerp(target, step);
-    camera.position.lerp(next, step);
-    controls.update();
-    if (camera.position.distanceTo(next) < 0.01)
-      focused.current = selectedNode?.id;
-  });
-
-  // Set of neighbor node IDs
-  const neighborIds = useMemo(() => {
-    if (!selectedNode) return new Set();
-    const set = new Set();
-    edges.forEach((e) => {
-      if (e.source === selectedNode.id) set.add(e.target);
-      if (e.target === selectedNode.id) set.add(e.source);
-    });
-    return set;
-  }, [selectedNode, edges]);
-
-  return (
-    <>
-      <ambientLight intensity={0.6} />
-      <pointLight position={[10, 10, 10]} intensity={1.2} />
-      <pointLight position={[-10, -10, -10]} intensity={0.5} />
-
-      <OrbitControls
-        ref={controlsRef}
-        autoRotate={!prefersReducedMotion && !selectedNode}
-        autoRotateSpeed={0.3}
-        onStart={() => { focusTarget.current = null; }}
-        enableDamping={!prefersReducedMotion}
-        dampingFactor={0.05}
-        enableZoom={isMapActive}
-        enablePan={isMapActive}
-      />
-
-      <GraphEdgeLines
-        edges={edges}
-        nodeMap={nodeMap}
-        selectedNodeId={selectedNode?.id}
-      />
-
-      {nodes.map((node) => (
-        <GraphNodeSphere
-          lite={lite}
-          key={node.id}
-          node={node}
-          isSelected={selectedNode?.id === node.id}
-          isNeighbor={neighborIds.has(node.id)}
-          onClick={onNodeSelect}
-        />
-      ))}
-
-      {!lite && <EffectComposer disableNormalPass>
-        <Bloom
-          luminanceThreshold={0.25}
-          luminanceSmoothing={0.8}
-          intensity={0.8}
-        />
-      </EffectComposer>}
-    </>
-  );
-}
-
-// ── Main KnowledgeMap Page ──
 
 export function KnowledgeMap() {
   const { documents, privacyMode, closeInspector, isDocsLoading, documentsError, isModeLoading } = useUI();
@@ -414,8 +51,6 @@ export function KnowledgeMap() {
   const [viewMode, setViewMode] = useState("atlas");
   const [isMapActive, setIsMapActive] = useState(false);
   const [revision, setRevision] = useState(0);
-  const containerRef = useRef(null);
-  const isInView = useInView(containerRef);
   const selected = documents.find(file => file.name === documentName);
   const missing = documentName && !selected;
   const changeView = (value) => {
@@ -433,7 +68,7 @@ export function KnowledgeMap() {
   }, []);
 
   return (
-    <section className="knowledge-atlas" ref={containerRef}>
+    <section className="knowledge-atlas">
       <header className="atlas-masthead">
         <div>
           <div className="atlas-eyebrow">
@@ -517,7 +152,6 @@ export function KnowledgeMap() {
           changeView={changeView}
           isMapActive={isMapActive}
           setIsMapActive={setIsMapActive}
-          isInView={isInView}
           refresh={refresh}
         />
       )}
@@ -527,7 +161,7 @@ export function KnowledgeMap() {
 
 // Remount only the map data and source panel when the file changes. The
 // chosen view, activated 3D controls, scroll position and picker stay put.
-function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIsMapActive, isInView, refresh }) {
+function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIsMapActive, refresh }) {
   const { openInspector, privacyMode, beginActivity } = useUI();
   const [trail, setTrail] = useState([]);
   const shouldMountCanvas = shouldMountInteractiveMap(isMapActive);
@@ -555,6 +189,10 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
   const [lite, setLite] = useState(() => typeof navigator !== "undefined" &&
     (navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4));
   const [benchmark, setBenchmark] = useState(null);
+  const stageRef = useRef(null);
+  const isInView = useInView(stageRef);
+  const { paused } = useWorkspaceMotion();
+  const reduced = useReducedMotion();
   const [visible, setVisible] = useState(true);
   useEffect(() => {
     const update = () => setVisible(!document.hidden);
@@ -562,6 +200,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
     document.addEventListener("visibilitychange", update);
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
+  const active = visible && isInView;
   const links = useMemo(() => indexLinks(graphData.edges), [graphData.edges]);
 
   const isEmbedding = viewMode === "embeddings";
@@ -576,14 +215,13 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
       setEmbeddingError("");
       setEmbeddingLoading(true);
       try {
-        const res = await fetch(`${API_BASE}/map?${query}`, { signal, cache: "no-store" });
+        const { response: res, data } = await workspaceRead(`${API_BASE}/map?${query}`, signal, 45000);
         if (!res.ok) throw new Error("Embedding atlas unavailable.");
-        const json = await res.json();
-        if (!Array.isArray(json.points) || !Array.isArray(json.clusters))
+        if (!Array.isArray(data.points) || !Array.isArray(data.clusters))
           throw new Error("Unexpected embedding response.");
         if (!signal.aborted) {
-          setEmbeddingData(json);
-          setActiveClusters(new Set(json.clusters.map((c) => c.id)));
+          setEmbeddingData(data);
+          setActiveClusters(new Set(data.clusters.map((c) => c.id)));
         }
       } catch (error) {
         if (!signal.aborted) setEmbeddingError(error.message);
@@ -600,21 +238,18 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
     const fetchGraph = async () => {
       const signal = controller.signal;
       try {
-        const res = await fetch(`${API_BASE}/knowledge-graph?${query}`, { signal, cache: "no-store" });
+        const { response: res, data } = await workspaceRead(`${API_BASE}/knowledge-graph?${query}`, signal, 45000);
         if (res.status === 403) {
           if (!signal.aborted) setGraphError("restricted");
           return;
         }
         if (!res.ok) throw new Error("Graph unavailable");
-        const data = await res.json();
         if (!Array.isArray(data.nodes) || !Array.isArray(data.edges))
           throw new Error("Unexpected graph response.");
         if (!signal.aborted) setGraphData(data);
-      } catch {
+      } catch (error) {
         if (!signal.aborted)
-          setGraphError(
-            "Connect the backend to explore entities extracted from your documents.",
-          );
+          setGraphError(error instanceof TypeError ? "Connect the backend to explore entities extracted from your documents." : error.message);
       } finally {
         if (!signal.aborted) setIsLoading(false);
       }
@@ -877,6 +512,8 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
             </div>
           )}
           <div
+            ref={stageRef}
+            data-visible={active}
             className={`atlas-stage ${viewMode === "list" ? "index-mode" : ""}`}
           >
             {loading || error || empty || noMatches ? (
@@ -1019,44 +656,18 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                     </button>
                   </div>
                 ) : (
-                  <Canvas
-                    camera={{ position: [0, 0, 3] }}
-                    frameloop={isInView && visible ? "always" : "demand"}
-                    gl={{ powerPreference: "low-power", antialias: true }}
-                    dpr={lite ? 0.85 : [1, 1.5]}
-                    fallback={
-                      <div className="atlas-empty">
-                        <h2>3D is unavailable on this device.</h2>
-                        <button
-                          className="atlas-primary"
-                          onClick={() => changeView("atlas")}
-                        >
-                          Open connection atlas
-                        </button>
-                      </div>
-                    }
-                  >
-                    {benchmark?.running && <FrameProbe run={benchmark} finish={setBenchmark} />}
-                    {viewMode === "graph" ? (
-                      <KnowledgeGraphScene
-                        nodes={displayedNodes}
-                        edges={visibleEdges}
-                        nodeMap={visibleNodeMap}
-                        selectedNode={selectionHidden ? null : selectedNode}
-                        onNodeSelect={selectNode}
-                        lite={lite}
-                        isMapActive={isMapActive}
-                      />
-                    ) : (
-                      <EmbeddingScene
-                        data={embeddingData.points}
-                        activeClusters={activeClusters}
-                        onPointClick={handlePointClick}
-                        lite={lite}
-                        isMapActive={isMapActive}
-                      />
-                    )}
-                  </Canvas>
+                  <SpatialBoundary onReturn={() => changeView("atlas")}>
+                    <SpatialAtlas
+                      viewMode={viewMode} changeView={changeView}
+                      active={active} motion={active && !paused && !reduced}
+                      lite={lite} benchmark={benchmark} setBenchmark={setBenchmark}
+                      displayedNodes={displayedNodes} visibleEdges={visibleEdges}
+                      visibleNodeMap={visibleNodeMap} selectNode={selectNode}
+                      selectedNode={selectionHidden ? null : selectedNode}
+                      points={embeddingData.points} activeClusters={activeClusters}
+                      handlePointClick={handlePointClick}
+                    />
+                  </SpatialBoundary>
                 )}
                 {shouldMountCanvas && (
                   <span className="atlas-spatial-hint">
@@ -1068,7 +679,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
           </div>
           {shouldMountCanvas && !loading && !empty && !error && !noMatches && (
             <RenderOptions lite={lite} setLite={setLite} result={benchmark} setResult={setBenchmark}
-              active={visible && isInView} scene={isEmbedding ? embeddingData.points : displayedNodes} />
+              active={active} scene={isEmbedding ? embeddingData.points : displayedNodes} />
           )}
           <footer className="atlas-board-footer">
             <span>

@@ -31,13 +31,36 @@ logger = logging.getLogger(__name__)
 _ENRICHMENT_TIMEOUT_SECONDS = 10
 
 # In-memory graph cache: { document_name_or_global: graph_data }
-_GRAPH_CACHE: Dict[str, Dict] = {}
+_GRAPH_CACHE: Dict[tuple, Dict] = {}
+_MAP_READS: Dict[tuple, asyncio.Task] = {}
 
 
 def clear_knowledge_graph_cache():
     """Clear cached graphs on document modification."""
-    global _GRAPH_CACHE
+    global _GRAPH_CACHE, _MAP_READS
     _GRAPH_CACHE = {}
+    # Old readers can finish, but a replaced file must start a new read.
+    _MAP_READS = {}
+
+
+async def read_map_chunks(name: str) -> List[Dict]:
+    """Share only concurrent screened reads for the graph and passage pane."""
+    reads = _MAP_READS
+    key = (asyncio.get_running_loop(), get_privacy_mode(), name)
+    task = reads.get(key)
+    if task is None:
+        async def load():
+            try:
+                rows = await asyncio.to_thread(db_manager.get_document_chunks, name)
+                return [row for row in rows if belongs_to(name, row.get("metadata") or {})]
+            finally:
+                reads.pop(key, None)
+
+        task = asyncio.create_task(load())
+        reads[key] = task
+        # A disconnected last reader may leave nobody to observe a store failure.
+        task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+    return await asyncio.shield(task)
 
 
 def _extract_entities_heuristically(chunks: List[Dict]) -> Dict[str, Any]:
@@ -253,8 +276,7 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
     # The database screens single files and filters entire restricted files from maps.
     restricted = False
     if document_name:
-        chunks = await asyncio.to_thread(db_manager.get_document_chunks, document_name)
-        chunks = [row for row in chunks if belongs_to(document_name, row.get("metadata") or {})]
+        chunks = await read_map_chunks(document_name)
     else:
         # Get all chunks across all documents
         chunks_dict = await asyncio.to_thread(db_manager.get_all_with_embeddings, include_embeddings=False)

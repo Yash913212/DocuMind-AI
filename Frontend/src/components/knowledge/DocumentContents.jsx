@@ -1,3 +1,4 @@
+import { workspaceRead } from "../../utils/workspaceRead";
 import { useEffect, useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { API_BASE } from "../../config";
@@ -14,17 +15,16 @@ export function DocumentContents({ name, mode, hidden }) {
     const { signal } = controller;
     async function read() {
       try {
-        const response = await fetch(
+        const { response, data: result } = await workspaceRead(
           `${API_BASE}/documents/${encodeURIComponent(name)}/map?privacy_mode=${mode}`,
-          { signal, cache: "no-store" },
+          signal,
         );
-        const result = await response.json();
         if (response.status === 403) {
           if (!signal.aborted) setError("Contents available only in Private mode.");
           return;
         }
-        if (!response.ok || result.document !== name || !Array.isArray(result.sections)) {
-          throw new Error(typeof result.detail === "string" ? result.detail : "Could not load document contents.");
+        if (!response.ok || result?.document !== name || !Array.isArray(result.sections)) {
+          throw new Error("Could not load document contents. Refresh the map to retry.");
         }
         if (!signal.aborted) setSections(result.sections);
       } catch (err) {

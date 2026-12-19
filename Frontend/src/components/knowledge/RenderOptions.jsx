@@ -1,26 +1,4 @@
-import { useEffect, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
-import { frameStats } from "../../utils/atlasNavigation";
-
-// Mounted only for an explicit measurement. Ignore the first half second
-// of shader setup and count actual canvas frames, not unrelated UI paints.
-export function FrameProbe({ run, finish }) {
-  const samples = useRef({ previous: null, durations: [], done: false });
-  useFrame(() => {
-    const now = performance.now();
-    const sample = samples.current;
-    if (sample.done || now < run.start + 500) return;
-    if (sample.previous !== null) sample.durations.push(now - sample.previous);
-    else sample.start = now;
-    sample.previous = now;
-    if (now - sample.start >= 5000) {
-      sample.done = true;
-      const stats = frameStats(sample.durations);
-      finish(current => current === run ? { ...run, running: false, stats } : current);
-    }
-  });
-  return null;
-}
+import { useEffect } from "react";
 
 export function RenderOptions({ lite, setLite, result, setResult, active, scene }) {
   useEffect(() => {

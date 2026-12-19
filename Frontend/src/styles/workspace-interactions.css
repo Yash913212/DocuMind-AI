@@ -218,3 +218,15 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* Mark the handoff from streaming to sources and export, only on the latest reply. */
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-shell:not(.workspace-motion-paused) .chat-transcript .answer-receipt[data-latest=true] {
+    animation: receipt-in .2s ease-out;
+  }
+  .workspace-shell:not(.workspace-motion-paused) .desk-tools-dialog[open] {
+    animation: tools-in .18s ease-out;
+  }
+}
+@keyframes receipt-in { from { opacity: .4; transform: translateY(4px); } }
+@keyframes tools-in { from { opacity: .5; transform: translateY(-5px); } }

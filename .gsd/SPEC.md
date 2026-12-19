@@ -81,3 +81,9 @@ Make startup responsive with explicit search readiness, speed up repeat model us
 Status: FINALIZED
 
 Keep document listing responsive without mixing modes or hiding storage errors. Connect isolated graph nodes to their verified source structure, distinguish those links from technical assertions, and remove the deprecated Three.js clock usage.
+
+## Workspace responsiveness and recovery
+
+Status: FINALIZED
+
+Keep the local review responsive on slow connections, load 3D only on activation, and add restrained state transitions with motion preferences respected.

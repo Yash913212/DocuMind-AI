@@ -98,7 +98,7 @@ from backend.sensitive_content import (
 )
 from backend.retrieval.hybrid import hybrid_retriever
 from backend.comparison import compare_documents
-from backend.knowledge_graph import generate_knowledge_graph, clear_knowledge_graph_cache
+from backend.knowledge_graph import generate_knowledge_graph, clear_knowledge_graph_cache, read_map_chunks
 from backend.nlp import analyze_nlp_query
 
 from backend.storage_errors import StorageOperationError
@@ -1127,11 +1127,8 @@ def check_map_scope(document, privacy_mode):
 @app.get("/documents/{name}/map")
 async def get_document_map(name: str, privacy_mode: Optional[str] = None):
     check_map_scope(name, privacy_mode)
-
-    def read_contents():
-        return build_document_map(name, db_manager.get_document_chunks(name))
-
-    contents = await asyncio.to_thread(read_contents)
+    chunks = await read_map_chunks(name)
+    contents = await asyncio.to_thread(build_document_map, name, chunks)
     return JSONResponse(contents, headers={"Cache-Control": "no-store"})
 
 

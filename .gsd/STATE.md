@@ -78,3 +78,10 @@ Verified 146 backend tests with OCR, 56 frontend tests, 12 isolated smoke checks
 - Source membership and ordered table links are reported separately from extracted technical relations. The live Normal-mode graph had 623 nodes, 620 containment links and 571 table order links across three visible files, with no cross-file or orphan nodes. A fourth file remained restricted. Verified the message, selection, sheet traversal and reverse links in the browser.
 - Verified ten routes at 1366 × 820 and 375 × 812, plus the interactive book, document map and semantic atlas. No browser errors or warnings were logged. Screenshots confirmed visible graph lines and mobile control wrapping. The selected graph and the 658-point semantic view measured 68 and 75 FPS on this computer.
 - Production build, lint, type checking, 165 backend tests including OCR, 63 frontend tests and all 13 isolated workflows passed. The repeat 110-question run cited 110 expected sources and matched 102 answers exactly. The aggregate for this repeat stayed outside the repository.
+
+## Workspace responsiveness and recovery
+
+- Added time limits and cancellation for workspace reads. The map and reading pane now share concurrent screened reads keyed by file, mode and event loop. Tests cover failed reads, navigation, stalled bodies, invalidation and isolation.
+- Deferred WebGL code until explicit activation. Offscreen and paused scenes render on demand. The measured standard graph ran at 61 FPS and the 553-point embedding view at 59 FPS in five-second local samples. These measurements vary by hardware.
+- Verified the map and chat transitions, file selection, and restricted-file refusal in the browser. All ten routes passed at 1366 by 820 and 375 by 812 with no console errors or warnings. Confirmed the chat dialog uses the new 180 ms animation.
+- Production build, lint, type checking, 168 backend tests including OCR, 66 frontend tests, 13 isolated workflows including a 20 MiB PDF, and seven local readiness checks passed.

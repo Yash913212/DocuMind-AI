@@ -59,3 +59,9 @@ Verify privacy and read counts, move map projection off the event loop, improve 
 1. Compact and coalesce metadata reads, invalidate on mutations and verify isolation.
 2. Map table rows, pages and documents with source-scoped identities. Test navigation and meaningful links.
 3. Adapt the renderer to Three.Timer, then verify builds, workflows, live performance and documentation.
+
+## Workspace responsiveness and recovery
+
+1. Bound workspace reads and avoid duplicate map work without sharing content between modes.
+2. Defer the spatial renderer and limit animation to visible active controls. Add gentle transition feedback.
+3. Verify with automated checks, isolated workflows and live desktop and mobile interactions.

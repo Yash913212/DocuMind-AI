@@ -1,3 +1,4 @@
+import { workspaceRead } from "../utils/workspaceRead";
 import { createContext, useCallback, useContext, useState, useEffect, useRef, useReducer } from "react";
 import { API_BASE } from "../config";
 import { audioHaptics } from "../utils/audioHaptics";
@@ -44,7 +45,8 @@ export function UIProvider({ children }) {
   const [documents, setDocuments] = useState([]);
   const [isDocsLoading, setIsDocsLoading] = useState(true);
   const [documentsError, setDocumentsError] = useState(null);
-  const documentRequestRef = useRef(0);
+  const documentRequestRef = useRef(null);
+  useEffect(() => () => documentRequestRef.current?.abort(), []);
   const documentsModeRef = useRef(null);
   const [appHealth, setAppHealth] = useState(null);
   const [isHealthLoading, setIsHealthLoading] = useState(false);
@@ -63,27 +65,29 @@ export function UIProvider({ children }) {
   }, []);
 
   const fetchDocuments = useCallback(async (targetMode = null) => {
-    const mode = targetMode || privacyMode;
-    const requestId = ++documentRequestRef.current;
+    const mode = targetMode || documentsModeRef.current;
+    if (!mode) return;
+    documentRequestRef.current?.abort();
+    const controller = new AbortController();
+    documentRequestRef.current = controller;
     setIsDocsLoading(true);
     setDocumentsError(null);
     if (documentsModeRef.current !== mode) setDocuments([]);
     documentsModeRef.current = mode;
     try {
-      const res = await fetch(`${API_BASE}/documents?mode=${mode}`);
+      const { response: res, data } = await workspaceRead(`${API_BASE}/documents?mode=${mode}`, controller.signal);
       if (!res.ok) throw new Error("Could not load the document library. Check the backend connection and try again.");
-      const data = await res.json();
       if (!Array.isArray(data)) throw new Error("The document service returned an unexpected response.");
-      if (requestId === documentRequestRef.current) setDocuments(data);
+      if (!controller.signal.aborted) setDocuments(data);
     } catch (err) {
-      if (requestId === documentRequestRef.current) {
+      if (!controller.signal.aborted) {
         setDocumentsError(err instanceof TypeError ? "The document service is unavailable. Connect the backend and try again." : err.message || "The document service is unavailable.");
         setDocuments([]);
       }
     } finally {
-      if (requestId === documentRequestRef.current) setIsDocsLoading(false);
+      if (!controller.signal.aborted) setIsDocsLoading(false);
     }
-  }, [privacyMode]);
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-privacy-mode", privacyMode);
@@ -114,10 +118,11 @@ export function UIProvider({ children }) {
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    fetch(`${API_BASE}/mode`, { signal: controller.signal })
-      .then((res) => { if (!res.ok) throw new Error("Privacy status unavailable"); return res.json(); })
-      .then((data) => {
-        if (!active || modeLock.current) return;
+    const previousRequest = documentRequestRef.current;
+    workspaceRead(`${API_BASE}/mode`, controller.signal, 8500)
+      .then(({ response, data }) => {
+        if (!active || modeLock.current || documentRequestRef.current !== previousRequest) return;
+        if (!response.ok) throw new Error("Privacy status unavailable");
         if (data && ["normal", "private"].includes(data.mode)) {
           if (documentsModeRef.current && documentsModeRef.current !== data.mode) {
             setInspectorOpen(false);
@@ -136,8 +141,8 @@ export function UIProvider({ children }) {
       .catch((err) => {
         if (!active || err.name === "AbortError") return;
         console.warn("Failed to fetch privacy mode:", err);
-        if (modeLock.current) return;
-        documentRequestRef.current++;
+        if (modeLock.current || documentRequestRef.current !== previousRequest) return;
+        documentRequestRef.current?.abort();
         setDocuments([]);
         setIsDocsLoading(false);
         setDocumentsError("Cannot confirm workspace mode. Reconnect to load documents.");
