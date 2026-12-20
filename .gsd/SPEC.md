@@ -87,3 +87,9 @@ Keep document listing responsive without mixing modes or hiding storage errors. 
 Status: FINALIZED
 
 Keep the local review responsive on slow connections, load 3D only on activation, and add restrained state transitions with motion preferences respected.
+
+## Review follow-up for motion, evidence and account isolation
+
+Status: FINALIZED
+
+Improve interactive map rendering under load, grounded relationships and answer formatting. Extend evaluation beyond plain text and provide an opt-in authenticated, isolated deployment while retaining single-user review mode.

@@ -253,6 +253,53 @@ def _item_label(item: Any) -> str:
     return str(getattr(label, "value", label) or "").lower()
 
 
+def _native_manual(file_path, filename, document_id):
+    """Keep native text on its original page in long, simple single-column PDFs."""
+    import pymupdf
+
+    with pymupdf.open(file_path) as pdf:
+        if pdf.needs_pass or len(pdf) < 8:
+            return None
+        texts = []
+        for page in pdf:
+            # A single ambiguous page sends the entire file through the normal
+            # layout/OCR pipeline, before any preview or chunk is published.
+            if (page.rotation or page.first_widget or page.first_annot or
+                    page.get_image_info() or page.get_drawings()):
+                return None
+            blocks = page.get_text("blocks", sort=True)
+            if not blocks or any(block[6] != 0 for block in blocks):
+                return None
+            if max(b[0] for b in blocks) - min(b[0] for b in blocks) > 24:
+                return None
+            text = "\n".join(block[4].strip() for block in blocks).strip()
+            if len(text) < 80 or not text.isascii() or any(mark in text for mark in ("|", "\t", "   ")):
+                return None
+            texts.append(text)
+        require_safe_normal_content(filename, "\n".join(texts))
+        splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
+        prefix = pdf_processor.artifact_prefix(filename)
+        os.makedirs(pdf_processor.PAGE_IMAGES_DIR, exist_ok=True)
+        pages, chunks = [], []
+        for index, text in enumerate(texts):
+            page = pdf[index]
+            path = os.path.join(pdf_processor.PAGE_IMAGES_DIR, f"{prefix}{document_id}_page_{index}.png")
+            scale = min(PAGE_IMAGE_DPI / 72, MAX_IMAGE_DIMENSION / max(page.rect.width, page.rect.height))
+            page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False).save(path)
+            common = {"source": file_path, "document_id": document_id, "document_name": filename}
+            pages.append({**common, "page_number": index, "section": "", "text": text,
+                          "figures": [], "images": [], "page_image_path": path})
+            for piece in splitter.split_text(text):
+                chunks.append(Document(page_content=piece, metadata={
+                    **common, "page": index, "source_anchor": f"Page {index + 1}",
+                    "chunk_type": "text", "file_type": "pdf", "loader": "native_pdf",
+                }))
+        return DoclingLoadResult(chunks=chunks, pages=pages, metadata={
+            "document_id": document_id, "document_name": filename, "total_pages": len(pages),
+            "total_tables": 0, "total_figures": 0, "total_images": 0, "loader": "native_pdf",
+        })
+
+
 def load_with_docling(
     file_path: str,
     filename: str,
@@ -264,6 +311,11 @@ def load_with_docling(
 
     ext = os.path.splitext(filename)[1].lower()
     file_type = ext.lstrip(".") or "txt"
+
+    if ext == ".pdf":
+        manual = _native_manual(file_path, filename, document_id)
+        if manual is not None:
+            return manual
 
     if ext == ".txt":
         # Markdown conversion folds adjacent rows together. Preserve plain-text

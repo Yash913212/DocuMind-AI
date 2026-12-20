@@ -1,5 +1,5 @@
 import { workspaceRead } from "../utils/workspaceRead";
-import { GROUP_SIZE, indexLinks, indexNodes, layoutGroup, groupFor, nextMatch, searchNodes } from "../utils/atlasNavigation";
+import { isSourceLink, GROUP_SIZE, indexLinks, indexNodes, layoutGroup, groupFor, nextMatch, searchNodes } from "../utils/atlasNavigation";
 import { RenderOptions } from "../components/knowledge/RenderOptions";
 import { navigateWorkspace } from "../utils/workspaceRoutes";
 import { DocumentContents } from "../components/knowledge/DocumentContents";
@@ -188,6 +188,11 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
   const [group, setGroup] = useState(0);
   const [lite, setLite] = useState(() => typeof navigator !== "undefined" &&
     (navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4));
+  const [quality, setQuality] = useState("auto");
+  const adapt = next => {
+    setLite(true);
+    setQuality(next);
+  };
   const [benchmark, setBenchmark] = useState(null);
   const stageRef = useRef(null);
   const isInView = useInView(stageRef);
@@ -201,7 +206,12 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
   const active = visible && isInView;
-  const links = useMemo(() => indexLinks(graphData.edges), [graphData.edges]);
+  const [linkMode, setLinkMode] = useState("all");
+  const [relationLimit, setRelationLimit] = useState(20);
+  const edges = useMemo(() => linkMode === "all" ? graphData.edges :
+    graphData.edges.filter(edge => isSourceLink(edge) === (linkMode === "source")),
+    [graphData.edges, linkMode]);
+  const links = useMemo(() => indexLinks(edges), [edges]);
 
   const isEmbedding = viewMode === "embeddings";
   // Changing scope unmounts this workbench and cancels its in-flight reads.
@@ -261,7 +271,9 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
   // Search and relationship navigation cover the entire selected scope.
   const allNodes = graphData.nodes;
   const nodeMap = useMemo(() => Object.fromEntries(allNodes.map(node => [node.id, node])), [allNodes]);
-  const indexed = useMemo(() => indexNodes(allNodes, links), [allNodes, links]);
+  const indexed = useMemo(() => indexNodes(
+    linkMode === "all" ? allNodes : allNodes.filter(node => links.has(node.id)), links),
+    [allNodes, links, linkMode]);
   const matches = useMemo(() => searchNodes(indexed, selectedTypeFilter, nodeSearch),
     [indexed, selectedTypeFilter, nodeSearch]);
   const groupCount = Math.ceil(matches.length / GROUP_SIZE);
@@ -284,16 +296,16 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
   );
   const visibleEdges = useMemo(
     () =>
-      graphData.edges.filter(
+      edges.filter(
         (edge) => visibleNodeMap[edge.source] && visibleNodeMap[edge.target],
       ),
-    [graphData.edges, visibleNodeMap],
+    [edges, visibleNodeMap],
   );
 
   // Find relationships for the selected node
   const selectedNodeRelationships = useMemo(() => {
-    if (!selectedNode || !graphData.edges) return [];
-    return graphData.edges
+    if (!selectedNode) return [];
+    return edges
       .filter(
         (e) => e.source === selectedNode.id || e.target === selectedNode.id,
       )
@@ -306,13 +318,18 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
           targetNode,
           relationship: e.relationship,
           direction: isSource ? "outgoing" : "incoming",
-          label: e.label || e.relationship || "Connected to",
+          label: (!isSource && ({
+            CONTAINS: "Part of", NEXT_TABLE: "Previous table", HAS_FIELD: "Column appears in",
+            DEPENDS_ON: "Required by", DEFINED_AS: "Definition of", HAS_SPEC: "Specification of",
+          })[e.relationship]) || e.label || e.relationship || "Connected to",
         };
       })
-      .filter((r) => r.targetNode !== undefined);
-  }, [selectedNode, graphData.edges, nodeMap]);
+      .filter(r => r.targetNode !== undefined)
+      .sort((a, b) => Number(isSourceLink(a.edge)) - Number(isSourceLink(b.edge)));
+  }, [selectedNode, edges, nodeMap]);
 
   const selectNode = (node, relationship = null) => {
+    setRelationLimit(20);
     setSelectedNode(node);
     setTrail((previous) =>
       previous.at(-1)?.id === node.id
@@ -381,10 +398,12 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
     setSelectedTypeFilter("all");
     setNodeSearch("");
   };
-  const sourceCount = new Set(
-    graphData.nodes.map((node) => node.document).filter(Boolean),
-  ).size;
-  const types = [...new Set(allNodes.map(node => node.type))];
+  const sourceCount = useMemo(() => new Set(allNodes.map(node => node.document).filter(Boolean)).size, [allNodes]);
+  const typeCounts = useMemo(() => {
+    const counts = new Map();
+    for (const { node } of indexed) counts.set(node.type, (counts.get(node.type) || 0) + 1);
+    return counts;
+  }, [indexed]);
   const visibleCount = isEmbedding ? embeddingData.points.length : displayedNodes.length;
   const unit = isEmbedding ? (visibleCount === 1 ? "CHUNK" : "CHUNKS")
     : visibleCount === 1 ? "ENTITY" : "ENTITIES";
@@ -450,13 +469,10 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                   aria-pressed={selectedTypeFilter === "all"}
                   onClick={() => filterNodes(nodeSearch, "all")}
                 >
-                  All <small>{allNodes.length}</small>
+                  All <small>{indexed.length}</small>
                 </button>
-                {types.map((type) => {
+                {Array.from(typeCounts, ([type, count]) => {
                   const TypeIcon = NODE_TYPE_CONFIG[type]?.icon || FileText;
-                  const count = allNodes.filter(
-                    (n) => n.type === type,
-                  ).length;
                   return (
                     <button
                       key={type}
@@ -470,6 +486,24 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                   );
                 })}
               </div>
+            </div>
+          )}
+          {!isEmbedding && !loading && !error && graphData.structure_count > 0 &&
+            graphData.edges.length > graphData.structure_count && (
+            <div className="atlas-link-modes" role="group" aria-label="Relationship filter">
+              {[
+                ["all", "All links", graphData.edges.length],
+                ["content", "Content", graphData.edges.length - graphData.structure_count],
+                ["source", "Source order", graphData.structure_count],
+              ].map(([id, label, count]) => (
+                <button key={id} aria-pressed={linkMode === id}
+                  onClick={() => {
+                    setLinkMode(id);
+                    setSelectedNode(null);
+                    setTrail([]);
+                    filterNodes("", "all");
+                  }}>{label} <small>{count}</small></button>
+              ))}
             </div>
           )}
           {isEmbedding && embeddingData.clusters.length > 0 && (
@@ -659,7 +693,8 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                   <SpatialBoundary onReturn={() => changeView("atlas")}>
                     <SpatialAtlas
                       viewMode={viewMode} changeView={changeView}
-                      active={active} motion={active && !paused && !reduced}
+                      active={active} motion={active && !paused && !reduced && (quality !== "manual" || !!benchmark?.running)}
+                      adapt={quality === "fixed" ? null : adapt}
                       lite={lite} benchmark={benchmark} setBenchmark={setBenchmark}
                       displayedNodes={displayedNodes} visibleEdges={visibleEdges}
                       visibleNodeMap={visibleNodeMap} selectNode={selectNode}
@@ -678,7 +713,9 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
             )}
           </div>
           {shouldMountCanvas && !loading && !empty && !error && !noMatches && (
-            <RenderOptions lite={lite} setLite={setLite} result={benchmark} setResult={setBenchmark}
+            <RenderOptions lite={lite} quality={quality} onReturn={() => changeView("atlas")}
+              setLite={value => { setLite(value); setQuality("fixed"); setBenchmark(null); }}
+              result={benchmark} setResult={setBenchmark}
               active={active} scene={isEmbedding ? embeddingData.points : displayedNodes} />
           )}
           <footer className="atlas-board-footer">
@@ -689,7 +726,9 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                 : graphData.passage_count
                   ? `SHOWING ${graphData.nodes.length - 1} OF ${graphData.passage_count} PASSAGES`
                   : graphData.structure_count
-                    ? "Source links show containment and table order. Select a node to see the evidence."
+                    ? linkMode === "content"
+                      ? "Select a link in the details panel to follow a shared column or a stated relationship."
+                      : "Source order shows containment and sequence. Content links include shared columns and stated relationships."
                     : documentName ? "CONNECTIONS FROM THIS DOCUMENT" : "CONNECTIONS EXTRACTED FROM YOUR DOCUMENTS"}
             </span>
             <span>
@@ -760,7 +799,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
               </div>
               <div className="atlas-relations">
                 {selectedNodeRelationships.length ? (
-                  selectedNodeRelationships.map((rel, i) => (
+                  selectedNodeRelationships.slice(0, relationLimit).map((rel, i) => (
                     <button
                       key={i}
                       onClick={() => selectNode(rel.targetNode, rel.label)}
@@ -770,12 +809,17 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                           {rel.label} · {rel.direction}
                         </small>
                         <strong>{rel.targetNode.label}</strong>
+                        {rel.edge.evidence && rel.relationship !== "HAS_FIELD" &&
+                          <span className="atlas-proof" dir="auto">{rel.edge.evidence}</span>}
                       </span>
                       <ChevronRight size={15} />
                     </button>
                   ))
                 ) : (
                   <p>No relationships returned for this entity.</p>
+                )}
+                {selectedNodeRelationships.length > relationLimit && (
+                  <button onClick={() => setRelationLimit(limit => limit + 20)}>Show more connections</button>
                 )}
               </div>
             </div>
@@ -830,7 +874,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
             ["Entities", graphData.nodes.length],
             ...(graphData.structure_count ? [
               ["Source links", graphData.structure_count],
-              ["Other links", graphData.edges.length - graphData.structure_count],
+              ["Content links", graphData.edges.length - graphData.structure_count],
             ] : [["Relationships", graphData.edges.length]]),
             ["Source documents", documentName ? 1 : sourceCount],
           ].map(([label, count]) => (

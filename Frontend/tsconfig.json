@@ -15,6 +15,6 @@
     "incremental": true,
     "plugins": [{ "name": "next" }]
   },
-  "include": ["next-env.d.ts", "src/app/**/*.ts", "src/app/**/*.tsx", "src/components/landing/**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
+  "include": ["next-env.d.ts", "src/app/**/*.ts", "src/app/**/*.tsx", "src/components/landing/**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts", ".next-accounts/types/**/*.ts", ".next-accounts/dev/types/**/*.ts"],
   "exclude": ["node_modules"]
 }

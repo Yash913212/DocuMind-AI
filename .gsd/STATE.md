@@ -85,3 +85,12 @@ Verified 146 backend tests with OCR, 56 frontend tests, 12 isolated smoke checks
 - Deferred WebGL code until explicit activation. Offscreen and paused scenes render on demand. The measured standard graph ran at 61 FPS and the 553-point embedding view at 59 FPS in five-second local samples. These measurements vary by hardware.
 - Verified the map and chat transitions, file selection, and restricted-file refusal in the browser. All ten routes passed at 1366 by 820 and 375 by 812 with no console errors or warnings. Confirmed the chat dialog uses the new 180 ms animation.
 - Production build, lint, type checking, 168 backend tests including OCR, 66 frontend tests, 13 isolated workflows including a 20 MiB PDF, and seven local readiness checks passed.
+
+## Review follow-up for motion, evidence and account isolation
+
+- Separated content links from source order. The live Normal map returned 649 nodes, 333 field links and 1,217 structural links with zero missing endpoints and zero cross-document links. Regression tests cover definitions, dependencies, conflicting ratings and source attribution.
+- Batched WebGL nodes and removed extra multisampling. Auto mode lowers quality and pauses idle rotation on sustained stalls. On the review browser, five-second samples measured 11 FPS standard and 13 FPS lightweight for 60 nodes, and 12 FPS lightweight for 553 embeddings. Browser callbacks also dropped as low as 1 FPS in later tests. Smooth 3D remains hardware and browser dependent.
+- Verified 10 routes at 1366 by 820 and 375 by 812 without horizontal page overflow, broken images or console errors. Checked document filtering, linked fields, reverse navigation, 3D activation, source details, private refusal and recovery to 2D.
+- Passed production build, lint, type checking, 177 backend tests with bilingual OCR, 67 frontend tests and 15 isolated workflow checks. A 32-page text manual returned the correct final-page citation in 8.5 seconds versus 151.6 seconds before the native extraction change.
+- Isolated short-answer benchmark matched all 110 expected answers and all 104 numeric cases. This includes 36 Telugu cases. Results are specific to these fixtures.
+- Verified two disposable authenticated workspaces with independent data and privacy mode. The regular review launcher stays single-user.

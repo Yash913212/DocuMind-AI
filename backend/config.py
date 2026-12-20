@@ -11,6 +11,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Leave cores available for scrolling and rendering on a local review laptop.
+# Respect existing deployment settings before native inference libraries load.
+_worker_threads = str(max(1, min(4, (os.cpu_count() or 2) // 2)))
+for _pool in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "RAYON_NUM_THREADS"):
+    os.environ.setdefault(_pool, _worker_threads)
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 

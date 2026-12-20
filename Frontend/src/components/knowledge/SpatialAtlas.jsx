@@ -1,15 +1,47 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { frameStats } from "../../utils/atlasNavigation";
+import { frameStats, renderAdvice } from "../../utils/atlasNavigation";
 import { CLUSTER_COLORS, NODE_TYPE_CONFIG } from "./atlasTheme";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import * as THREE from "three";
 
+function AdaptiveProbe({ lite, adapt }) {
+  const windowRef = useRef({ previous: null, durations: [], elapsed: 0 });
+  useFrame(() => {
+    const sample = windowRef.current;
+    const now = performance.now();
+    if (sample.previous !== null) {
+      sample.elapsed += now - sample.previous;
+      sample.durations.push(now - sample.previous);
+    }
+    sample.previous = now;
+    if (sample.durations.length < 3) return;
+    if (sample.elapsed < 1500) return;
+    sample.elapsed = 0;
+    const advice = renderAdvice(sample.durations, lite);
+    sample.durations.length = 0;
+    if (advice) adapt(advice);
+  });
+  return null;
+}
+
 // Mounted only for an explicit measurement. Ignore the first half second
 // of shader setup and count actual canvas frames, not unrelated UI paints.
 function FrameProbe({ run, finish }) {
-  const samples = useRef({ previous: null, durations: [], done: false });
+  const samples = useRef({ previous: null, durations: [], browser: [], done: false });
+  useEffect(() => {
+    let id, previous;
+    const compare = now => {
+      if (now >= run.start + 500) {
+        if (previous !== undefined) samples.current.browser.push(now - previous);
+        previous = now;
+      }
+      id = requestAnimationFrame(compare);
+    };
+    id = requestAnimationFrame(compare);
+    return () => cancelAnimationFrame(id);
+  }, [run]);
   useFrame(() => {
     const now = performance.now();
     const sample = samples.current;
@@ -20,7 +52,8 @@ function FrameProbe({ run, finish }) {
     if (now - sample.start >= 5000) {
       sample.done = true;
       const stats = frameStats(sample.durations);
-      finish(current => current === run ? { ...run, running: false, stats } : current);
+      const browser = frameStats(sample.browser);
+      finish(current => current === run ? { ...run, running: false, stats, browser } : current);
     }
   });
   return null;
@@ -55,6 +88,7 @@ function InstancedPoints({ lite, data, activeClusters, onClick }) {
       meshRef.current.setColorAt(i, color);
     });
 
+    meshRef.current.computeBoundingSphere();
     meshRef.current.instanceMatrix.needsUpdate = true;
     meshRef.current.instanceColor.needsUpdate = true;
     invalidate();
@@ -136,7 +170,7 @@ function EmbeddingScene({
         activeClusters={activeClusters}
         onClick={onPointClick}
       />
-      {!lite && <EffectComposer disableNormalPass>
+      {!lite && <EffectComposer multisampling={0} disableNormalPass>
         <Bloom
           luminanceThreshold={0.2}
           luminanceSmoothing={0.8}
@@ -206,54 +240,65 @@ function GraphEdgeLines({ edges, nodeMap, selectedNodeId }) {
   );
 }
 
-function GraphNodeSphere({ lite, node, isSelected, isNeighbor, onClick }) {
-  const [hovered, setHovered] = useState(false);
-  const config = NODE_TYPE_CONFIG[node.type] || NODE_TYPE_CONFIG.component;
-  const color = useMemo(() => new THREE.Color(config.color), [config.color]);
+// All nodes share one geometry and material. Highlight changes update the
+// two affected instances, without mounting a React component per sphere.
+function GraphNodes({ lite, nodes, selectedId, neighborIds, onClick }) {
+  const mesh = useRef(null);
+  const hover = useRef(null);
+  const invalidate = useThree(state => state.invalidate);
+  const colors = useMemo(() => nodes.map(node => {
+    const config = NODE_TYPE_CONFIG[node.type] || NODE_TYPE_CONFIG.component;
+    return new THREE.Color(config.color).multiplyScalar(
+      node.id === selectedId ? 1.65 : neighborIds.has(node.id) ? 1.25 : 0.9);
+  }), [nodes, selectedId, neighborIds]);
+  useEffect(() => {
+    const target = mesh.current;
+    if (!target || !nodes.length) return;
+    const transform = new THREE.Object3D();
+    hover.current = null;
+    nodes.forEach((node, index) => {
+      const config = NODE_TYPE_CONFIG[node.type] || NODE_TYPE_CONFIG.component;
+      const scale = node.id === selectedId ? 1.4 : neighborIds.has(node.id) ? 1.15 : 1;
+      transform.position.set(node.x, node.y, node.z);
+      transform.scale.setScalar(config.radius * scale);
+      transform.updateMatrix();
+      target.setMatrixAt(index, transform.matrix);
+      target.setColorAt(index, colors[index]);
+    });
+    target.instanceMatrix.needsUpdate = true;
+    target.instanceColor.needsUpdate = true;
+    target.computeBoundingSphere();
+    invalidate();
+  }, [nodes, colors, neighborIds, selectedId, invalidate]);
 
-  const scale = isSelected ? 1.4 : isNeighbor ? 1.15 : 1.0;
-  const opacity = !isSelected && !isNeighbor ? 0.8 : 1.0;
+  function highlight(index) {
+    const target = mesh.current;
+    if (!target?.instanceColor || hover.current === index) return;
+    if (colors[hover.current]) target.setColorAt(hover.current, colors[hover.current]);
+    hover.current = index;
+    if (colors[index]) target.setColorAt(index, colors[index].clone().multiplyScalar(2));
+    target.instanceColor.needsUpdate = true;
+    invalidate();
+  }
 
-  return (
-    <group position={[node.x, node.y, node.z]}>
-      <mesh
-        scale={scale}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick(node);
-        }}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          setHovered(true);
-        }}
-        onPointerOut={() => setHovered(false)}
-      >
-        <sphereGeometry args={[config.radius, lite ? 9 : 14, lite ? 9 : 14]} />
-        <meshStandardMaterial
-          color={color}
-          emissive={color}
-          emissiveIntensity={hovered ? 1.25 : isSelected ? 0.9 : 0.3}
-          roughness={0.3}
-          metalness={0.2}
-          transparent
-          opacity={opacity}
-        />
-      </mesh>
-
-      {/* Selected Halo Ring */}
-      {isSelected && (
-        <mesh>
-          <ringGeometry args={[config.radius * 1.8, config.radius * 2.1, 32]} />
-          <meshBasicMaterial
-            color="#e10600"
-            side={THREE.DoubleSide}
-            transparent
-            opacity={0.8}
-          />
-        </mesh>
-      )}
-    </group>
-  );
+  const selected = nodes.find(node => node.id === selectedId);
+  const radius = selected && (NODE_TYPE_CONFIG[selected.type] || NODE_TYPE_CONFIG.component).radius;
+  return <>
+    <instancedMesh ref={mesh} args={[null, null, nodes.length]}
+      onPointerMove={event => { event.stopPropagation(); highlight(event.instanceId); }}
+      onPointerOut={() => highlight(null)}
+      onClick={event => {
+        event.stopPropagation();
+        if (nodes[event.instanceId] && event.delta < 5) onClick(nodes[event.instanceId]);
+      }}>
+      <sphereGeometry args={[1, lite ? 8 : 14, lite ? 8 : 14]} />
+      <meshLambertMaterial toneMapped={false} />
+    </instancedMesh>
+    {selected && <mesh position={[selected.x, selected.y, selected.z]}>
+      <ringGeometry args={[radius * 1.8, radius * 2.1, 32]} />
+      <meshBasicMaterial color="#e10600" side={THREE.DoubleSide} transparent opacity={0.8} />
+    </mesh>}
+  </>;
 }
 
 function KnowledgeGraphScene({
@@ -283,7 +328,7 @@ function KnowledgeGraphScene({
     const target = focusTarget.current,
       controls = controlsRef.current;
     if (!target || !controls) return;
-    const step = motion ? 1 - Math.exp(-Math.min(delta, 0.05) * 5) : 1;
+    const step = motion && delta < 0.15 ? 1 - Math.exp(-delta * 5) : 1;
     controls.target.lerp(target, step);
     camera.position.lerp(cameraTarget, step);
     controls.update();
@@ -308,9 +353,8 @@ function KnowledgeGraphScene({
 
   return (
     <>
-      <ambientLight intensity={0.6} />
-      <pointLight position={[10, 10, 10]} intensity={1.2} />
-      <pointLight position={[-10, -10, -10]} intensity={0.5} />
+      <ambientLight intensity={1.35} />
+      <directionalLight position={[3, 5, 4]} intensity={1.15} />
 
       <OrbitControls
         ref={controlsRef}
@@ -327,18 +371,10 @@ function KnowledgeGraphScene({
         selectedNodeId={selectedNode?.id}
       />
 
-      {nodes.map((node) => (
-        <GraphNodeSphere
-          lite={lite}
-          key={node.id}
-          node={node}
-          isSelected={selectedNode?.id === node.id}
-          isNeighbor={neighborIds.has(node.id)}
-          onClick={onNodeSelect}
-        />
-      ))}
+      <GraphNodes lite={lite} nodes={nodes} selectedId={selectedNode?.id}
+        neighborIds={neighborIds} onClick={onNodeSelect} />
 
-      {!lite && <EffectComposer disableNormalPass>
+      {!lite && <EffectComposer multisampling={0} disableNormalPass>
         <Bloom
           luminanceThreshold={0.25}
           luminanceSmoothing={0.8}
@@ -350,17 +386,18 @@ function KnowledgeGraphScene({
 }
 
 export default function SpatialAtlas({
-  viewMode, changeView, active, motion, lite, benchmark, setBenchmark,
+  viewMode, changeView, active, motion, lite, benchmark, setBenchmark, adapt,
   displayedNodes, visibleEdges, visibleNodeMap, selectedNode, selectNode,
   points, activeClusters, handlePointClick,
 }) {
+  const rotating = motion && (viewMode !== "graph" || !selectedNode);
   return (
     <Canvas
       className="atlas-canvas"
       camera={{ position: [0, 0, 3] }}
-      frameloop={active && (benchmark?.running || (motion && (viewMode !== "graph" || !selectedNode))) ? "always" : "demand"}
-      gl={{ powerPreference: "low-power", antialias: true }}
-      dpr={lite ? 0.85 : [1, 1.5]}
+      frameloop={active && (benchmark?.running || rotating) ? "always" : "demand"}
+      gl={{ powerPreference: "default", antialias: false }}
+      dpr={lite ? 0.8 : [1, 1.25]}
       fallback={
         <div className="atlas-empty">
           <h2>3D is unavailable on this device.</h2>
@@ -373,6 +410,7 @@ export default function SpatialAtlas({
         </div>
       }
     >
+      {rotating && !benchmark?.running && adapt && <AdaptiveProbe key={String(lite)} lite={lite} adapt={adapt} />}
       {benchmark?.running && <FrameProbe run={benchmark} finish={setBenchmark} />}
       {viewMode === "graph" ? (
         <KnowledgeGraphScene

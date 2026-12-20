@@ -3,6 +3,8 @@ import { WORKSPACE_ROUTES } from './src/utils/workspaceRoutes.js';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // A protected account build must never reuse the direct localhost API bundle.
+  distDir: process.env.NEXT_PUBLIC_API_BASE_URL === '/service' ? '.next-accounts' : '.next',
   turbopack: {
     root: fileURLToPath(new URL('.', import.meta.url)),
     rules: {

@@ -1,19 +1,19 @@
 {
   "case_count": 110,
-  "run_utc": "2026-12-18T04:17:22.637151+00:00",
-  "mean_seconds": 0.543,
+  "run_utc": "2026-12-20T02:52:14.031058+00:00",
+  "mean_seconds": 1.306,
   "mean_retrieval_precision": 0.9045,
   "mean_retrieval_recall": 1.0,
   "citation_valid_rate": 1.0,
-  "mean_token_f1": 0.9398,
-  "exact_match_rate": 0.9273,
+  "mean_token_f1": 1.0,
+  "exact_match_rate": 1.0,
   "citation_hit_rate": 1.0,
-  "numeric_exact_match_rate": 0.9904,
+  "numeric_exact_match_rate": 1.0,
   "numeric_case_count": 104,
   "by_language": {
     "en": {
       "cases": 74,
-      "mean_token_f1": 0.9105
+      "mean_token_f1": 1.0
     },
     "te": {
       "cases": 36,

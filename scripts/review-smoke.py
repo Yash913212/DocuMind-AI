@@ -4,6 +4,7 @@ Run against an isolated DATA_DIR. Changes workspace mode, uploads test documents
 and removes only its own files before restoring the original mode.
 """
 import argparse
+from io import BytesIO
 import json
 import os
 import time
@@ -117,6 +118,44 @@ def main():
         image_name = upload("-image.png", image, language="eng")
         assert call("GET", "/documents/" + image_name + "/info").status_code == 200
         passed("PDF extraction, page preview, image OCR and local visual analysis")
+        # Exercise document complexity separately from the padded 20 MiB byte test.
+        from openpyxl import Workbook
+        book = Workbook()
+        book.active.title = "Intake"
+        for sheet in (book.active, book.create_sheet("Outlet")):
+            sheet.append(["Asset", "Stage", "Reading", "Tolerance", "Comment"])
+            for index in range(60):
+                sheet.append([f"{sheet.title}-{index}", "Test", index + 20, "0.05",
+                              "Valve, motor and piping" if index % 2 else None])
+        buffer = BytesIO()
+        book.save(buffer)
+        book.close()
+        workbook = upload("-readings.xlsx", buffer.getvalue())
+        sheet_map = call("GET", "/knowledge-graph", params={"document": workbook}).json()
+        nodes = {node["id"]: node for node in sheet_map["nodes"]}
+        fields = [e for e in sheet_map["edges"] if e["relationship"] == "HAS_FIELD"]
+        assert fields and all(nodes[e["target"]]["type"] == "field" for e in fields)
+        assert len([n for n in nodes.values() if n["type"] == "Sheet"]) == 2
+        passed("two-sheet workbook, 120 data rows and shared field relationships")
+
+        with pymupdf.open() as manual:
+            for number in range(1, 33):
+                section = manual.new_page()
+                section.insert_text((55, 90), f"Service checklist for station {number}", fontsize=20)
+                section.insert_text((55, 150), "Check enclosure, valves and coolant before starting equipment.")
+                section.insert_text((55, 200), "Wear eye protection and follow the isolation procedure.")
+                if number == 32:
+                    section.insert_text((55, 250), "Final clearance: 47 mm.")
+            long_pdf = upload("-service.pdf", manual.tobytes(), language="eng")
+        sections = call("GET", "/documents/" + long_pdf + "/map").json()["sections"]
+        assert any("47 mm" in row["text"] and row["page_number"] == 32 for row in sections)
+        reply = events(call("POST", "/chat", json={"query": "What is the final clearance?",
+            "document": long_pdf, "temporary": True, "include_suggestions": False,
+            "technical_mode": True, "privacy_mode": "normal"}))
+        assert "47 mm" in "".join(row.get("token", "") for row in reply)
+        assert any(s.get("page_number") == 32 for row in reply for s in row.get("sources", []))
+        passed("32-page service manual, last-page retrieval and citation")
+
         blocked = events(call("POST", "/upload", files={"file": (prefix + "-credentials.txt", b"Password: example-review-secret")}))
         assert any(event.get("code") == "private_mode_required" for event in blocked), blocked
         call("POST", "/upload", expected=400, files={"file": (prefix + ".exe", b"not executable")})

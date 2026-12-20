@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-export function RenderOptions({ lite, setLite, result, setResult, active, scene }) {
+export function RenderOptions({ lite, setLite, result, setResult, active, scene, quality, onReturn }) {
   useEffect(() => {
     const stop = () => setResult(null);
     document.addEventListener("visibilitychange", stop);
@@ -27,11 +27,19 @@ export function RenderOptions({ lite, setLite, result, setResult, active, scene 
         : { running: true, start: performance.now(), lite })}>
         {result?.running ? "Cancel test" : "Test 5s of motion"}
       </button>
+      {quality === "manual" && <>
+        <button onClick={() => setLite(true)}>Resume rotation</button>
+        <button onClick={onReturn}>Use 2D atlas</button>
+      </>}
       <span role="status">
         {result?.running ? "Measuring frames…" : result?.failed ? "No frame sample. Check WebGL and retry."
           : result?.stats ? (result.lite ? "Light" : "Standard") + " · " +
             result.stats.fps + " FPS · 95th percentile " + result.stats.p95 + " ms · " +
-            result.stats.slow + "% over 33 ms" : "Use lightweight mode for slower devices."}
+            result.stats.slow + "% over 33 ms" +
+            (result.browser ? " · Browser " + result.browser.fps + " FPS" : "")
+          : quality === "manual" ? "Low frame rate. Rotation paused. Drag to explore or use the 2D atlas."
+          : quality === "light" ? "Switched to lightweight 3D for smoother navigation."
+          : "Use lightweight mode for slower devices."}
       </span>
     </div>
   );

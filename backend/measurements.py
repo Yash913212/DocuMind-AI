@@ -54,3 +54,61 @@ def extract_measurement(query, sources):
         if quantity and quantity["unit"]:
             return f"{value} [{number}]"
     return None
+
+
+def extract_direct_field(query, sources):
+    """Answer short field lookups only when both wording and source scope agree."""
+    question = label_key(query).rstrip("? ")
+    # Normalize common question forms to the same label used by a data sheet.
+    rules = [
+        (r"(?:which|what) (.+?) is (?:the )?(.+?) made of", r"\2 \1"),
+        (r"(?:which|what) (.+?) is used for (?:the )?(.+)", r"\2 \1"),
+        (r"(?:which|what) (.+?) (?:indicates|handles) (?:the )?(.+)", r"\2 \1"),
+        (r"(?:which|what) is (?:the )?(.+)", r"\1"),
+    ]
+    label = ""
+    for pattern, template in rules:
+        match = re.fullmatch(pattern, question)
+        if match:
+            label = match.expand(template)
+            break
+    usage = re.fullmatch(r"(?:which|what) (.+?) does (?:the )?(.+?) use", question)
+    duration = re.fullmatch(r"how long (must|should) (.+?) be (.+)", question)
+    if not (usage or duration or label):
+        return None
+
+    found = {}
+    for source in sources:
+        lines = canonical(source.get("text") or "").splitlines()
+        field = label
+        if usage:
+            title = label_key(lines[0].split(",")[0]) if lines else ""
+            filename = label_key(source.get("document", "").rsplit(".", 1)[0].replace("-", " ").replace("_", " "))
+            if usage[2] != title and not (filename == usage[2] or filename.endswith(" " + usage[2])):
+                continue
+            field = usage[1]
+        for line in lines:
+            line = line.strip().removesuffix(".")
+            if duration:
+                prefix = f"{duration[2]} {duration[1]} be {duration[3]} for "
+                if not label_key(line).startswith(prefix):
+                    continue
+                value = " ".join(line.split()[len(prefix.split()):])
+            else:
+                match = re.fullmatch(r"(?:the )?(.+?)(?:\s+is\s+|\s*[:=]\s*)(.+)", line, re.I)
+                if not match:
+                    continue
+                name, value = match.groups()
+                if label_key(name) != field and not (usage and label_key(name) == field + " type"):
+                    continue
+            # Reject ranges, compound answers and qualified values. Keep the
+            # original symbols/case, including mW vs MW.
+            quantity = QUANTITY.fullmatch(value)
+            if not (quantity and quantity["unit"]) and (
+                    duration or not re.fullmatch(r"[^\W\d_][\w-]{0,38}", value)):
+                return None
+            found.setdefault(value, source["id"])
+    if len(found) == 1:
+        value, ref = next(iter(found.items()))
+        return f"{value} [{ref}]"
+    return None

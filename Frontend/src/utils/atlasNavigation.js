@@ -122,3 +122,16 @@ export function layoutGroup(rawNodes, links) {
 
   return rawNodes.map(node => positions.get(node.id));
 }
+
+// React only sees a change when sustained frame loss warrants a cheaper view.
+// A single slow frame (shader compilation, resizing) should never switch modes.
+export function renderAdvice(durations, lite) {
+  if (durations.length < 3 || durations.reduce((a, b) => a + b, 0) < 1500) return null;
+  const threshold = lite ? 60 : 34;
+  if (durations.filter(d => d > threshold).length < durations.length * 0.65) return null;
+  return lite ? "manual" : "light";
+}
+
+export function isSourceLink(edge) {
+  return ["CONTAINS", "NEXT_TABLE"].includes(edge.relationship);
+}

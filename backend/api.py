@@ -70,8 +70,8 @@ from backend.conversation_manager import (
 )
 from backend.evidence import check_evidence
 from backend.followups import generate_suggestions
-from backend.citations import citation_issues
-from backend.measurements import extract_measurement, measurement_label, measurement_candidates
+from backend.citations import citation_issues, clean_answer_stream
+from backend.measurements import extract_direct_field, extract_measurement, measurement_label, measurement_candidates
 from backend.catalog import inventory_question, indexed_names, catalog_events
 from backend.llm import (
     create_qa_chain,
@@ -614,6 +614,8 @@ async def chat(request: ChatRequest):
                 if len(competing) > 1:
                     measurement = "The retrieved records disagree. Check each value before using it.\n\n" + "\n".join(
                         f"- {value[:100]} [{ref}]" for value, ref in list(competing.items())[:8])
+            if not measurement and use_technical and query_type != "summary":
+                measurement = extract_direct_field(request.query, sources)
             if measurement:
                 full_answer = measurement
                 yield sse({"type": "content", "token": measurement})
@@ -622,7 +624,7 @@ async def chat(request: ChatRequest):
                 full_answer = verified_summary_points(selection, [doc.page_content[:per_excerpt] for doc in context_docs])
                 yield sse({"type": "content", "token": full_answer})
             else:
-                async for chunk in chain.astream(inputs):
+                async for chunk in clean_answer_stream(chain.astream(inputs), sources):
                     full_answer += chunk
                     yield sse({"type": "content", "token": chunk})
         except Exception as llm_err:

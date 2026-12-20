@@ -6,7 +6,13 @@ This project is prepared for a single-user review on your computer. Keep the
 services bound to `127.0.0.1`. Normal and Private mode are separate document
 workspaces, not separate authenticated user accounts. See
 [the local review guide](docs/local-review.md) for startup, readiness checks,
-workflow checks, and known limitations.
+workflow checks, and known limitations. An [optional account setup](docs/accounts.md)
+runs one authenticated server per user with separate local storage.
+
+In the knowledge map, choose **Content** for shared columns, explicit definitions,
+dependencies and extracted technical links. **Source order** shows where the
+information occurs. The 3D view adapts to sustained frame loss. Run the motion
+test to see canvas and browser frame delivery together.
 
 After setup, run `npm run review:start` from the project root and open
 [the review website](http://127.0.0.1:3100/). Run `npm run review:check` in

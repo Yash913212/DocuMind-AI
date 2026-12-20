@@ -48,3 +48,48 @@ def citation_issues(answer, sources):
         from backend.evidence import check_evidence
         issues.extend("Unsupported measurement: " + value for value in check_evidence(answer, sources)["unsupported"])
     return issues
+
+
+async def clean_answer_stream(stream, sources):
+    """Collapse echoed source headers to [n] without hiding unrecognized claims.
+
+    Only buffer lines beginning with a possible citation. Never infer a missing
+    reference, discard a normal answer line or repair an invalid source ID.
+    """
+    from backend.quantities import HEADER
+
+    lookup = {str(s["id"]): s for s in sources if "id" in s}
+    pending = ""
+    at_start = True
+    echo = None
+
+    def clean(line):
+        nonlocal echo
+        stripped = line.strip()
+        if echo and stripped and stripped == echo:
+            echo = None
+            return ""
+        echo = None
+        match = re.fullmatch(r"(?:Source:\s*)?\[(\d+)\]\s+(.+)", stripped, re.I)
+        if match and (source := lookup.get(match[1])):
+            filename = source.get("document")
+            if filename and (match[2] == filename or
+                             (HEADER.fullmatch(stripped) and stripped.endswith(f"({filename})")
+                              and not verify_answer_citations(stripped, [source]))):
+                text = (source.get("text") or "").strip()
+                echo = text.splitlines()[0].strip() if text else None
+                return f"[{match[1]}]" + ("\n" if line.endswith("\n") else "")
+        return line
+
+    async for chunk in stream:
+        for part in chunk.splitlines(keepends=True):
+            if at_start and (echo or pending or part.lstrip().startswith(("[", "S")) or part.isspace()):
+                pending += part
+                if part.endswith("\n") or len(pending) > 500:
+                    yield clean(pending)
+                    pending = ""
+            else:
+                yield part
+            at_start = part.endswith("\n") or bool(pending)
+    if pending:
+        yield clean(pending)

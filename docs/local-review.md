@@ -2,7 +2,8 @@
 
 Run commands from the repository root. This application currently targets a
 single-user local workspace. Mode selection is shared by the backend process;
-it is not authentication or isolation between multiple users.
+all tabs of that process share its mode. For separate authenticated workspaces
+see [the account server](accounts.md).
 
 ## Prepare once
 
@@ -75,7 +76,8 @@ npm run review:probes
 
 The last three commands use isolated local data and synthetic files.
 They leave the active library and its privacy mode alone. Smoke testing includes
-a single-page PDF with an embedded payload to exercise the 20 MB upload path.
+a single-page PDF with an embedded payload to exercise the 20 MB upload path,
+a 32-page manual with a last-page citation and two worksheets with 120 data rows.
 A dense scanned book can take much longer. The benchmark uses 13 text files,
 110 questions including 36 in Telugu, and 14 searches across the whole library.
 It separately measures retrieval, citations, numbers with recognized units,
@@ -94,6 +96,11 @@ For the real Telugu OCR integration test in PowerShell, set
 4. Compare frame rate, the 95th percentile frame interval and the share of
    frames longer than 33 ms. Lower frame intervals mean smoother motion.
    The test samples the canvas render loop after a half-second warm-up.
+   Browser FPS counts animation callbacks during the same interval. Both
+   numbers include the load of the running page. Neither measures the
+   hardware in isolation. On sustained frame loss the automatic setting
+   lowers quality, then stops idle motion if necessary. Drag to explore,
+   resume rotation, or return to the 2D atlas with the same file selected.
    Results stay in the page and depend on hardware, display and current load.
 
 The Next.js Turbopack build uses a small adapter in `Frontend/fiber-timer-loader.cjs`
@@ -144,29 +151,32 @@ renderer no longer uses the old clock.
 - See `docs/security-review.md` for the recorded dependency risks and deployment
   assumptions. Public hosting requires additional authentication and user isolation.
 
-## Local verification on 18 December 2026
+## Local verification on 20 December 2026
 
-The isolated run retrieved and cited the expected passage on 110 of 110
-questions. Of the 110 questions, 96 selected a file in advance and 14 searched
-the entire library. Mean retrieval precision was 90.45%. The normalized short
-answer matched in 102 cases, including all 36 Telugu questions. Overall token
-F1 was 0.9398. Numeric lists matched in 103 of 104 numeric cases. In the
-remaining case, the answer gave the expected three seconds and included an
-additional product identifier in a copied source heading.
+The isolated run retrieved and cited the expected passage for all 110
+questions. Of these, 96 selected a file in advance and 14 searched the whole
+library. Mean retrieval precision was 90.45%. All 74 English and 36 Telugu
+short answers matched after normalization. All 104 numeric lists matched.
+All 104 recognized measurements appeared in the cited excerpts.
 
-All 104 recognized unit-bearing claims appeared in their cited excerpts.
-This is a literal check. A number may occur in a different row or apply under
-different conditions. Mean response time was 0.543 seconds with the local
-service running, excluding indexing and suggested follow-ups. Many of the
-questions use direct field extraction. The average is unsuitable for estimating
-long-form generation time or cold startup.
+Mean answer time was 1.306 seconds with the local service running, excluding
+indexing and suggested follow-ups. The set includes direct field lookups.
+It cannot establish general answer accuracy, long-form latency or cold startup
+time. A literal match can still refer to a different row or condition.
 
-In the browser at 1366 × 820, a synthetic file with 481 entities and 3,309
-relationships produced nine groups. The first group displayed 60 entities.
-The five-second test measured 142 FPS in standard mode and 141 FPS in
-lightweight mode. Both had a 10 ms 95th-percentile frame interval. This
-single-machine sample shows no measurable advantage for either setting here.
-Performance on a separate low-power device remains unverified.
+A synthetic 32-page service manual took 8.5 seconds from upload through a
+correct page 32 citation, compared with 151.6 seconds on the earlier run.
+The fast path checks every page before indexing simple native text. Scans,
+illustrated manuals and complex layouts still require the layout pipeline.
+The same workflow verified both sheets of a 120-row workbook and the field
+links between them. These timings vary with system load.
+
+In a local 1366 by 820 browser sample with 60 nodes, the graph measured
+11 FPS in standard mode and 13 FPS in lightweight mode. The 553-point
+embedding view measured 12 FPS in lightweight mode. In a later session,
+browser callbacks and rendering both fell to 1 FPS. Run the motion test on
+the actual presentation display. Use the connection atlas if rotation
+stutters. The relationship filters and source details work there too.
 
 The separate comparison suite passed 13 tests. One bilingual OCR test used
 the same sample in JPEG and scanned PDF form and checked selected words and

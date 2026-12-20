@@ -30,7 +30,8 @@ def main():
                                        "--host", "127.0.0.1", "--port", port],
                                       env=env, stdout=log, stderr=log)
             try:
-                for _ in range(120):
+                deadline = time.monotonic() + 300
+                while time.monotonic() < deadline:
                     if server.poll() is not None:
                         raise RuntimeError("Review backend exited during initialization")
                     try:

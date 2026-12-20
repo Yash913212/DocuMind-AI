@@ -91,6 +91,48 @@ def _source_order(chunk):
                  for value in (meta.get("page"), meta.get("row_start"), meta.get("chunk_index")))
 
 
+# Preserve the field name, never use arbitrary cell values as graph hubs.
+_FIELD = re.compile(r"(?:^|[,|\n])\s*([^\W\d_][^=,|\n:]{1,44}?)\s*=\s*(?=[^|\s,])", re.M)
+_CELL = re.compile(r"(?:^|\|)\s*([A-Z]{1,3})(\d+)=([^|\n]+)", re.M)
+_FACT = re.compile(
+    r"(?:^|(?<=[.!?;]))[ \t]*([\w][\w /()-]{0,56}?)\s+"
+    r"(depends on|requires|is defined as|means|stands for)\s+([^.!?;\n]{2,100})(?=[.!?;\n]|$)",
+    re.I | re.M,
+)
+
+
+def _table_fields(rows):
+    """Read repeated labelled columns or the header row of coordinate-based XLSX."""
+    headers = {}
+    occurrences = defaultdict(set)
+    for index, row in enumerate(rows):
+        meta = row.get("metadata") or {}
+        if meta.get("chunk_type") != "table":
+            continue
+        text = row.get("content", "")
+        sheet = meta.get("sheet_name") or meta.get("page")
+        names = set()
+        for col, number, value in _CELL.findall(text):
+            key = (sheet, col)
+            if number == "1" and value.strip() and len(value.strip()) <= 45:
+                headers[key] = value.strip()
+            elif key in headers:
+                names.add(headers[key])
+        for match in _FIELD.finditer(text):
+            name = " ".join(match[1].split())
+            if not re.fullmatch(r"[A-Z]{1,3}\d+", name) and len(name.split()) <= 6:
+                names.add(name)
+        for name in sorted(names)[:16]:
+            if any(ch.isalpha() for ch in name):
+                occurrences[(sheet, name)].add(index)
+    result = defaultdict(list)
+    for (sheet, name), indices in occurrences.items():
+        if len(indices) >= 2:
+            for index in indices:
+                result[index].append((name, len(indices)))
+    return result
+
+
 def _extract_source(chunks):
     nodes = []
     edges = []
@@ -111,7 +153,7 @@ def _extract_source(chunks):
                 "details": details,
             })
 
-    def add_edge(src: str, tgt: str, rel: str, label: str):
+    def add_edge(src: str, tgt: str, rel: str, label: str, evidence=None):
         key = (src, tgt, rel)
         if src != tgt and key not in seen_edges and src in seen_node_ids and tgt in seen_node_ids:
             seen_edges.add(key)
@@ -120,6 +162,7 @@ def _extract_source(chunks):
                 "target": tgt,
                 "relationship": rel,
                 "label": label,
+                **({"evidence": evidence} if evidence else {}),
             })
 
     # Regex patterns
@@ -146,7 +189,9 @@ def _extract_source(chunks):
         re.IGNORECASE
     )
 
-    for chunk in sorted(chunks, key=_source_order):
+    rows = sorted(chunks, key=_source_order)
+    fields = _table_fields(rows)
+    for row_index, chunk in enumerate(rows):
         content = chunk.get("content", "")
         meta = chunk.get("metadata", {})
         doc = ntpath.basename(meta.get("source") or meta.get("document_name") or "")
@@ -156,18 +201,45 @@ def _extract_source(chunks):
         ct = meta.get("chunk_type", "text")
 
         current_comps = []
+        mentions = []
+
+        def owner(position):
+            # Avoid assigning every rating to every device in a paragraph.
+            for start, component in reversed(mentions):
+                if start <= position:
+                    return [component]
+            return current_comps if len(current_comps) == 1 else []
+
+        # Only turn explicit short statements into directed concept links.
+        if ct == "text":
+            for match in _FACT.finditer(content):
+                subject, predicate, obj = (" ".join(part.split()) for part in match.groups())
+                if len(subject.split()) > 6 or subject.casefold().endswith((" not", " never")):
+                    continue
+                dependency = predicate.lower() in {"requires", "depends on"}
+                left = "concept-" + subject.casefold()
+                right = ("concept-" if dependency else "definition-") + obj.casefold()
+                if left == right:
+                    continue
+                evidence = match[0].strip()
+                add_node(left, subject, "concept", page, doc, evidence)
+                add_node(right, obj, "concept" if dependency else "definition", page, doc, evidence)
+                add_edge(left, right, "DEPENDS_ON" if dependency else "DEFINED_AS",
+                         "Depends on" if dependency else "Defined as", evidence)
 
         # Find components
         for m in comp_pat.finditer(content):
             comp_name = m.group(0).strip()
             first_word, _, second_word = comp_name.partition(" ")
             if second_word.lower() in {
+                "depends", "requires", "means", "stands", "pressure", "voltage", "inspection", "speed",
                 "between", "out", "the", "to", "and", "of", "for", "in", "on", "by", "from",
                 "with", "is", "are", "can", "will", "a", "an", "through", "into", "over", "under", "all", "its", "modes"
             }:
                 continue
             cid = f"comp-{re.sub(r'[^a-zA-Z0-9]', '-', comp_name.lower())}"
             add_node(cid, comp_name, "component", page, doc, f"Technical component referenced on page {page}" if page else "Technical component in this source")
+            mentions.append((m.start(), cid))
             if cid not in current_comps:
                 current_comps.append(cid)
 
@@ -181,7 +253,7 @@ def _extract_source(chunks):
             std_name = m.group(0).strip()
             sid = f"std-{re.sub(r'[^a-zA-Z0-9]', '-', std_name.lower())}"
             add_node(sid, std_name, "standard", page, doc, f"Regulatory engineering standard: {std_name}")
-            for cid in current_comps:
+            for cid in owner(m.start()):
                 add_edge(cid, sid, "GOVERNED_BY", "Compliance Standard")
 
         # Table sections link only within the same document and sheet/page.
@@ -196,6 +268,10 @@ def _extract_source(chunks):
                 label = f"{ordinal} · {title}"
             tid = f"table-{len(nodes)}"
             add_node(tid, label, "table", page, doc, content[:300])
+            for name, count in fields[row_index][:6]:
+                field = f"field-{section!r}-{name}"
+                add_node(field, name, "field", page, doc, f"Column shared by {count} table sections here.")
+                add_edge(tid, field, "HAS_FIELD", "Has column", name)
             order = _source_order(chunk)
             previous = previous_table.get(section)
             if previous and previous[0] < order:
@@ -219,8 +295,8 @@ def _extract_source(chunks):
             if len(spec_name) < 25:
                 sid = f"spec-{spec_name.casefold()}-{spec_val.casefold()}"
                 add_node(sid, f"{spec_name}: {spec_val}", "specification", page, doc, f"Measurement spec: {spec_val}")
-                for cid in current_comps:
-                    add_edge(cid, sid, "HAS_SPEC", "Rated Value")
+                for cid in owner(m.start(2)):
+                    add_edge(cid, sid, "HAS_SPEC", "Rated value", m[0].strip())
 
         # Find warnings
         for m in warn_pat.finditer(content):
@@ -228,7 +304,7 @@ def _extract_source(chunks):
             wid = f"warn-{page}-{len(nodes)}"
             label = "CAUTION: " + (warn_text[:35] + "..." if len(warn_text) > 35 else warn_text)
             add_node(wid, label, "warning", page, doc, warn_text)
-            for cid in current_comps:
+            for cid in owner(m.start()):
                 add_edge(cid, wid, "HAS_WARNING", "Safety Alert")
 
         # Find procedures
@@ -237,7 +313,7 @@ def _extract_source(chunks):
             pid = f"proc-{page}-{len(nodes)}"
             label = "SOP: " + (proc_text[:30] + "..." if len(proc_text) > 30 else proc_text)
             add_node(pid, label, "procedure", page, doc, proc_text)
-            for cid in current_comps:
+            for cid in owner(m.start()):
                 add_edge(cid, pid, "MAINTENANCE", "Procedure")
 
         # These edges express provenance, never an inferred technical dependency.
@@ -300,7 +376,8 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
     source_names = {ntpath.basename(meta.get("source") or meta.get("document_name") or "")
                     for row in chunks if (meta := row.get("metadata"))}
     technical_nodes = sum(node["type"] not in ("Document", "Sheet", "Page") for node in graph["nodes"])
-    if technical_nodes < 6 and chunks and len(source_names) <= 1:
+    if technical_nodes < 6 and chunks and len(source_names) <= 1 and not any(
+            edge["relationship"] in {"DEPENDS_ON", "DEFINED_AS"} for edge in graph["edges"]):
         try:
             llm = create_llm_instance()
             sample_text = "\n\n".join(c.get("content", "")[:1000] for c in chunks[:4])
@@ -338,13 +415,29 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
                     # Merge nodes and edges
                     existing_ids = {n["id"] for n in graph["nodes"]}
                     for n in llm_graph.get("nodes", []):
-                        if isinstance(n.get("id"), str) and n["id"] not in existing_ids and isinstance(n.get("label"), str):
+                        if (isinstance(n, dict) and isinstance(n.get("id"), str) and n["id"] not in existing_ids
+                                and isinstance(n.get("label"), str) and n["label"].strip()
+                                and n["label"].casefold() in sample_text.casefold()
+                                and n.get("type") in {"component", "specification", "warning", "figure", "procedure"}):
+                            n = {key: n[key] for key in ("id", "label", "type")}
                             n["document"] = document_name or next(iter(source_names), "")
+                            n["details"] = next((line[:300] for line in sample_text.splitlines()
+                                                if n["label"].casefold() in line.casefold()), n["label"])
                             existing_ids.add(n["id"])
                             graph["nodes"].append(n)
+                    # A generated link is not proof of a dependency. Only surface
+                    # co-mentions verified against a single line of the source.
+                    by_id = {n["id"]: n["label"].casefold() for n in graph["nodes"]}
+                    seen = {frozenset((e["source"], e["target"])) for e in graph["edges"]}
                     for e in llm_graph.get("edges", []):
-                        if e.get("source") in existing_ids and e.get("target") in existing_ids:
-                            graph["edges"].append(e)
+                        src, dst = e.get("source"), e.get("target")
+                        pair = frozenset((src, dst))
+                        if src == dst or pair in seen or not pair.issubset(existing_ids):
+                            continue
+                        if any(by_id[src] in line and by_id[dst] in line for line in sample_text.casefold().splitlines()):
+                            graph["edges"].append({"source": src, "target": dst, "relationship": "CO_OCCURS",
+                                                   "label": "Mentioned together"})
+                            seen.add(pair)
         except Exception as e:
             logger.warning(f"LLM graph extraction fallback error: {e}")
 

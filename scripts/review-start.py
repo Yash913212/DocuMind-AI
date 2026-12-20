@@ -70,7 +70,10 @@ def main():
             subprocess.run([*next_cli, "build"], cwd="Frontend", check=True)
             owned.append(subprocess.Popen([*next_cli, "start", "-H", "127.0.0.1", "-p", "3100"], cwd="Frontend"))
         announced = False
-        for _ in range(120):
+        # Cold startup can take several minutes while the OS restores the
+        # model files and Next compiles. Reuse the live process while warming.
+        deadline = time.monotonic() + 300
+        while time.monotonic() < deadline:
             if any(child.poll() is not None for child in owned):
                 raise RuntimeError("A local service stopped. Check the startup logs above.")
             try:

@@ -47,7 +47,7 @@ TECHNICAL_SYSTEM_PROMPT = (
     "6. If multiple sources are needed, explain the relationship between them.\n\n"
     
     "## Citation Format\n"
-    "Cite the supplied excerpt numbers in square brackets, for example [1]. Never invent a source location.\n\n"
+    "Cite the supplied excerpt numbers in square brackets, for example [1]. Never invent a source location. Do not copy excerpt headers or append a bibliography. The interface displays source metadata separately.\n\n"
     
     "## Response Structure\n"
     "- Lead with the direct answer.\n"

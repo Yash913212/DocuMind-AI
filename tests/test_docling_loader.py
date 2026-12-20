@@ -37,6 +37,24 @@ class DoclingLoaderTests(unittest.TestCase):
         res = load_with_docling(str(path), "empty.txt", "doc-empty")
         self.assertEqual(res.chunks, [])
 
+    def test_native_manual_keeps_pages_and_sends_mixed_layout_back_to_docling(self):
+        from backend.ingestion.docling_loader import _native_manual
+        path = self.root / "manual.pdf"
+        with pymupdf.open() as pdf:
+            for number in range(8):
+                page = pdf.new_page()
+                page.insert_text((30, 60), f"Station {number} inspection checklist")
+                page.insert_text((30, 100), "Inspect wiring and strain relief before starting the control system.")
+            pdf.save(str(path))
+            page.draw_rect(pymupdf.Rect(20, 150, 90, 210))
+            pdf.save(str(self.root / "layout.pdf"))
+        result = load_with_docling(str(path), path.name, "manual")
+        self.assertEqual(result.metadata["loader"], "native_pdf")
+        self.assertEqual(result.chunks[-1].metadata["source_anchor"], "Page 8")
+        self.assertIn("Station 7", result.chunks[-1].page_content)
+        self.assertTrue(Path(result.pages[-1]["page_image_path"]).is_file())
+        self.assertIsNone(_native_manual(str(self.root / "layout.pdf"), "layout.pdf", "layout"))
+
     def test_loads_pdf_with_page_provenance_and_page_image(self):
         pdf_path = self.root / "spec.pdf"
         with pymupdf.open() as doc:
