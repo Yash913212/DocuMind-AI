@@ -18,7 +18,7 @@ import './atlas-walkthrough.css';
 import './scroll-choreography.css';
 
 const workspace = '/workspace/documents';
-const navigation = [{ href: '#intelligence', label: 'The intelligence' }, { href: '#architecture', label: 'Architecture' }, { href: '#workflow', label: 'Workflow' }, { href: '#questions', label: 'Questions' }];
+const fullNavigation = [{ href: '#intelligence', label: 'The intelligence' }, { href: '#architecture', label: 'Architecture' }, { href: '#workflow', label: 'Workflow' }, { href: '#questions', label: 'Questions' }];
 const faqs = [
   ['What can I upload?', 'Upload PDF, DOCX, XLSX, PPTX, TXT, Markdown, CSV, JPG, PNG or WebP files. The default limit is 50 MB per file. Choose Telugu + English for mixed scans.'],
   ['Can I verify an answer against the original document?', 'Yes. Retrieved answers include source citations. Open a citation in the workspace to inspect the corresponding source, including PDF page previews and highlighted sentences repeated in the answer. Always check the original document before acting on critical information.'],
@@ -77,7 +77,17 @@ function KnowledgeVisual({ selected, onSelect }: { selected: number; onSelect: (
   return <div className="knowledge-visual living-network" data-node={selected}><svg aria-hidden="true" viewBox="0 0 520 280" fill="none"><g stroke="#555" strokeWidth="1">{[[70,75,250,137],[125,228,250,137],[250,137,420,65],[250,137,430,222],[70,75,125,228],[420,65,430,222],[250,137,270,30],[250,137,284,255],[125,228,430,222],[70,75,420,65]].map((l,i) => <path key={i} data-linked={selected === 2 ? i < 4 : i === [0, 2, -1, 3][selected]} d={`M${l[0]} ${l[1]}L${l[2]} ${l[3]}`} />)}</g><circle cx="250" cy="137" r="54" stroke="#E10600" strokeOpacity=".2" /><circle cx="250" cy="137" r="37" fill="#272727" stroke="#E10600" /><path d="m238 132 12-7 12 7v14l-12 7-12-7v-14Zm0 0 12 7 12-7m-12 7v14" stroke="#E10600" strokeWidth="1.5" />{[[70,75],[125,228],[420,65],[430,222],[270,30],[284,255]].map(([x,y],i) => <g key={i}><circle cx={x} cy={y} r={i < 4 ? 8 : 4} fill="#a5a5a5" /><circle cx={x} cy={y} r={i < 4 ? 15 : 10} stroke="#555" /></g>)}</svg>{connections.map((node, i) => <button type="button" key={node.label} className={`node-label node-${i+1} caption-5`} aria-pressed={selected === i} data-thread-target={selected === i ? "connections" : undefined} onClick={() => onSelect(i)}>{node.label}</button>)}</div>;
 }
 
-export default function LandingPage() {
+const demoSteps = [
+  ['library', 'Choose a source', 'Upload a document or open an indexed file.'],
+  ['chat', 'Verify the answer', 'Ask about a value and open its cited passage.'],
+  ['compare', 'Compare two revisions', 'Check matching passages and changed values side by side.'],
+  ['map', 'Explore the map', 'Select a file and follow a connection back to the source.'],
+];
+
+export default function LandingPage({ presentation = false }: { presentation?: boolean }) {
+  const navigation = presentation
+    ? [{ href: '#intelligence', label: 'Sample answer' }, { href: '#demo', label: 'Live demo' }]
+    : fullNavigation;
   const root = useRef<HTMLDivElement>(null);
   const [reading, setReading] = useState<ReadingState>({ format: 0, layer: 0, example: 0, node: 0, question: null, highlights: true, faq: null, inspecting: false });
   const scrollEngine = useRef<Lenis | null>(null);
@@ -167,7 +177,7 @@ export default function LandingPage() {
       // Touch uses native scrolling. Desktop interpolation shares GSAP's ticker.
       // Time-correct interpolation follows continuous wheel input without
       // restarting a long easing curve for each new wheel event.
-      const lenis = desktop ? new Lenis({ lerp: .13, anchors: true, smoothWheel: true,
+      const lenis = desktop && !presentation ? new Lenis({ lerp: .13, anchors: true, smoothWheel: true,
         prevent: node => Boolean(node.closest('dialog, [role="dialog"], .mobile-menu')) }) : null;
       scrollEngine.current = lenis;
       lenis?.on('scroll', ScrollTrigger.update);
@@ -191,12 +201,13 @@ export default function LandingPage() {
         if (!presentedCinema.current && window.scrollY < 32) {
         presentedCinema.current = true;
         const entrance = gsap.timeline({ defaults: { ease: 'power3.out' } });
+        if (presentation) entrance.timeScale(2.5);
         entrance.from('.hero-line > span', { yPercent: 105, stagger: .09, duration: .95, clearProps: 'transform' })
           .from('[data-hero]', { y: 16, opacity: 0, stagger: .08, duration: .7, clearProps: 'transform,opacity' }, .2);
         }
         gsap.fromTo('.hero-progress-fill', { scaleX: 0 }, { scaleX: 1, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
         gsap.fromTo('.scroll-journey-fill', { scaleX: 0 }, { scaleX: 1, ease: 'none', scrollTrigger: { trigger: page, start: 'top top', end: 'bottom bottom', scrub: .2 } });
-        gsap.fromTo('.tagline-word', { opacity: .5 }, { opacity: 1, stagger: .12, ease: 'none', scrollTrigger: { trigger: '.tagline', start: 'top 78%', end: 'center 48%', scrub: .3 } });
+        if (!presentation) gsap.fromTo('.tagline-word', { opacity: .5 }, { opacity: 1, stagger: .12, ease: 'none', scrollTrigger: { trigger: '.tagline', start: 'top 78%', end: 'center 48%', scrub: .3 } });
         page.querySelectorAll<HTMLElement>('.story-chapter').forEach(chapter => {
           gsap.fromTo(chapter, { '--chapter-progress': 0 }, { '--chapter-progress': 1, ease: 'none',
             scrollTrigger: { trigger: chapter, start: 'top 72%', end: 'bottom 45%', scrub: .25 } });
@@ -221,7 +232,7 @@ export default function LandingPage() {
             if (sequence) {
               const faq = element.matches('.faq-list');
               gsap.fromTo(Array.from(element.children), { x: faq ? -12 : 0, y: faq ? 0 : 14, opacity: .6 },
-                { x: 0, y: 0, opacity: 1, stagger: .045, duration: .48, ease: 'power3.out', clearProps: 'transform,opacity' });
+                { x: 0, y: 0, opacity: 1, stagger: presentation ? .02 : .045, duration: presentation ? .24 : .48, ease: 'power3.out', clearProps: 'transform,opacity' });
             } else {
               const card = element.matches('.capability-card, .workflow-step');
               gsap.fromTo(element, { y: card ? 16 : 12, opacity: .6, rotation: card && desktop ? -.6 : 0, scale: card ? .985 : 1 },
@@ -261,7 +272,7 @@ export default function LandingPage() {
       };
     });
     return () => { mm.revert(); sectionObserver.disconnect(); };
-  }, [paused, cinemaActive]);
+  }, [paused, cinemaActive, presentation]);
 
   return <div className={`landing ${paused ? 'motion-paused' : ''} ${cinemaActive ? 'cinema-active' : ''}`} ref={root} data-reading-step={step}>
     <div className="scroll-journey" aria-hidden="true"><span className="scroll-journey-fill" /></div>
@@ -282,27 +293,41 @@ export default function LandingPage() {
             <a href="#intelligence" className="hero-secondary" data-hero>Try a sample question <ArrowDown size={15} /></a>
             <div className="hero-proof caption-4" data-hero><span><Quotes size={16} /> Source linked answers</span><span><Cube size={16} /> Multimodal by design</span></div>
           </div>
-          <BookExperience host={stageHost} leaf={leaf} reading={reading} step={step} onStep={setStep} onActiveChange={onCinemaActive} paused={paused} />
+          <BookExperience presentation={presentation} host={stageHost} leaf={leaf} reading={reading} step={step} onStep={setStep} onActiveChange={onCinemaActive} paused={paused} />
         </div>
-        <div className="hero-bottom caption-5"><a href="#architecture">SCROLL TO DISCOVER <ArrowDown size={14} /></a><span>ENGINEERED AROUND YOUR EVIDENCE</span><button className="motion-control caption-5" aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? 'Enable motion' : 'Pause motion'}<span aria-hidden="true">{paused ? '▷' : 'Ⅱ'}</span></button></div>
+        <div className="hero-bottom caption-5"><a href={presentation ? '#demo' : '#architecture'}>{presentation ? 'LIVE DEMO' : 'SCROLL TO DISCOVER'} <ArrowDown size={14} /></a><a className="tour-switch" href={presentation ? '/' : '/presentation'}>{presentation ? 'Full website' : 'Presentation mode'}</a><button className="motion-control caption-5" aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? 'Enable motion' : 'Pause motion'}<span aria-hidden="true">{paused ? '▷' : 'Ⅱ'}</span></button></div>
         <div className="hero-progress" aria-hidden="true"><span className="hero-progress-fill" /></div>
       </section>
-      <div className="atlas-journey"><AtlasChapter onJump={jumpToLeaf} name="anatomy" step={step} reading={reading}>
+      <div className="atlas-journey">{!presentation && <><AtlasChapter onJump={jumpToLeaf} name="anatomy" step={step} reading={reading}>
       <KnowledgeStory format={reading.format} layer={reading.layer} choose={(row, column) => row === 0 ? select('structure', { format: column }) : select('layers', { layer: column })} /></AtlasChapter>
       <AtlasChapter onJump={jumpToLeaf} name="editions" step={step} reading={reading}><KnowledgeStory secondHalf />
       <div className="format-strip"><div className="format-inner"><span className="caption-4">Complexity comes in many formats.<br /><span className="muted">Clarity should come in one.</span></span><div className="formats">{[['PDF', 'Technical manuals'], ['DOCX', 'Specifications'], ['XLSX', 'Engineering data'], ['PPTX', 'Presentations']].map(([format, label]) => <div key={format}><FileText size={21} weight="light" /><span className="title-3">{format}</span><span className="caption-5">{label}</span></div>)}</div></div></div>
       </AtlasChapter>
+      </>}
       <AtlasChapter onJump={jumpToLeaf} name="evidence" step={step} reading={reading}>
       <section className="section evidence-section" id="intelligence" data-atlas-step="evidence"><div className="section-intro" data-reveal><div><Eyebrow number="01">Beyond the search bar</Eyebrow><h2 className="heading-2">An answer is only as good<br />as the evidence behind it.</h2></div><p className="body-3">Move from searching through pages to understanding what matters. Text, tables, and diagrams come together, with the source always within reach.</p></div><EvidenceDemo selected={reading.example} setSelected={example => select('example', { example, inspecting: false })} onInspect={() => select('example', { inspecting: true })} /><div className="evidence-footer caption-4"><span><span className="status-dot" /> Try the example. Switch topics. Inspect the citation.</span><span>Sample content for demonstration</span></div></section>
-      <section className="tagline section" aria-label="Our approach"><Eyebrow number="02">Less searching. More understanding.</Eyebrow><h2 className="heading-1">{['From scattered files', 'to a clearer picture.'].map((line, i) => <span className={`tagline-line ${i ? 'accent-line' : ''}`} key={line}>{line.split(' ').map(word => <span className="tagline-word" key={word}>{word} </span>)}</span>)}</h2><p className="body-3" data-reveal>Because the important detail is rarely on the first page.<br />Or in just one document.</p><div className="tagline-index caption-5">DOCUMENTS → CONTEXT → CLARITY</div></section>
+      {!presentation && <section className="tagline section" aria-label="Our approach"><Eyebrow number="02">Less searching. More understanding.</Eyebrow><h2 className="heading-1">{['From scattered files', 'to a clearer picture.'].map((line, i) => <span className={`tagline-line ${i ? 'accent-line' : ''}`} key={line}>{line.split(' ').map(word => <span className="tagline-word" key={word}>{word} </span>)}</span>)}</h2><p className="body-3" data-reveal>Because the important detail is rarely on the first page.<br />Or in just one document.</p><div className="tagline-index caption-5">DOCUMENTS → CONTEXT → CLARITY</div></section>}
       </AtlasChapter>
+      {presentation ? (
+        <section id="demo" className="review-demo" aria-label="Live demo">
+          <Eyebrow number="02">Live demo</Eyebrow>
+          <h2 className="heading-2">Try it with your documents.</h2>
+          <div>{demoSteps.map(([route, title, detail], i) => (
+            <a key={route} href={workspaceHref(route)}>
+              <span>0{i + 1}<ArrowUpRight size={18} /></span>
+              <strong>{title}</strong>
+              <p>{detail}</p>
+            </a>
+          ))}</div>
+        </section>
+      ) : <>
       <AtlasChapter onJump={jumpToLeaf} name="insight" opening={<div className="section-intro"><div><Eyebrow number="03">See what others miss</Eyebrow><h2 className="heading-2">Built for a deeper read.</h2></div><p className="body-3">From a changed specification to a hidden relationship. Give your technical knowledge another dimension.</p></div>} step={step} reading={reading}>
       <section className="section capabilities" aria-label="Deeper reading tools" data-atlas-step="revision"><div className="capability-grid"><article className="capability-card" data-reveal><RevisionDemo changes={reading.highlights} setChanges={highlights => select('revision', { highlights })} /><div className="capability-copy"><span className="caption-3">01 / REVISION INTELLIGENCE</span><h3 className="heading-5">Small changes. Big implications.</h3><p className="body-6">Spot changed parameters and revised instructions. Compare both versions with their source references close at hand.</p><a className="text-link button-sm" href="/workspace/revision-comparison">Compare documents <ArrowUpRight size={17} /></a></div></article><article className="capability-card" data-atlas-step="connections" data-reveal><KnowledgeVisual selected={reading.node} onSelect={node => select('connections', { node })} /><div className="capability-copy"><span className="caption-3">02 / CONNECTED KNOWLEDGE</span><h3 className="heading-5">See the connections in context.</h3><p className="body-6">Explore components, specifications, and procedures in an interactive 3D map built from the documents in your library.</p><a className="text-link button-sm" href="/workspace/knowledge-map">Explore the knowledge map <ArrowUpRight size={17} /></a></div></article></div><div className="privacy-strip" data-atlas-step="private" data-reveal><div className="privacy-icon"><ShieldCheck size={28} weight="light" /></div><div><h3 className="title-3">A local path for sensitive work.</h3><p className="body-6">Run with local Ollama and ChromaDB in private mode. Your deployment, your configuration.</p></div><a className="text-link button-sm" href="/privacy">Understand private mode <ArrowUpRight size={17} /></a></div></section>
       </AtlasChapter>
       <AtlasChapter onJump={jumpToLeaf} name="workflow" step={step} reading={reading}>
       <section className="section workflow-section" id="workflow" data-atlas-step="add"><div className="section-intro" data-reveal><div><Eyebrow number="04">From document to discovery</Eyebrow><h2 className="heading-2">Bring the questions.<br />Start with your sources.</h2></div><p className="body-3">A familiar workflow. A more connected way to work.<br />No signup or payment screen.</p></div><div className="workflow-grid">{[{ n: '01', leaf: 'add', icon: FileText, title: 'Add your documents.', text: 'Bring a manual, specification, or drawing into your library. DocuMind extracts its text, tables, and figures.', label: 'YOUR SOURCE MATERIAL' }, { n: '02', leaf: 'ask', icon: Graph, title: 'Ask the real question.', text: 'Ask naturally across your library. Retrieval finds relevant context and brings it into the conversation.', label: 'CONNECTED CONTEXT' }, { n: '03', leaf: 'verify', icon: Quotes, title: 'Go straight to the proof.', text: 'Follow citations to the original source. Inspect the detail, compare revisions, and build your understanding.', label: 'EVIDENCE YOU CAN INSPECT' }].map(step => <article className="workflow-step" data-atlas-step={step.leaf} key={step.n} data-reveal><div className="step-top"><span className="step-number heading-2">{step.n}</span><step.icon size={28} weight="light" /></div><h3 className="heading-5">{step.title}</h3><p className="body-6">{step.text}</p>{step.leaf === 'ask' && <div className="page-questions"><small>Try a question from the sample manual</small>{examples.map((e, i) => <button key={e.page} aria-pressed={reading.question === i} onClick={() => select('ask', { question: i })}>{e.question}<ArrowUpRight size={15} /></button>)}{reading.question !== null && <div key={reading.question} className="page-answer" data-thread-target="ask" aria-live="polite"><ol className="answer-path" aria-label="How the example answer is produced">{['Question','Retrieve','Evidence','LLM','Answer'].map((part, i) => <li key={part} style={{ animationDelay: i * 65 + 'ms' }}>{part}</li>)}</ol><p>{examples[reading.question].answer}</p><b>Sample pump manual · p. {examples[reading.question].page}</b></div>}</div>}<div className="step-label caption-5"><span className="status-dot" />{step.label}</div></article>)}</div></section>
       <section className="section faq-section" id="questions" data-atlas-step="questions"><div data-reveal><Eyebrow number="05">A little more context</Eyebrow><h2 className="heading-2">Good questions.<br />Clear answers.</h2><p className="body-3">A few things to know before<br />your first discovery.</p></div><div className="faq-list" data-reveal>{faqs.map(([question, answer], i) => <details className="faq-item" key={question} onToggle={event => { if (event.currentTarget.open) select('questions', { faq: { chapter: 'Reader’s question', title: question, note: answer } }); }}><summary className="title-3"><span className="faq-number caption-5">0{i + 1}</span>{question}<Plus size={20} /></summary><p className="body-6">{answer}</p></details>)}</div></section>
-      </AtlasChapter></div>
+      </AtlasChapter></>}</div>
       <section className="final-section atlas-ending">
         <div className="final-inner">
           <div className="final-copy">

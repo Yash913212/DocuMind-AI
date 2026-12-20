@@ -112,3 +112,33 @@ def extract_direct_field(query, sources):
         value, ref = next(iter(found.items()))
         return f"{value} [{ref}]"
     return None
+
+def count_change(query, sources):
+    """Subtract comparable, explicitly labelled whole counts in one document."""
+    question = re.fullmatch(
+        r"how many (more|fewer) ([a-z][\w -]{0,38}?) (?:can|does|did) (?:the )?"
+        r"(current|new|latest) ([\w-]+) (support|include|contain|handle|allow|process)"
+        r" (?:compared (?:with|to)|than) (?:the )?(previous|old|prior) \4\??",
+        " ".join(query.split()), re.I)
+    if not question:
+        return None
+    _, noun, current, item, verb, previous = (s.casefold() for s in question.groups())
+    pattern = re.compile(
+        rf"(?:the )?({current}|{previous}) {re.escape(item)} {verb}(?:s|ed|d|es)? "
+        rf"(\d{{1,12}}) {re.escape(noun)}[.!]?", re.I)
+    values = {current: {}, previous: {}}
+    documents = set()
+    for source in sources:
+        for sentence in re.split(r"(?<=[.!?])\s+|[\r\n]+", source.get("text") or ""):
+            match = pattern.fullmatch(" ".join(sentence.split()))
+            if match:
+                documents.add(source.get("document"))
+                values[match[1].casefold()][int(match[2])] = source["id"]
+    if len(documents) != 1 or any(len(group) != 1 for group in values.values()):
+        return None
+    (new, new_ref), = values[current].items()
+    (old, old_ref), = values[previous].items()
+    difference = new - old
+    change = (f"{abs(difference)} {'more' if difference > 0 else 'fewer'} {noun}"
+              if difference else f"No change in {noun}")
+    return f"{change}. {current.capitalize()} {item} {new} [{new_ref}], {previous} {item} {old} [{old_ref}]."

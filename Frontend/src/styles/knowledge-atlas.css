@@ -1427,3 +1427,27 @@
 .atlas-link-modes button[aria-pressed="true"] { background: #eee; color: #151515; }
 .atlas-link-modes small { margin-left: 4px; font-variant-numeric: tabular-nums; }
 .atlas-proof { display: block; margin-top: 5px; font-size: 12px; overflow-wrap: anywhere; }
+.atlas-link-modes { align-items: center; }
+.atlas-link-modes > span { font-size: 12px; line-height: 1.5; padding-inline: 4px; }
+.atlas-link-modes button:disabled { opacity: .48; }
+.atlas-link-modes button:enabled:hover { border-color: currentColor; }
+.atlas-stage > .atlas-hover-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  max-width: min(230px, calc(100% - 16px));
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  max-height: 5.3em;
+  overflow: hidden;
+  pointer-events: none;
+  color: #fafafa;
+  background: #141516f5;
+  border: 1px solid #777;
+  border-left: 3px solid #ff604f;
+  padding: 7px 10px;
+  border-radius: 5px;
+  font: 500 12px/1.35 var(--font-body, sans-serif);
+}
+.atlas-stage > .atlas-hover-label[hidden] { display: none; }

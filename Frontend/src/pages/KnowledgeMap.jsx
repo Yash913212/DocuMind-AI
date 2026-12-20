@@ -1,5 +1,5 @@
 import { workspaceRead } from "../utils/workspaceRead";
-import { isSourceLink, GROUP_SIZE, indexLinks, indexNodes, layoutGroup, groupFor, nextMatch, searchNodes } from "../utils/atlasNavigation";
+import { focusLayout, neighborhood, separateClusters, isSourceLink, GROUP_SIZE, indexLinks, indexNodes, layoutGroup, groupFor, nextMatch, searchNodes } from "../utils/atlasNavigation";
 import { RenderOptions } from "../components/knowledge/RenderOptions";
 import { navigateWorkspace } from "../utils/workspaceRoutes";
 import { DocumentContents } from "../components/knowledge/DocumentContents";
@@ -206,6 +206,11 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
   const active = visible && isInView;
+  const [focus, setFocus] = useState(false);
+  const [neighborPage, setNeighborPage] = useState(0);
+  const [spread, setSpread] = useState(false);
+  const projectedPoints = useMemo(() => spread ? separateClusters(embeddingData.points) : embeddingData.points,
+    [spread, embeddingData.points]);
   const [linkMode, setLinkMode] = useState("all");
   const [relationLimit, setRelationLimit] = useState(20);
   const edges = useMemo(() => linkMode === "all" ? graphData.edges :
@@ -279,13 +284,20 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
   const groupCount = Math.ceil(matches.length / GROUP_SIZE);
   const currentGroup = Math.max(0, Math.min(group, groupCount - 1));
   const offset = currentGroup * GROUP_SIZE;
-  const displayedNodes = useMemo(() => layoutGroup(matches.slice(offset, offset + GROUP_SIZE), links),
-    [matches, offset, links]);
+  const focusedId = focus && !isEmbedding ? selectedNode?.id : null;
+  const degree = links.get(focusedId)?.size || 0;
+  const neighborPages = Math.ceil(degree / (GROUP_SIZE - 1));
+  const displayedNodes = useMemo(() => focusedId
+    ? focusLayout(neighborhood(nodeMap, links, focusedId, neighborPage))
+    : layoutGroup(matches.slice(offset, offset + GROUP_SIZE), links),
+    [matches, offset, links, nodeMap, focusedId, neighborPage]);
   const goToGroup = (value) => {
+    setFocus(false);
     setSelectedNode(null);
     setGroup(value);
   };
   const filterNodes = (query, type) => {
+    setFocus(false);
     setGroup(0);
     setSelectedTypeFilter(type);
     setNodeSearch(query);
@@ -317,9 +329,10 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
           edge: e,
           targetNode,
           relationship: e.relationship,
-          direction: isSource ? "outgoing" : "incoming",
+          direction: ["CO_OCCURS", "RELATED_TO"].includes(e.relationship) ? "shared context" : isSource ? "outgoing" : "incoming",
           label: (!isSource && ({
             CONTAINS: "Part of", NEXT_TABLE: "Previous table", HAS_FIELD: "Column appears in",
+            CAUSES: "Caused by", PRECEDES: "Follows", USES: "Used by", INCLUDES: "Included in",
             DEPENDS_ON: "Required by", DEFINED_AS: "Definition of", HAS_SPEC: "Specification of",
           })[e.relationship]) || e.label || e.relationship || "Connected to",
         };
@@ -329,6 +342,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
   }, [selectedNode, edges, nodeMap]);
 
   const selectNode = (node, relationship = null) => {
+    setNeighborPage(0);
     setRelationLimit(20);
     setSelectedNode(node);
     setTrail((previous) =>
@@ -336,7 +350,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
         ? previous
         : [...previous, { id: node.id, label: node.label }].slice(-6),
     );
-    if (relationship) resetFilters(node.id);
+    if (relationship || focus) resetFilters(node.id);
     else setGroup(groupFor(matches, node.id));
     beginActivity(
       "graph",
@@ -499,6 +513,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                 <button key={id} aria-pressed={linkMode === id}
                   onClick={() => {
                     setLinkMode(id);
+                    setFocus(false);
                     setSelectedNode(null);
                     setTrail([]);
                     filterNodes("", "all");
@@ -530,7 +545,26 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
               ))}
             </div>
           )}
-          {!isEmbedding && !loading && !error && (groupCount > 1 || nodeSearch) && (
+          {isEmbedding && !loading && !error && !empty && (
+            <div className="atlas-link-modes" role="group" aria-label="Embedding layout">
+              <button aria-pressed={!spread} onClick={() => setSpread(false)}>Original projection</button>
+              <button aria-pressed={spread} onClick={() => setSpread(true)}>Separate clusters</button>
+              {spread && <span>Grouped for readability. Distances here do not indicate similarity.</span>}
+            </div>
+          )}
+          {!isEmbedding && selectedNode && !selectionHidden && links.get(selectedNode.id)?.size > 0 && (
+            <div className="atlas-link-modes" role="group" aria-label="Neighborhood">
+              <button aria-pressed={focus} onClick={() => { setNeighborPage(0); setFocus(!focus); }}>
+                {focus ? "Exit focus" : "Focus connections"}
+              </button>
+              {focus && <span aria-live="polite">{neighborPage * (GROUP_SIZE - 1) + 1}–{Math.min(degree, (neighborPage + 1) * (GROUP_SIZE - 1))} of {degree} direct connections</span>}
+              {focus && neighborPages > 1 && <>
+                <button disabled={!neighborPage} onClick={() => setNeighborPage(n => n-1)}>Previous neighbors</button>
+                <button disabled={neighborPage + 1 >= neighborPages} onClick={() => setNeighborPage(n => n+1)}>Next neighbors</button>
+              </>}
+            </div>
+          )}
+          {!isEmbedding && !focus && !loading && !error && (groupCount > 1 || nodeSearch) && (
             <div className="atlas-paging">
               <span aria-live="polite">{matches.length ? offset + 1 : 0}–{offset + displayedNodes.length} of {matches.length}</span>
               {nodeSearch && matches.length > 0 && <span>Enter next · Shift+Enter previous</span>}
@@ -699,7 +733,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                       displayedNodes={displayedNodes} visibleEdges={visibleEdges}
                       visibleNodeMap={visibleNodeMap} selectNode={selectNode}
                       selectedNode={selectionHidden ? null : selectedNode}
-                      points={embeddingData.points} activeClusters={activeClusters}
+                      points={projectedPoints} spread={spread} activeClusters={activeClusters}
                       handlePointClick={handlePointClick}
                     />
                   </SpatialBoundary>
@@ -716,7 +750,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
             <RenderOptions lite={lite} quality={quality} onReturn={() => changeView("atlas")}
               setLite={value => { setLite(value); setQuality("fixed"); setBenchmark(null); }}
               result={benchmark} setResult={setBenchmark}
-              active={active} scene={isEmbedding ? embeddingData.points : displayedNodes} />
+              active={active} scene={isEmbedding ? projectedPoints : displayedNodes} />
           )}
           <footer className="atlas-board-footer">
             <span>
@@ -728,7 +762,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                   : graphData.structure_count
                     ? linkMode === "content"
                       ? "Select a link in the details panel to follow a shared column or a stated relationship."
-                      : "Source order shows containment and sequence. Content links include shared columns and stated relationships."
+                      : "Source order shows containment and sequence. Content links include columns, stated facts and terms mentioned together."
                     : documentName ? "CONNECTIONS FROM THIS DOCUMENT" : "CONNECTIONS EXTRACTED FROM YOUR DOCUMENTS"}
             </span>
             <span>
@@ -742,7 +776,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
           <div className="atlas-dossier-heading">
             <span>{documentName && (!selectedNode || isEmbedding) ? "DOCUMENT CONTENTS" : "THE SOURCE FILE"}</span>
             {documentName && selectedNode && !isEmbedding && (
-              <button className="atlas-return-contents" onClick={() => setSelectedNode(null)}>Show contents</button>
+              <button className="atlas-return-contents" onClick={() => { setFocus(false); setSelectedNode(null); }}>Show contents</button>
             )}
             <FileText size={17} />
           </div>
@@ -757,7 +791,7 @@ function AtlasWorkbench({ documentName, viewMode, changeView, isMapActive, setIs
                     selectedNode.type}
                 </span>
                 <button
-                  onClick={() => setSelectedNode(null)}
+                  onClick={() => { setFocus(false); setSelectedNode(null); }}
                   aria-label="Clear selected entity"
                 >
                   <X size={15} />

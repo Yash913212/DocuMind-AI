@@ -93,3 +93,9 @@ Keep the local review responsive on slow connections, load 3D only on activation
 Status: FINALIZED
 
 Improve interactive map rendering under load, grounded relationships and answer formatting. Extend evaluation beyond plain text and provide an opt-in authenticated, isolated deployment while retaining single-user review mode.
+
+## Evidence and presentation improvements
+
+Status: FINALIZED
+
+Make cited comparisons consistent, add evidenced graph relationships, improve 3D exploration and offer a shorter presentation flow. Preserve single-file and privacy boundaries.

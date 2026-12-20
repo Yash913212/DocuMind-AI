@@ -94,11 +94,68 @@ def _source_order(chunk):
 # Preserve the field name, never use arbitrary cell values as graph hubs.
 _FIELD = re.compile(r"(?:^|[,|\n])\s*([^\W\d_][^=,|\n:]{1,44}?)\s*=\s*(?=[^|\s,])", re.M)
 _CELL = re.compile(r"(?:^|\|)\s*([A-Z]{1,3})(\d+)=([^|\n]+)", re.M)
+# Only assert precise relationships for explicit, affirmative statements.
+_PREDICATES = {
+    "DEPENDS_ON": ("Depends on", ("depends on", "requires", "relies on", "needs")),
+    "DEFINED_AS": ("Defined as", ("is defined as", "means", "stands for", "refers to", "is a", "is an")),
+    "CAUSES": ("Causes", ("causes", "leads to", "results in", "triggers")),
+    "PRECEDES": ("Precedes", ("precedes", "is followed by", "occurs before", "comes before")),
+    "USES": ("Uses", ("uses", "utilizes")),
+    "INCLUDES": ("Includes", ("includes", "contains", "consists of")),
+    "RELATED_TO": ("Related to", ("is related to", "is associated with")),
+}
+_VERBS = {word: key for key, (_, terms) in _PREDICATES.items() for word in terms}
+_VERB_STARTS = {word.split()[0] for word in _VERBS}
 _FACT = re.compile(
-    r"(?:^|(?<=[.!?;]))[ \t]*([\w][\w /()-]{0,56}?)\s+"
-    r"(depends on|requires|is defined as|means|stands for)\s+([^.!?;\n]{2,100})(?=[.!?;\n]|$)",
-    re.I | re.M,
-)
+    r"(?:^|(?<=[.!?;]))[ \t•-]*(?:\d+[.)]\s*)?([\w][\w /()-]{0,56}?)\s+("
+    + "|".join(map(re.escape, _VERBS)) + r")\s+([^.!?;\n]{2,100})(?=[.!;\n](?:\s|$)|$)", re.I | re.M)
+_UNCERTAIN = re.compile(
+    r"\b(?:never|not|neither|no|without|possibly|sometimes|may|might|could|can|if|unless|when|whether|"
+    r"does|do|why|how|what|this|it|they|which|these|that|each|there)\b", re.I)
+_STEP = re.compile(r"^\s*step\s+(\d{1,3})\s*[:.)-]\s*(.{2,90})$", re.I | re.M)
+_WORD = re.compile(r"\b[a-zA-Z]{5,28}\b")
+_STOP = set("""about after again against along among around already before being below between cause causes
+change chapter current depends definition different document during every example figure first following
+found given having hence however important include includes larger large learn means might never
+notes often other paper previous process project rather related release requires result second section
+should shows since source steps supports table their these there through those under using where which while
+would without within works based called method modelled number values various value common""".split())
+
+
+def _shared_topics(rows):
+    """Relate recurring terms only as co-mentions. Never infer direction from proximity."""
+    contexts = {}
+    counts = defaultdict(set)
+    for index, row in enumerate(rows[:1500]):
+        if (row.get("metadata") or {}).get("chunk_type", "text") != "text":
+            continue
+        for sentence in re.split(r"[.!?;\n]+", row.get("content", "")):
+            snippet = sentence.strip()
+            if not 12 <= len(snippet) <= 200 or _FACT.search(snippet):
+                continue
+            words = {w.casefold() for w in _WORD.findall(snippet)} - _STOP
+            if len(words) < 2 or len(words) > 20:
+                continue
+            contexts.setdefault(snippet, (index, words))
+            for word in words:
+                counts[word].add(index)
+    pairs = defaultdict(list)
+    for snippet, (index, words) in contexts.items():
+        recurring = sorted(w for w in words if len(counts[w]) >= 2)
+        if not 2 <= len(recurring) <= 8:
+            continue
+        for i, left in enumerate(recurring):
+            for right in recurring[i+1:]:
+                pairs[left, right].append((index, snippet))
+    result = defaultdict(list)
+    for pair, excerpts in sorted(pairs.items(), key=lambda entry: -len(entry[1])):
+        if len({i for i, _ in excerpts}) < 2:
+            continue
+        index, snippet = min(excerpts, key=lambda item: len(item[1]))
+        result[index].append((*pair, snippet))
+        if sum(map(len, result.values())) >= 24:
+            break
+    return result
 
 
 def _table_fields(rows):
@@ -191,6 +248,7 @@ def _extract_source(chunks):
 
     rows = sorted(chunks, key=_source_order)
     fields = _table_fields(rows)
+    topics = _shared_topics(rows)
     for row_index, chunk in enumerate(rows):
         content = chunk.get("content", "")
         meta = chunk.get("metadata", {})
@@ -214,24 +272,45 @@ def _extract_source(chunks):
         if ct == "text":
             for match in _FACT.finditer(content):
                 subject, predicate, obj = (" ".join(part.split()) for part in match.groups())
-                if len(subject.split()) > 6 or subject.casefold().endswith((" not", " never")):
+                if len(subject.split()) > 6 or _UNCERTAIN.search(subject) or re.search(
+                        r"\b(?:unless|if|except|instead of|not|never)\b", obj, re.I):
                     continue
-                dependency = predicate.lower() in {"requires", "depends on"}
+                # Avoid turning garbled OCR fragments into asserted definitions.
+                if re.search(r"\b(?:[a-z]\s+){2,}[a-z]\b", obj):
+                    continue
+                relation = _VERBS[predicate.casefold()]
+                definition = relation == "DEFINED_AS"
                 left = "concept-" + subject.casefold()
-                right = ("concept-" if dependency else "definition-") + obj.casefold()
+                right = ("definition-" if definition else "concept-") + obj.casefold()
                 if left == right:
                     continue
                 evidence = match[0].strip()
                 add_node(left, subject, "concept", page, doc, evidence)
-                add_node(right, obj, "concept" if dependency else "definition", page, doc, evidence)
-                add_edge(left, right, "DEPENDS_ON" if dependency else "DEFINED_AS",
-                         "Depends on" if dependency else "Defined as", evidence)
+                add_node(right, obj, "definition" if definition else "concept", page, doc, evidence)
+                add_edge(left, right, relation, _PREDICATES[relation][0], evidence)
+
+            for word, other, snippet in topics[row_index]:
+                for term in (word, other):
+                    add_node("concept-" + term, term, "concept", page, doc, snippet)
+                add_edge("concept-" + word, "concept-" + other, "CO_OCCURS",
+                         "Mentioned together", snippet)
+
+            previous_step = None
+            for step in _STEP.finditer(content):
+                number = int(step[1])
+                label = step[0].strip()
+                step_id = f"step-{row_index}-{step.start()}"
+                add_node(step_id, label, "procedure", page, doc, label)
+                if previous_step and number == previous_step[0] + 1:
+                    add_edge(previous_step[1], step_id, "PRECEDES", "Precedes",
+                             previous_step[2] + "\n" + label)
+                previous_step = (number, step_id, label)
 
         # Find components
         for m in comp_pat.finditer(content):
             comp_name = m.group(0).strip()
             first_word, _, second_word = comp_name.partition(" ")
-            if second_word.lower() in {
+            if second_word.lower() in _VERB_STARTS or second_word.lower() in {
                 "depends", "requires", "means", "stands", "pressure", "voltage", "inspection", "speed",
                 "between", "out", "the", "to", "and", "of", "for", "in", "on", "by", "from",
                 "with", "is", "are", "can", "will", "a", "an", "through", "into", "over", "under", "all", "its", "modes"
@@ -309,6 +388,8 @@ def _extract_source(chunks):
 
         # Find procedures
         for m in proc_pat.finditer(content):
+            if re.match(r"step\s+\d+\s*[:.)-]", m[0], re.I):
+                continue
             proc_text = m.group(1).strip()
             pid = f"proc-{page}-{len(nodes)}"
             label = "SOP: " + (proc_text[:30] + "..." if len(proc_text) > 30 else proc_text)
@@ -377,7 +458,7 @@ async def generate_knowledge_graph(document_name: Optional[str] = None) -> Dict[
                     for row in chunks if (meta := row.get("metadata"))}
     technical_nodes = sum(node["type"] not in ("Document", "Sheet", "Page") for node in graph["nodes"])
     if technical_nodes < 6 and chunks and len(source_names) <= 1 and not any(
-            edge["relationship"] in {"DEPENDS_ON", "DEFINED_AS"} for edge in graph["edges"]):
+            edge["relationship"] in _PREDICATES for edge in graph["edges"]):
         try:
             llm = create_llm_instance()
             sample_text = "\n\n".join(c.get("content", "")[:1000] for c in chunks[:4])

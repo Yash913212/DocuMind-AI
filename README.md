@@ -21,6 +21,18 @@ services. The backend listens on `127.0.0.1:9000`. Use this address for
 `NEXT_PUBLIC_API_BASE_URL` in `Frontend/.env.local` and rebuild after changes.
 The development instructions below use port 3000 for the frontend.
 
+For a shorter walkthrough, open [Presentation mode](http://127.0.0.1:3100/presentation).
+It skips the introductory animation, keeps the sample answer and links directly
+to the library, chat, comparison and knowledge map. **Full website** returns to
+the complete experience.
+
+In the knowledge map, select a file and choose **Content**. Select a node,
+then choose **Focus connections** to show its direct neighbors. Hovering in
+3D highlights linked paths. On touch screens, tap a node to see its evidence.
+**Mentioned together** indicates shared context, not causation.
+**Separate clusters** spreads overlapping points for inspection. Switch back
+to **Original projection** before interpreting relative distances.
+
 During startup the API can respond before document search is ready. Wait for
 **Backend online** before uploading or asking questions. The launcher also
 preloads the installed local answer model with an empty prompt. See the

@@ -156,6 +156,22 @@ def main():
         assert any(s.get("page_number") == 32 for row in reply for s in row.get("sources", []))
         passed("32-page service manual, last-page retrieval and citation")
 
+        notes = upload("-release.txt", (
+            b"Orchid depends on Beacon. Beacon requires Relay. Overheating causes shutdown. "
+            b"The previous release supported 24 projects. The current release supports 36 projects."
+        ))
+        graph = call("GET", "/knowledge-graph", params={"document": notes, "privacy_mode": "normal"}).json()
+        relations = {e["relationship"] for e in graph["edges"] if e.get("evidence")}
+        assert {"DEPENDS_ON", "CAUSES"} <= relations, graph
+        change = events(call("POST", "/chat", json={
+            "query": "How many more projects can the current release support compared with the previous release?",
+            "document": notes, "temporary": True, "include_suggestions": False, "privacy_mode": "normal",
+        }))
+        response = "".join(event.get("token", "") for event in change)
+        assert "12 more projects" in response and "[1]" in response, response
+        assert "not contain enough" not in response and "Citation check" not in response, response
+        passed("cited count comparison and source-backed dependency and cause links")
+
         blocked = events(call("POST", "/upload", files={"file": (prefix + "-credentials.txt", b"Password: example-review-secret")}))
         assert any(event.get("code") == "private_mode_required" for event in blocked), blocked
         call("POST", "/upload", expected=400, files={"file": (prefix + ".exe", b"not executable")})

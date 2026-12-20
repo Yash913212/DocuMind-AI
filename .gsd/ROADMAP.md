@@ -71,3 +71,9 @@ Verify privacy and read counts, move map projection off the event loop, improve 
 1. Compare renderer samples with browser frame delivery. Batch geometry and adapt quality without hiding stalls.
 2. Extract documented field, definition and dependency links per source, improve evidence navigation, and separate answer text from copied citations.
 3. Exercise real generated documents, protected workspaces and regression cases. Verify the live UI, local AI workflows, metrics and service readiness.
+
+## Evidence and presentation improvements
+
+1. Test and implement deterministic comparisons, refusal handling and evidence extraction.
+2. Add connected focus, hover and cluster controls plus a compact presentation path.
+3. Run unit, OCR, document and AI checks, then test the production UI at desktop and mobile sizes.

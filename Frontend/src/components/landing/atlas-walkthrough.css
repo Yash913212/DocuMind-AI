@@ -291,3 +291,24 @@
   .book-magic { display: none; }
 }
 .motion-paused .book-magic { display: none; }
+.landing .tour-switch { text-decoration: underline; text-underline-offset: 4px; }
+.landing .hero-bottom .tour-switch:hover { color: #9f160e; }
+.review-demo { padding: clamp(48px, 7vw, 108px) 0; scroll-margin-top: 88px; }
+.review-demo h2 { margin: 20px 0 36px; }
+.review-demo > div:last-child {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  border-block: 1px solid #2a2a2a44;
+}
+.review-demo a { padding: 24px 18px; border-left: 1px solid #2a2a2a44; }
+.review-demo a > span { display: flex; justify-content: space-between; font: 13px monospace; }
+.review-demo strong { display: block; margin: 32px 0 10px; font-size: 20px; }
+.review-demo p { line-height: 1.5; font-size: 15px; }
+.review-demo a:is(:hover, :focus-visible) { color: #fff; background: #222; }
+@media (prefers-reduced-motion: no-preference) {
+  .landing:not(.motion-paused) .review-demo a { transition: background-color .18s, color .18s; }
+}
+@media (max-width: 600px) {
+  .landing .hero-bottom:has(.tour-switch) { flex-wrap: wrap; gap: 4px 14px; justify-content: space-between; }
+  .landing .hero-bottom .tour-switch { order: 3; }
+}

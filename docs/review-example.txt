@@ -1,0 +1,3 @@
+Orchid depends on Beacon. Beacon requires Relay.
+Overheating causes shutdown. ETA means estimated time of arrival.
+The previous release supported 24 projects. The current release supports 36 projects.

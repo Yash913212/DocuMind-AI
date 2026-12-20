@@ -1,7 +1,7 @@
 {
   "case_count": 110,
-  "run_utc": "2026-12-20T02:52:14.031058+00:00",
-  "mean_seconds": 1.306,
+  "run_utc": "2026-12-20T15:44:46.557518+00:00",
+  "mean_seconds": 0.379,
   "mean_retrieval_precision": 0.9045,
   "mean_retrieval_recall": 1.0,
   "citation_valid_rate": 1.0,

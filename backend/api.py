@@ -71,7 +71,7 @@ from backend.conversation_manager import (
 from backend.evidence import check_evidence
 from backend.followups import generate_suggestions
 from backend.citations import citation_issues, clean_answer_stream
-from backend.measurements import extract_direct_field, extract_measurement, measurement_label, measurement_candidates
+from backend.measurements import count_change, extract_direct_field, extract_measurement, measurement_label, measurement_candidates
 from backend.catalog import inventory_question, indexed_names, catalog_events
 from backend.llm import (
     create_qa_chain,
@@ -608,7 +608,9 @@ async def chat(request: ChatRequest):
         full_answer = ""
         try:
             inputs = {"input": request.query, "context": chain_context, "history": history_tuples}
-            measurement = extract_measurement(request.query, sources) if use_technical and query_type != "summary" else None
+            measurement = count_change(request.query, sources)
+            if not measurement and use_technical and query_type != "summary":
+                measurement = extract_measurement(request.query, sources)
             if not measurement and use_technical and query_type != "summary":
                 competing = measurement_candidates(request.query, sources)
                 if len(competing) > 1:

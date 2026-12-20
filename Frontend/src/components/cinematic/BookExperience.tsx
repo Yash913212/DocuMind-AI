@@ -27,12 +27,12 @@ const atlasPages = [
 ];
 
 type Mode = 'loading' | 'playing' | 'settled' | 'fallback';
-export default function BookExperience({ host, step, reading, onStep, leaf: guideLeaf, onActiveChange, paused: sitePaused }: { host: HTMLDivElement | null; step: LeafId; reading: ReadingState; onStep: (step: LeafId) => void; leaf: AtlasLeaf; onActiveChange: (active: boolean) => void; paused: boolean }) {
+export default function BookExperience({ presentation, host, step, reading, onStep, leaf: guideLeaf, onActiveChange, paused: sitePaused }: { presentation?: boolean; host: HTMLDivElement | null; step: LeafId; reading: ReadingState; onStep: (step: LeafId) => void; leaf: AtlasLeaf; onActiveChange: (active: boolean) => void; paused: boolean }) {
   const slot = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), hud = useRef<HTMLDivElement>(null), skipButton = useRef<HTMLButtonElement>(null);
   const motion = useRef<CinemaMotion>({ time: 0, scroll: 0, close: 0, flight: 0, reveal: 0, leafLift: 0, insight: 0, bank: 0, fan: 0, drift: 0 });
   const timeline = useRef<gsap.core.Timeline | null>(null);
   const audio = useRef<AudioContext | null>(null);
-  const [mode, setMode] = useState<Mode>('loading');
+  const [mode, setMode] = useState<Mode>(presentation ? 'settled' : 'loading');
   const [images, setImages] = useState<HTMLImageElement[]>([]);
   const [loaded, setLoaded] = useState(0), [rendererReady, setRendererReady] = useState(false);
   const [chapter, setChapter] = useState(0), [paused, setPaused] = useState(false), [sound, setSound] = useState(false);
@@ -77,7 +77,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
     else {
       let seen = false;
       try { seen = sessionStorage.getItem(SESSION_KEY) === 'seen'; } catch { /* Use the intro without storage. */ }
-      if (seen || (location.hash && location.hash !== '#home')) finish();
+      if (presentation || seen || (location.hash && location.hash !== '#home')) finish();
       else onActiveChange(true);
       const probe = document.createElement('canvas');
       const context = probe.getContext('webgl2');
@@ -91,7 +91,7 @@ export default function BookExperience({ host, step, reading, onStep, leaf: guid
       }
     }
     return () => { disposed = true; media.removeEventListener('change', change); window.removeEventListener('resize', resize); };
-  }, [finish, unavailable, onActiveChange]);
+  }, [finish, unavailable, onActiveChange, presentation]);
 
   useEffect(() => {
     if (mode !== 'loading') return;

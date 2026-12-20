@@ -135,3 +135,54 @@ export function renderAdvice(durations, lite) {
 export function isSourceLink(edge) {
   return ["CONTAINS", "NEXT_TABLE"].includes(edge.relationship);
 }
+// A focused group always retains the anchor, even for hubs with hundreds of links.
+export function neighborhood(nodes, links, id, group = 0) {
+  const anchor = nodes[id];
+  if (!anchor) return [];
+  const start = group * (GROUP_SIZE - 1);
+  const neighbors = [...(links.get(id) || [])].slice(start, start + GROUP_SIZE - 1);
+  return [anchor, ...neighbors.map(key => nodes[key]).filter(Boolean)];
+}
+
+// Keep the selected entity at the camera target. Distribute its direct
+// connections over rings, so the nearest neighbor cannot cover the hub.
+export function focusLayout(nodes) {
+  const total = nodes.length - 1;
+  return nodes.map((node, i) => {
+    if (!i) return { ...node, x: 0, y: 0, z: 0 };
+    const start = i <= 10 ? 0 : i <= 30 ? 10 : 30;
+    const size = Math.min(total - start, start === 0 ? 10 : start === 10 ? 20 : 29);
+    const angle = (2 * Math.PI * (i - start - 1)) / size + start * 0.08;
+    const radius = total <= 10 ? 1 : start === 0 ? 0.52 : start === 10 ? 0.94 : 1.34;
+    return { ...node, x: radius * Math.cos(angle), y: radius * Math.sin(angle), z: 0.12 * Math.sin(3 * angle) };
+  });
+}
+
+// A display-only layout. The original projection and source records stay intact.
+export function separateClusters(points) {
+  const groups = new Map();
+  for (const point of points) {
+    if (!groups.has(point.cluster)) groups.set(point.cluster, []);
+    groups.get(point.cluster).push(point);
+  }
+  const positions = new Map();
+  const count = groups.size;
+  let index = 0;
+  for (const members of groups.values()) {
+    const angle = index++ * Math.PI * 2 / count;
+    const radius = count === 1 ? 0 : 1.16;
+    const size = count === 1 ? 1.2 : Math.min(0.66, 0.95 * Math.sin(Math.PI / count));
+    members.forEach((point, i) => {
+      const y = 1 - 2 * (i + 0.5) / members.length;
+      const ring = Math.sqrt(1 - y * y) * size;
+      const turn = i * Math.PI * (3 - Math.sqrt(5));
+      positions.set(point, {
+        ...point,
+        x: radius * Math.cos(angle) + ring * Math.cos(turn),
+        y: radius * Math.sin(angle) + y * size,
+        z: ring * Math.sin(turn),
+      });
+    });
+  }
+  return points.map(point => positions.get(point));
+}

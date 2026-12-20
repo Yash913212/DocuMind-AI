@@ -37,7 +37,12 @@ def verify_answer_citations(answer, sources):
     return unsupported
 
 
+REFUSAL = "The available documentation does not contain enough information to answer this."
+
+
 def citation_issues(answer, sources):
+    if answer.strip().casefold() == REFUSAL.casefold():
+        return []
     issues = verify_answer_citations(answer, sources)
     cited = [int(value) for group in CITATION.findall(answer) for value in re.findall(r"\d+", group)]
     valid_ids = {source.get("id", index + 1) for index, source in enumerate(sources)}
@@ -53,7 +58,7 @@ def citation_issues(answer, sources):
 async def clean_answer_stream(stream, sources):
     """Collapse echoed source headers to [n] without hiding unrecognized claims.
 
-    Only buffer lines beginning with a possible citation. Never infer a missing
+    Buffer possible citation headers and the stock refusal. Never infer a missing
     reference, discard a normal answer line or repair an invalid source ID.
     """
     from backend.quantities import HEADER
@@ -62,19 +67,24 @@ async def clean_answer_stream(stream, sources):
     pending = ""
     at_start = True
     echo = None
+    has_answer = False
 
     def clean(line):
-        nonlocal echo
+        nonlocal echo, has_answer
         stripped = line.strip()
+        if has_answer and stripped.casefold() == REFUSAL.casefold():
+            # A streamed answer cannot be recalled. Keep uncertainty visible.
+            return "I could not verify the preceding answer in full. Check the source passages.\n"
+        has_answer |= bool(stripped)
         if echo and stripped and stripped == echo:
             echo = None
             return ""
         echo = None
-        match = re.fullmatch(r"(?:Source:\s*)?\[(\d+)\]\s+(.+)", stripped, re.I)
+        match = re.fullmatch(r"(?:(?:Source|Evidence):\s*)?\[(\d+)\]\s+(.+)", stripped, re.I)
         if match and (source := lookup.get(match[1])):
             filename = source.get("document")
             if filename and (match[2] == filename or
-                             (HEADER.fullmatch(stripped) and stripped.endswith(f"({filename})")
+                             (HEADER.fullmatch(re.sub(r"^Evidence:\s*", "", stripped, flags=re.I)) and stripped.endswith(f"({filename})")
                               and not verify_answer_citations(stripped, [source]))):
                 text = (source.get("text") or "").strip()
                 echo = text.splitlines()[0].strip() if text else None
@@ -83,13 +93,17 @@ async def clean_answer_stream(stream, sources):
 
     async for chunk in stream:
         for part in chunk.splitlines(keepends=True):
-            if at_start and (echo or pending or part.lstrip().startswith(("[", "S")) or part.isspace()):
+            candidate = (pending + part).lstrip()
+            possible_refusal = has_answer and REFUSAL.casefold().startswith(candidate.strip().casefold())
+            if at_start and (echo or possible_refusal or candidate.startswith(("[", "S", "E")) or not candidate):
                 pending += part
                 if part.endswith("\n") or len(pending) > 500:
                     yield clean(pending)
                     pending = ""
             else:
-                yield part
+                has_answer |= bool(candidate.strip())
+                yield pending + part
+                pending = ""
             at_start = part.endswith("\n") or bool(pending)
     if pending:
         yield clean(pending)

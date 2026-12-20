@@ -109,6 +109,33 @@ Three.js Timer while retaining pause, restart and frame timing. Recheck the
 book and both 3D views after upgrading Fiber and remove the adapter when the
 renderer no longer uses the old clock.
 
+## Short presentation
+
+Open [Presentation mode](http://127.0.0.1:3100/presentation) and choose
+**Sample answer** to inspect the example citation. **Live demo** links to
+the four main workflows. Choose **Full website** for the full scrolling book.
+
+For a repeatable example, upload [review-example.txt](review-example.txt) in
+Normal mode. It contains fictional release notes with a dependency chain,
+a definition, a cause and two project counts.
+
+Ask “How many more projects can the current release support compared with
+the previous release?” The answer should give 12 more projects and cite
+both inputs. Direct calculation applies to explicitly labeled whole counts
+with one unambiguous value per version in a single source.
+
+Choose that file in **Knowledge map**, then select **Content** and Beacon.
+**Focus connections** shows only its neighbors. Follow the links back to the
+source. Directly stated relationships are distinct from **Mentioned together**,
+which is evidence of proximity only. Recurring English terms are sampled from
+the first 1,500 chunks, with up to 24 repeated term pairs per file. Text
+recognition errors can affect labels. Check the excerpt before drawing a
+conclusion. These English extraction rules do not measure Telugu OCR quality.
+
+In **Embedding atlas**, **Separate clusters** arranges points by membership
+to reveal dense groups. It does not change retrieval, source text or stored
+vectors. Return to **Original projection** for the model's projected layout.
+
 ## Suggested demonstration
 
 1. Show the book, then use **Skip intro** or **Lightweight view** on slow hardware.
@@ -159,7 +186,7 @@ library. Mean retrieval precision was 90.45%. All 74 English and 36 Telugu
 short answers matched after normalization. All 104 numeric lists matched.
 All 104 recognized measurements appeared in the cited excerpts.
 
-Mean answer time was 1.306 seconds with the local service running, excluding
+Mean answer time was 0.379 seconds with the local service running, excluding
 indexing and suggested follow-ups. The set includes direct field lookups.
 It cannot establish general answer accuracy, long-form latency or cold startup
 time. A literal match can still refer to a different row or condition.
@@ -171,12 +198,13 @@ illustrated manuals and complex layouts still require the layout pipeline.
 The same workflow verified both sheets of a 120-row workbook and the field
 links between them. These timings vary with system load.
 
-In a local 1366 by 820 browser sample with 60 nodes, the graph measured
-11 FPS in standard mode and 13 FPS in lightweight mode. The 553-point
-embedding view measured 12 FPS in lightweight mode. In a later session,
-browser callbacks and rendering both fell to 1 FPS. Run the motion test on
-the actual presentation display. Use the connection atlas if rotation
-stutters. The relationship filters and source details work there too.
+In the final 1366 by 820 browser check, the 60-node graph measured 139 FPS
+in standard mode and 142 FPS in lightweight mode. With 553 points in the
+separated cluster layout, the results were 138 and 139 FPS. These are
+five-second samples, not a guarantee for another machine. Browser callbacks
+and rendering both fell to 1 FPS in an earlier session. Run the motion test
+on the presentation display. The connection atlas retains document and
+relationship filters when switching from 3D.
 
 The separate comparison suite passed 13 tests. One bilingual OCR test used
 the same sample in JPEG and scanned PDF form and checked selected words and

@@ -59,7 +59,7 @@ function FrameProbe({ run, finish }) {
   return null;
 }
 
-function InstancedPoints({ lite, data, activeClusters, onClick }) {
+function InstancedPoints({ lite, data, activeClusters, onClick, describe, spread }) {
   const invalidate = useThree(state => state.invalidate);
   const meshRef = useRef();
   const hovered = useRef(null);
@@ -73,7 +73,7 @@ function InstancedPoints({ lite, data, activeClusters, onClick }) {
 
     data.forEach((point, i) => {
       dummy.position.set(point.x, point.y, point.z);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.setScalar(spread ? 0.55 : 1);
       dummy.updateMatrix();
       meshRef.current.setMatrixAt(i, dummy.matrix);
 
@@ -92,7 +92,7 @@ function InstancedPoints({ lite, data, activeClusters, onClick }) {
     meshRef.current.instanceMatrix.needsUpdate = true;
     meshRef.current.instanceColor.needsUpdate = true;
     invalidate();
-  }, [data, activeClusters, dummy, color, invalidate]);
+  }, [data, activeClusters, dummy, color, invalidate, spread]);
 
   // Update the two affected instances without re-rendering the entire map.
   const highlight = (id) => {
@@ -109,7 +109,7 @@ function InstancedPoints({ lite, data, activeClusters, onClick }) {
   };
 
   const handleClick = (e) => {
-    if (e.instanceId !== undefined) {
+    if (e.instanceId !== undefined && e.delta < 5) {
       e.stopPropagation();
       onClick(data[e.instanceId]);
     }
@@ -124,8 +124,10 @@ function InstancedPoints({ lite, data, activeClusters, onClick }) {
       onPointerMove={event => {
         event.stopPropagation();
         highlight(event.instanceId ?? null);
+        const point = data[event.instanceId];
+        if (point) describe(event, "Cluster " + point.cluster + " · Point " + (event.instanceId + 1));
       }}
-      onPointerOut={() => highlight(null)}
+      onPointerOut={() => { highlight(null); describe(); }}
       onClick={handleClick}
     >
       <sphereGeometry args={[0.08, lite ? 8 : 16, lite ? 8 : 16]} />
@@ -135,6 +137,7 @@ function InstancedPoints({ lite, data, activeClusters, onClick }) {
 }
 
 function EmbeddingScene({
+  describe, spread,
   data,
   activeClusters,
   onPointClick,
@@ -165,6 +168,7 @@ function EmbeddingScene({
         dampingFactor={0.05}
       />
       <InstancedPoints
+        describe={describe} spread={spread}
         lite={lite}
         data={data}
         activeClusters={activeClusters}
@@ -193,8 +197,8 @@ function GraphEdgeLines({ edges, nodeMap, selectedNodeId }) {
     let pIdx = 0;
     let cIdx = 0;
 
-    const connectedColor = new THREE.Color("#e10600");
-    const normalColor = new THREE.Color("#4a4a4a");
+    const connectedColor = new THREE.Color("#ff735c");
+    const normalColor = new THREE.Color(selectedNodeId ? "#33373b" : "#76818a");
 
     edges.forEach((edge) => {
       const src = nodeMap[edge.source];
@@ -233,29 +237,26 @@ function GraphEdgeLines({ edges, nodeMap, selectedNodeId }) {
       <lineBasicMaterial
         vertexColors
         transparent
-        opacity={0.65}
+        opacity={selectedNodeId ? 0.94 : 0.58}
         linewidth={1.5}
       />
     </lineSegments>
   );
 }
 
-// All nodes share one geometry and material. Highlight changes update the
-// two affected instances, without mounting a React component per sphere.
-function GraphNodes({ lite, nodes, selectedId, neighborIds, onClick }) {
+// Keep a single draw call for the group, including hover and selection.
+function GraphNodes({ lite, nodes, selectedId, neighborIds, onClick, onHover, describe }) {
   const mesh = useRef(null);
-  const hover = useRef(null);
   const invalidate = useThree(state => state.invalidate);
   const colors = useMemo(() => nodes.map(node => {
     const config = NODE_TYPE_CONFIG[node.type] || NODE_TYPE_CONFIG.component;
     return new THREE.Color(config.color).multiplyScalar(
-      node.id === selectedId ? 1.65 : neighborIds.has(node.id) ? 1.25 : 0.9);
+      node.id === selectedId ? 1.65 : neighborIds.has(node.id) ? 1.25 : selectedId ? 0.13 : 0.9);
   }), [nodes, selectedId, neighborIds]);
   useEffect(() => {
     const target = mesh.current;
     if (!target || !nodes.length) return;
     const transform = new THREE.Object3D();
-    hover.current = null;
     nodes.forEach((node, index) => {
       const config = NODE_TYPE_CONFIG[node.type] || NODE_TYPE_CONFIG.component;
       const scale = node.id === selectedId ? 1.4 : neighborIds.has(node.id) ? 1.15 : 1;
@@ -271,22 +272,19 @@ function GraphNodes({ lite, nodes, selectedId, neighborIds, onClick }) {
     invalidate();
   }, [nodes, colors, neighborIds, selectedId, invalidate]);
 
-  function highlight(index) {
-    const target = mesh.current;
-    if (!target?.instanceColor || hover.current === index) return;
-    if (colors[hover.current]) target.setColorAt(hover.current, colors[hover.current]);
-    hover.current = index;
-    if (colors[index]) target.setColorAt(index, colors[index].clone().multiplyScalar(2));
-    target.instanceColor.needsUpdate = true;
-    invalidate();
-  }
-
   const selected = nodes.find(node => node.id === selectedId);
   const radius = selected && (NODE_TYPE_CONFIG[selected.type] || NODE_TYPE_CONFIG.component).radius;
   return <>
     <instancedMesh ref={mesh} args={[null, null, nodes.length]}
-      onPointerMove={event => { event.stopPropagation(); highlight(event.instanceId); }}
-      onPointerOut={() => highlight(null)}
+      onPointerMove={event => {
+        event.stopPropagation();
+        const node = nodes[event.instanceId];
+        if (node && !event.buttons) {
+          onHover(node.id);
+          describe(event, node.label);
+        }
+      }}
+      onPointerOut={() => { onHover(null); describe(); }}
       onClick={event => {
         event.stopPropagation();
         if (nodes[event.instanceId] && event.delta < 5) onClick(nodes[event.instanceId]);
@@ -302,6 +300,7 @@ function GraphNodes({ lite, nodes, selectedId, neighborIds, onClick }) {
 }
 
 function KnowledgeGraphScene({
+  describe,
   nodes,
   edges,
   nodeMap,
@@ -340,16 +339,19 @@ function KnowledgeGraphScene({
     else invalidate();
   });
 
+  // Preview one hop without moving the camera or changing the reading pane.
+  const [hoverId, setHoverId] = useState(null);
+  const highlightId = nodeMap[hoverId] ? hoverId : selectedNode?.id;
   // Set of neighbor node IDs
   const neighborIds = useMemo(() => {
-    if (!selectedNode) return new Set();
+    if (!highlightId) return new Set();
     const set = new Set();
     edges.forEach((e) => {
-      if (e.source === selectedNode.id) set.add(e.target);
-      if (e.target === selectedNode.id) set.add(e.source);
+      if (e.source === highlightId) set.add(e.target);
+      if (e.target === highlightId) set.add(e.source);
     });
     return set;
-  }, [selectedNode, edges]);
+  }, [highlightId, edges]);
 
   return (
     <>
@@ -358,7 +360,7 @@ function KnowledgeGraphScene({
 
       <OrbitControls
         ref={controlsRef}
-        autoRotate={motion && !selectedNode}
+        autoRotate={motion && !selectedNode && !hoverId}
         autoRotateSpeed={0.3}
         onStart={() => { focusTarget.current = null; }}
         enableDamping={motion}
@@ -368,10 +370,10 @@ function KnowledgeGraphScene({
       <GraphEdgeLines
         edges={edges}
         nodeMap={nodeMap}
-        selectedNodeId={selectedNode?.id}
+        selectedNodeId={highlightId}
       />
 
-      <GraphNodes lite={lite} nodes={nodes} selectedId={selectedNode?.id}
+      <GraphNodes lite={lite} nodes={nodes} selectedId={highlightId} onHover={setHoverId} describe={describe}
         neighborIds={neighborIds} onClick={onNodeSelect} />
 
       {!lite && <EffectComposer multisampling={0} disableNormalPass>
@@ -388,10 +390,27 @@ function KnowledgeGraphScene({
 export default function SpatialAtlas({
   viewMode, changeView, active, motion, lite, benchmark, setBenchmark, adapt,
   displayedNodes, visibleEdges, visibleNodeMap, selectedNode, selectNode,
-  points, activeClusters, handlePointClick,
+  points, activeClusters, handlePointClick, spread,
 }) {
+  const tip = useRef(null);
+  function describe(event, text) {
+    const label = tip.current;
+    if (!label) return;
+    if (!event || event.pointerType === "touch" || !text) {
+      label.hidden = true;
+      return;
+    }
+    const box = label.parentElement.getBoundingClientRect();
+    if (label.textContent !== text) label.textContent = text;
+    label.hidden = false;
+    const x = Math.max(8, Math.min(event.clientX - box.left + 12, box.width - label.offsetWidth - 8));
+    const y = Math.max(8, Math.min(event.clientY - box.top - label.offsetHeight - 12, box.height - label.offsetHeight - 8));
+    label.style.transform = "translate3d(" + x + "px," + y + "px,0)";
+  }
+  useEffect(() => { if (tip.current) tip.current.hidden = true; }, [displayedNodes, points, viewMode, active]);
   const rotating = motion && (viewMode !== "graph" || !selectedNode);
   return (
+    <>
     <Canvas
       className="atlas-canvas"
       camera={{ position: [0, 0, 3] }}
@@ -414,6 +433,7 @@ export default function SpatialAtlas({
       {benchmark?.running && <FrameProbe run={benchmark} finish={setBenchmark} />}
       {viewMode === "graph" ? (
         <KnowledgeGraphScene
+          describe={describe}
           nodes={displayedNodes}
           edges={visibleEdges}
           nodeMap={visibleNodeMap}
@@ -424,6 +444,7 @@ export default function SpatialAtlas({
         />
       ) : (
         <EmbeddingScene
+          describe={describe} spread={spread}
           data={points}
           activeClusters={activeClusters}
           onPointClick={handlePointClick}
@@ -432,5 +453,7 @@ export default function SpatialAtlas({
         />
       )}
     </Canvas>
+    <span ref={tip} hidden aria-hidden="true" className="atlas-hover-label" />
+    </>
   );
 }

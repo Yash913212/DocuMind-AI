@@ -43,7 +43,7 @@ TECHNICAL_SYSTEM_PROMPT = (
     "2. Do NOT invent component relationships or fabricate connections not shown in the evidence.\n"
     "3. Preserve exact numerical values and units from the source material.\n"
     "4. Distinguish between EXPLICIT facts and INFERRED information. Label inferences clearly.\n"
-    "5. When evidence is insufficient, say: 'The available documentation does not contain enough information to answer this.'\n"
+    "5. Cite the inputs to a calculation. Never append a refusal to a supported answer. If the question cannot be answered, reply only with: 'The available documentation does not contain enough information to answer this.'\n"
     "6. If multiple sources are needed, explain the relationship between them.\n\n"
     
     "## Citation Format\n"

@@ -94,3 +94,11 @@ Verified 146 backend tests with OCR, 56 frontend tests, 12 isolated smoke checks
 - Passed production build, lint, type checking, 177 backend tests with bilingual OCR, 67 frontend tests and 15 isolated workflow checks. A 32-page text manual returned the correct final-page citation in 8.5 seconds versus 151.6 seconds before the native extraction change.
 - Isolated short-answer benchmark matched all 110 expected answers and all 104 numeric cases. This includes 36 Telugu cases. Results are specific to these fixtures.
 - Verified two disposable authenticated workspaces with independent data and privacy mode. The regular review launcher stays single-user.
+
+## Evidence and presentation improvements
+
+- Fixed the contradictory count response and the citation warning on the standard insufficient-evidence reply. Verified 12 more projects with both inputs cited and an unanswered coordinator question in a separate two-file check.
+- Added evidence-backed relationship categories and repeated term co-mentions. The live map returned 683 nodes and 1,620 links, with no missing endpoints or cross-file edges. The scanned PDF went from zero content links to 12 co-mentions.
+- Verified focus, hover clipping, adjacent paths, 79 neighbors across two pages, file changes, restricted-file refusal, cluster separation and the shorter presentation. Checked 11 routes at 1366 × 820 and 375 × 812 with no horizontal overflow, broken images or console warnings or errors on the final build.
+- The 60-node graph measured 139 FPS standard and 142 lightweight. The separated 553-point embedding view measured 138 and 139 FPS. Five-second samples are environment dependent.
+- Production build, lint, type checking, 181 backend and 70 frontend tests, 16 isolated workflows and 7 readiness checks passed. The isolated short-answer set matched 110 of 110 including 36 Telugu cases. Retrieval precision was 90.45%.
